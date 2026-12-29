@@ -829,6 +829,14 @@ impl Desktop {
                     .map(|()| json!(true))
                     .map_err(io)
             }
+            // In the middle of a file: only these bytes change.
+            "over" => {
+                self.check_write()?;
+                let text = args["text"].as_str().ok_or("expected text")?;
+                let at = args["at"].as_u64().ok_or("expected a place")?;
+                let new = text::bytes(text, args);
+                Ok(json!(text::write_over(&self.path(args)?, at, new)?))
+            }
             "mkdir" => {
                 self.check_write()?;
                 Ok(json!(std::fs::create_dir_all(self.path(args)?).is_ok()))
@@ -1454,6 +1462,45 @@ mod file_tests {
                 "false / true / false",
             ]
         );
+    }
+
+    /// `open("e")`: only what a script writes over changes. The rest stays byte for byte, also
+    /// what is no text in the encoding.
+    #[test]
+    fn a_word_in_the_middle_of_a_file_is_written_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.txt");
+        let source = r#"
+        var F = new File("@@"), said = [];
+        F.encoding = "ENCODING";
+        F.open("e");
+        for (var i = 0; i < 4; i++) said.push(F.readch().charCodeAt(0));
+        said.push(F.tell(), F.write("\u4eba"), F.tell(), F.read(2).charCodeAt(0));
+        F.close();
+        said.join(" ");
+        "#;
+        let named = file.to_string_lossy().replace('\\', "/");
+        let mut cases = vec![(
+            "UTF-8",
+            &b"a\xff\xe4\xbd \xe4\xbd\xa0\xe5\xa5\xbd\xfe\r\nend"[..],
+            &b"a\xff\xe4\xbd \xe4\xba\xba\xe5\xa5\xbd\xfe\r\nend"[..],
+            "97 65533 65533 32 5 true 8 22909",
+        )];
+        if cfg!(any(windows, target_os = "macos")) {
+            // The second: half a character, then a space.
+            cases.push((
+                "GBK",
+                b"\xd6\xd0\xd6 \xa1\xc2\xb9\xfa\xba\xc3\xd6",
+                b"\xd6\xd0\xd6 \xa1\xc2\xc8\xcb\xba\xc3\xd6",
+                "20013 65533 32 247 6 true 8 22909",
+            ));
+        }
+        for (encoding, before, after, says_so) in cases {
+            std::fs::write(&file, before).unwrap();
+            let source = source.replace("@@", &named).replace("ENCODING", encoding);
+            assert_eq!(says(desktop(true).0, &source), says_so, "{encoding}");
+            assert_eq!(std::fs::read(&file).unwrap(), after, "{encoding}");
+        }
     }
 
     /// A script and another program: what AE 26.2.1 gave for the same bytes.

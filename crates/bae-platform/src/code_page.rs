@@ -2,7 +2,7 @@
 
 use std::io;
 use windows_sys::Win32::Globalization::{
-    GetACP, IsValidCodePage, MultiByteToWideChar, WideCharToMultiByte,
+    GetACP, IsValidCodePage, MB_ERR_INVALID_CHARS, MultiByteToWideChar, WideCharToMultiByte,
 };
 
 /// The system ANSI code page, also used by After Effects for unmarked text.
@@ -28,6 +28,24 @@ pub fn named(name: &str) -> Option<u32> {
     };
     // SAFETY: only asks about a number.
     (unsafe { IsValidCodePage(page) } != 0).then_some(page)
+}
+
+/// What `bytes` are if they are exactly one character (or what the system has for it).
+pub fn character(page: u32, bytes: &[u8]) -> Option<String> {
+    let mut wide = [0_u16; 8];
+    let (len, room) = (i32::try_from(bytes.len()).ok()?, wide.len() as i32);
+    // SAFETY: both slices have the lengths given.
+    let n = unsafe {
+        MultiByteToWideChar(
+            page,
+            MB_ERR_INVALID_CHARS,
+            bytes.as_ptr(),
+            len,
+            wide.as_mut_ptr(),
+            room,
+        )
+    };
+    String::from_utf16(wide.get(..usize::try_from(n).ok()?)?).ok()
 }
 
 pub fn decode(page: u32, bytes: &[u8]) -> io::Result<String> {

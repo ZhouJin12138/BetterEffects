@@ -82,6 +82,11 @@ pub fn named(name: &str) -> Option<u32> {
     known(name).or_else(|| known(&format!("windows-{}", number?)))
 }
 
+/// What `bytes` are if they are exactly one character (or what the system has for it).
+pub fn character(page: u32, bytes: &[u8]) -> Option<String> {
+    decode(page, bytes).ok()
+}
+
 pub fn decode(page: u32, bytes: &[u8]) -> io::Result<String> {
     let text = Text::new(bytes, page).ok_or(io::ErrorKind::InvalidData)?;
     let all = text.all();

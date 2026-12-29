@@ -18,6 +18,9 @@ const MOST: usize = 64;
 const CONNECT_NOW: Duration = Duration::from_millis(20);
 /// The longest `Socket.timeout`: an answer that is worked out may take minutes.
 const LONGEST: u64 = 3_600_000;
+/// How much one `read` or `readln` takes in: somebody who never stops sending does not fill the
+/// memory. What came until then goes to the script, the rest to its next call.
+const AT_ONCE: usize = if cfg!(test) { 1 << 20 } else { 256 << 20 };
 /// How long a call waits before it looks whether its client was closed: on
 /// Windows closing one does not wake the thread that waits on it.
 const LOOK: Duration = Duration::from_millis(100);
@@ -467,7 +470,7 @@ impl Client {
                 text.push(c);
                 count += 1;
             }
-            done |= count >= most || io.ended;
+            done |= count >= most || io.ended || at >= AT_ONCE;
             done |= count > 0
                 && if line {
                     text.starts_with('\n')
@@ -688,6 +691,30 @@ mod tests {
         let last = json!({"text": "last", "eof": true, "late": false});
         assert_eq!(read(json!({"limit": 99})), last);
         assert_eq!(read(json!({}))["eof"], true);
+    }
+
+    /// Who never ends a line, or never stops, does not fill the memory: a script gets it in parts.
+    #[test]
+    fn one_read_takes_so_much_and_no_more() {
+        let mut script = Script::new();
+        let mut peer = script.connect();
+        let sent = 3 * AT_ONCE + 5;
+        let sending = std::thread::spawn(move || peer.write_all(&vec![b'x'; sent]));
+        let mut parts = Vec::new();
+        loop {
+            let ask = json!({"line": true, "timeout": 5000});
+            let got = script.call("socketRead", ask).unwrap();
+            parts.push(got["text"].as_str().unwrap().len());
+            if got["eof"] == true {
+                break;
+            }
+        }
+        sending.join().unwrap().unwrap();
+        assert_eq!(parts.iter().sum::<usize>(), sent);
+        assert!(
+            parts.iter().all(|n| *n <= AT_ONCE + (64 << 10)),
+            "{parts:?}"
+        );
     }
 
     /// `now` never waits; another thread then does. What was left to send is

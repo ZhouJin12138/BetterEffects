@@ -75,7 +75,8 @@
     this.error = "";
     // While it is open: its text as it is in the file from `_bom` on (null: not
     // read, and the place is the end), and the place in it.
-    hide(this, {_encoding:null, _feed:File.fs === "Windows" ? "Windows" : "unix", _mode:null, _text:null, _pos:0, _bom:0});
+    // `_bytes`: how many each of its units takes, where its encoding's rule does not say it.
+    hide(this, {_encoding:null, _feed:File.fs === "Windows" ? "Windows" : "unix", _mode:null, _text:null, _pos:0, _bom:0, _bytes:null});
   }
   // Reading a preset by its absolute path also works outside the desktop.
   // Ask for the ANSI code page only when a script needs text I/O.
@@ -232,32 +233,39 @@
   });
   hide(File.prototype, {type:"????", creator:"????"});
   function isBinary(file) {return /^binary$/i.test(file.encoding);}
-  // How many bytes `text` takes in the file.
-  function bytes(file, text) {
-    var name = file.encoding.toUpperCase();
-    if (/^(UTF-?16|UCS-?2)/.test(name)) return text.length * 2;
-    if (name === "BINARY" || !/[^\x00-\x7f]/.test(text)) return text.length;
-    var unicode = name === "" || /^UTF-?8$/.test(name), n = text.length;
-    for (var i = 0; i < text.length; i++) {
-      var c = text.charCodeAt(i);
-      // (Half of a pair: two of the four bytes. Of the others Chinese has two.)
-      if (c > 0x7f) n += !unicode ? c > 0xff ? 1 : 0 : c > 0x7ff && (c < 0xd800 || c > 0xdfff) ? 2 : 1;
-    }
+  // How many bytes each unit of the file's text takes, if that is the same for all; else 0.
+  function each(file) {
+    if (file._bytes) return 0;
+    if (/^(UTF-?16|UCS-?2)/i.test(file.encoding)) return 2;
+    return isBinary(file) || !/[^\x00-\x7f]/.test(file._text) ? 1 : 0;
+  }
+  // And one by one: as its encoding has it, or UTF-8. (Half of a pair: two of the four bytes.)
+  function bytesAt(file, i) {
+    if (file._bytes) return file._bytes.charCodeAt(i) - 48;
+    var c = file._text.charCodeAt(i);
+    return c < 0x80 ? 1 : c < 0x800 || c >= 0xd800 && c <= 0xdfff ? 2 : 3;
+  }
+  // How many bytes the first `count` units of the file's text take.
+  function bytes(file, count) {
+    var same = each(file), n = 0;
+    if (same) return count * same;
+    for (var i = 0; i < count; i++) n += bytesAt(file, i);
     return n;
+  }
+  function take(file, value) {
+    hide(file, {_text:value === null ? "" : value.text, _bom:value === null ? 0 : value.bom, _bytes:value !== null && value.bytes || null});
   }
   function load(file) {
     if (file._text !== null) return;
-    var value = host("open",{path:file.fsName,mode:"r",encoding:file.encoding});
-    file._text = value === null ? "" : value.text;
-    file._bom = value === null ? 0 : value.bom;
+    take(file, host("open",{path:file.fsName,mode:"r",encoding:file.encoding}));
     file._pos = file._text.length;
   }
-  // Where in the text `n` bytes from the place `from` are.
-  function further(file, from, n) {
-    var text = file._text;
-    if (isBinary(file) || !/[^\x00-\x7f]/.test(text)) return from + n;
-    while (n > 0 && from < text.length) n -= bytes(file, text.charAt(from++));
-    return from;
+  // Which unit of the text is `n` bytes from its start.
+  function further(file, n) {
+    var same = each(file), length = file._text.length, at = 0;
+    if (same) return Math.min(Math.ceil(n / same), length);
+    while (n > 0 && at < length) n -= bytesAt(file, at++);
+    return at;
   }
   function lines(file, text) {return isBinary(file) ? text : text.replace(/\r\n?/g,"\n");}
   File.prototype.open = function (mode) {
@@ -273,7 +281,8 @@
     }
     if (name === "") this._encoding = value === null ? "UTF-8" : value.encoding;
     else if (value !== null && value.encoding !== name) this._encoding = value.encoding;
-    hide(this, {_mode:mode, _text:value === null ? null : value.text, _pos:0, _bom:value === null ? 0 : value.bom});
+    if (value !== null) take(this, value);
+    hide(this, value === null ? {_mode:mode, _text:null, _pos:0, _bom:0, _bytes:null} : {_mode:mode, _pos:0});
     return true;
   };
   File.prototype.close = function () {this._mode = null; this._text = null; return true;};
@@ -322,13 +331,13 @@
     pos = mode === 1 ? this.tell() + pos : mode === 2 ? size - pos : pos;
     if (pos < 0 || pos > size) return false;
     load(this);
-    this._pos = further(this, 0, pos - this._bom);
+    this._pos = further(this, pos - this._bom);
     return true;
   };
   File.prototype.tell = function () {
     if (this._mode === null) return -1;
     // (What is written is in the file at once.)
-    return this._text === null ? this.length : this._bom + bytes(this, this._text.slice(0, this._pos));
+    return this._text === null ? this.length : this._bom + bytes(this, this._pos);
   };
   File.prototype.write = function () {
     if (this._mode === null || this._mode === "r") {this.error = NOT_OPEN; return false;}
@@ -343,19 +352,15 @@
     var held = file._text;
     if (held === null || file._pos >= held.length) {
       host("append",{path:file.fsName,text:text,encoding:file.encoding});
-      if (held !== null) {
-        file._text = held + text;
-        file._pos = file._text.length;
-      }
+      // (Read again when somebody asks for what is before the end.)
+      if (held !== null) file._text = null;
       return true;
     }
-    // Over what is there.
-    held = held.slice(further(file, file._pos, bytes(file, text)));
-    text = file._text.slice(0, file._pos) + text;
-    host("open",{path:file.fsName,mode:"w"});
-    host("append",{path:file.fsName,text:(file._bom ? "\ufeff" : "") + text + held,encoding:file.encoding});
-    file._text = text + held;
-    file._pos = text.length;
+    // Over what is there: only these bytes of the file change.
+    var at = file.tell();
+    at += host("over",{path:file.fsName,at:at,text:text,encoding:file.encoding});
+    take(file, host("open",{path:file.fsName,mode:"r",encoding:file.encoding}));
+    file._pos = further(file, at - file._bom);
     return true;
   }
   File.prototype.writeln = function () {
