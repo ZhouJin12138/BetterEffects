@@ -1528,14 +1528,17 @@
   function calledBy(name, key, isGroup, ofList) {
     if (name === key) return true;
     var short = together(ofList ? name.replace(/ \d+$/, "") : name);
-    return short === key || isGroup && short === key + "s";
+    return isGroup && short === key + "s" || short === key && (ofList || !isGroup || !/s$/.test(short));
   }
   function shortNamed(owner, key) {
     // (The class itself is asked too: it has no members.)
     if (!owner._children) return undefined;
-    var list = owner._children(), ofList = owner._list !== undefined;
-    for (var i = 0; i < list.length; i++)
-      if (calledBy(String(list[i].name), key, list[i] instanceof PropertyGroup, ofList)) return list[i];
+    var ofList = owner._list !== undefined;
+    try {
+      var list = owner._children();
+      for (var i = 0; i < list.length; i++)
+        if (calledBy(String(list[i].name), key, list[i] instanceof PropertyGroup, ofList)) return list[i];
+    } catch (e) {} // One that was deleted has none.
   }
 
   // A group whose members are those of `list()`, each made by `make`.
@@ -2535,9 +2538,11 @@
   };
   __lib.missing(Layer.prototype, function (layer, key) {
     if (layer._p === undefined) return undefined;
-    var table = layer._table();
-    for (var i = 0; i < table.length; i++)
-      if (calledBy(table[i][0], key, /Options$|s$/.test(table[i][0]), false)) return table[i][2](layer);
+    try {
+      var table = layer._table();
+      for (var i = 0; i < table.length; i++)
+        if (calledBy(table[i][0], key, /Options$|s$/.test(table[i][0]), false)) return table[i][2](layer);
+    } catch (e) {}
   });
   // Transform properties directly on the layer (`layer.position`), as AE allows.
   TRANSFORM.concat([AIMED_TRANSFORM[0]]).forEach(function (d) {
