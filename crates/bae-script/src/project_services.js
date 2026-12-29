@@ -74,9 +74,8 @@
     this.fsName = absolute(path === undefined ? "" : path);
     this.error = "";
     // While it is open: its text as it is in the file from `_bom` on (null: not
-    // read, and the place is the end), the place in it, and both in bytes.
-    hide(this, {_encoding:null, _feed:File.fs === "Windows" ? "Windows" : "unix", _mode:null,
-      _text:null, _pos:0, _at:0, _size:0, _bom:0});
+    // read, and the place is the end), and the place in it.
+    hide(this, {_encoding:null, _feed:File.fs === "Windows" ? "Windows" : "unix", _mode:null, _text:null, _pos:0, _bom:0});
   }
   // Reading a preset by its absolute path also works outside the desktop.
   // Ask for the ANSI code page only when a script needs text I/O.
@@ -252,14 +251,13 @@
     file._text = value === null ? "" : value.text;
     file._bom = value === null ? 0 : value.bom;
     file._pos = file._text.length;
-    file._at = file._size;
   }
-  // `text` from the place on, `n` bytes further on.
-  function further(file, n) {
-    var text = file._text, i = file._pos;
-    if (isBinary(file) || !/[^\x00-\x7f]/.test(text)) return i + n;
-    while (n > 0 && i < text.length) n -= bytes(file, text.charAt(i++));
-    return i;
+  // Where in the text `n` bytes from the place `from` are.
+  function further(file, from, n) {
+    var text = file._text;
+    if (isBinary(file) || !/[^\x00-\x7f]/.test(text)) return from + n;
+    while (n > 0 && from < text.length) n -= bytes(file, text.charAt(from++));
+    return from;
   }
   function lines(file, text) {return isBinary(file) ? text : text.replace(/\r\n?/g,"\n");}
   File.prototype.open = function (mode) {
@@ -275,9 +273,7 @@
     }
     if (name === "") this._encoding = value === null ? "UTF-8" : value.encoding;
     else if (value !== null && value.encoding !== name) this._encoding = value.encoding;
-    var info = mode === "a" ? host("info",{path:this.fsName}) : null, size = info ? info.length : 0;
-    hide(this, {_mode:mode, _text:value === null ? null : value.text, _pos:0, _at:value === null ? size : value.bom,
-      _size:size, _bom:value === null ? 0 : value.bom});
+    hide(this, {_mode:mode, _text:value === null ? null : value.text, _pos:0, _bom:value === null ? 0 : value.bom});
     return true;
   };
   File.prototype.close = function () {this._mode = null; this._text = null; return true;};
@@ -291,7 +287,6 @@
   function moved(file, end) {
     var text = file._text.slice(file._pos, end);
     file._pos = end;
-    file._at += bytes(file, text);
     return text;
   }
   File.prototype.read = function (n) {
@@ -322,17 +317,19 @@
   // In bytes, as `tell()`. From the end (2) backwards.
   File.prototype.seek = function (pos, mode) {
     if (this._mode === null) {this.error = NOT_OPEN; return false;}
-    load(this);
-    var size = this._bom + bytes(this, this._text);
+    var size = this.length;
     pos = Math.floor(Number(pos)) || 0;
-    pos = mode === 1 ? this._at + pos : mode === 2 ? size - pos : pos;
+    pos = mode === 1 ? this.tell() + pos : mode === 2 ? size - pos : pos;
     if (pos < 0 || pos > size) return false;
-    this._pos = 0;
-    this._pos = further(this, pos - this._bom);
-    this._at = this._bom + bytes(this, this._text.slice(0, this._pos));
+    load(this);
+    this._pos = further(this, 0, pos - this._bom);
     return true;
   };
-  File.prototype.tell = function () {return this._mode === null ? -1 : this._text === null ? this._size : this._at;};
+  File.prototype.tell = function () {
+    if (this._mode === null) return -1;
+    // (What is written is in the file at once.)
+    return this._text === null ? this.length : this._bom + bytes(this, this._text.slice(0, this._pos));
+  };
   File.prototype.write = function () {
     if (this._mode === null || this._mode === "r") {this.error = NOT_OPEN; return false;}
     return put(this, Array.prototype.join.call(arguments,""));
@@ -343,21 +340,22 @@
   }
   function put(file, text) {
     if (!isBinary(file)) text = text.replace(/\r\n?|\n/g, feed(file));
-    var held = file._text, end = held === null || file._pos >= held.length, n = bytes(file, text);
-    if (end) {
+    var held = file._text;
+    if (held === null || file._pos >= held.length) {
       host("append",{path:file.fsName,text:text,encoding:file.encoding});
-      if (held !== null) file._text = held + text;
-    } else {
-      // Over what is there.
-      text = held.slice(0, file._pos) + text;
-      held = held.slice(further(file, n));
-      host("open",{path:file.fsName,mode:"w"});
-      host("append",{path:file.fsName,text:(file._bom ? "\ufeff" : "") + text + held,encoding:file.encoding});
-      file._text = text + held;
+      if (held !== null) {
+        file._text = held + text;
+        file._pos = file._text.length;
+      }
+      return true;
     }
-    file._size += end ? n : 0;
-    file._at += n;
-    file._pos = end ? file._text === null ? 0 : file._text.length : text.length;
+    // Over what is there.
+    held = held.slice(further(file, file._pos, bytes(file, text)));
+    text = file._text.slice(0, file._pos) + text;
+    host("open",{path:file.fsName,mode:"w"});
+    host("append",{path:file.fsName,text:(file._bom ? "\ufeff" : "") + text + held,encoding:file.encoding});
+    file._text = text + held;
+    file._pos = text.length;
     return true;
   }
   File.prototype.writeln = function () {
