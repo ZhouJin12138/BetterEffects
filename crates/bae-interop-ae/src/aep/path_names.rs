@@ -222,7 +222,7 @@ fn retarget(t: &mut PrimTree, to: &impl Fn(&PrimPath) -> Option<PrimPath>) {
 }
 
 /// Where the metadata after the file's body starts.
-fn body_end(file: &[u8]) -> Option<usize> {
+pub(super) fn body_end(file: &[u8]) -> Option<usize> {
     let len = u32::from_be_bytes(file.get(4..8)?.try_into().ok()?) as usize;
     len.checked_add(8).filter(|end| *end <= file.len())
 }
@@ -242,7 +242,7 @@ fn listed(file: &[u8]) -> Option<Vec<Named>> {
 }
 
 /// `file` without a list.
-fn without(mut file: Vec<u8>) -> Vec<u8> {
+pub(super) fn without(mut file: Vec<u8>) -> Vec<u8> {
     let Some(body) = body_end(&file) else {
         return file;
     };
