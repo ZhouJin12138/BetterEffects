@@ -1,0 +1,83 @@
+name: tmp one build of all
+on: { push: { branches: ['tmp/vc-all'] } }
+permissions: { contents: read }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0, CARGO_PROFILE_TEST_DEBUG: line-tables-only, CARGO_PROFILE_DEV_DEBUG: line-tables-only, CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16, CARGO_PROFILE_RELEASE_DEBUG: 'false', QUIET: '\.\.\. ok|^$|Running|Compiling|Checking|Downloaded|Doc-tests' }
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    env: { T: '--target aarch64-apple-darwin' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/vc-allsrc }
+      - run: rustup toolchain install || rustup show; rustup target add aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: tmp-vc-mac-x, cache-on-failure: true }
+      - run: |
+          set -o pipefail
+          cargo build --locked --release --keep-going $T -p bae -p bae-aex-runner 2>&1 | grep -vE "$QUIET" | tail -90
+          mkdir out && cp target/aarch64-apple-darwin/release/bae target/aarch64-apple-darwin/release/bae-aex-runner out/ && tar czf bae-mac.tgz -C out .
+      - uses: actions/upload-artifact@v4
+        with: { name: bae-mac, path: bae-mac.tgz, retention-days: 2 }
+      - if: '!cancelled()'
+        run: |
+          set -o pipefail; mkdir -p tests
+          for t in "--release -p bae-render --test effect_inputs --test layer_cache --test kept_pictures --test shared_pictures" "--release -p bae-aex --lib" "--release -p bae-platform --lib" "--release -p bae-ui-motion --lib" "--release -p bae-shell --lib" "-p bae-aex-runner --lib"; do
+            cargo test --locked $T --no-run $t 2>&1 | tee -a a.txt | grep -vE "$QUIET" | tail -40 || true
+          done
+          sed -n 's/^ *Executable .*(\(.*\))$/\1/p' a.txt | while read f; do cp "$f" tests/; done
+          tar czf tests-mac.tgz -C tests .
+      - if: '!cancelled()'
+        uses: actions/upload-artifact@v4
+        with: { name: tests-mac, path: tests-mac.tgz, retention-days: 2 }
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/vc-allsrc }
+      - run: rustup toolchain install || rustup show
+      - run: mv tmp-kit ../kit; mv tmp-net ../net
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: tmp-win-build-bae, save-if: false }
+      - name: scenes, and 0.2.7
+        run: |
+          cd ../kit; pip install -q pillow; python hd.py; python kit.py scenes; mkdir -p dl plug
+          curl -sSfL -o dl/v027.zip https://github.com/FELIXDAD/BetterEffects/releases/download/v0.2.7/BAE-0.2.7-x86_64-windows.zip; python -m zipfile -e dl/v027.zip v027; find v027 -name "*.exe"
+      - run: |
+          set -o pipefail; cargo build --locked --release --keep-going -p bae -p bae-aex-runner 2>&1 | grep -vE "$QUIET" | tail -60
+          mkdir ../kit/new; cp target/release/bae.exe target/release/bae-aex-runner.exe ../kit/new/; ls -l ../kit/new
+      - name: the kit runs (without the plug-ins every frame is the plain layer)
+        run: cd ../kit; KIT_SECONDS=60 timeout 300 python kit.py pictures new/bae.exe new 2>&1 | tail -40 || true
+      - name: the kit for the other computer, without the plug-ins
+        run: |
+          cd ../kit; rm -rf plug installer dl out-* home-* frameshd frames
+          curl -sSfL -o py.zip https://www.python.org/ftp/python/3.13.1/python-3.13.1-embed-amd64.zip; python -m zipfile -e py.zip py; rm py.zip; ./py/python.exe -c "import lzma, zlib; print('python alright')"
+          mkdir -p "$GITHUB_WORKSPACE/out"; cp -r ../kit "$GITHUB_WORKSPACE/out/"; du -sh "$GITHUB_WORKSPACE/out"
+      - uses: actions/upload-artifact@v4
+        with: { name: rsmb-kit, path: out/kit, retention-days: 1 }
+      - name: an extension that reads local servers, in the real program
+        if: '!cancelled()'
+        run: |
+          cd ../net; (python websrv.py > web.txt 2>&1 &); sleep 2; curl -s -m 3 127.0.0.1:18767/plain; echo
+          timeout 240 python bae_ext.py ../kit/new/bae.exe win
+      - name: Node in panels as before
+        if: '!cancelled()'
+        run: timeout 300 python tools/windows/panel_checks.py ../kit/new/bae.exe ../panel 2>&1 | tail -30
+      - name: scripts from outside, in the real window
+        if: '!cancelled()'
+        run: timeout 420 python tools/windows/scripts_from_outside.py ../kit/new/bae.exe "$GITHUB_WORKSPACE/out/outside" 2>&1 | tail -40
+      - if: '!cancelled()'
+        uses: actions/upload-artifact@v4
+        with: { name: outside, path: out/outside/*.png, retention-days: 1, if-no-files-found: ignore }
+      - if: '!cancelled()'
+        run: 'set -o pipefail; cargo test --locked --release --no-fail-fast -p bae-cep -p bae-aex -p bae-platform -p bae-extendscript --lib 2>&1 | grep -vE "$QUIET" | tail -80'
+      - if: '!cancelled()'
+        run: 'set -o pipefail; cargo test --locked --release --no-fail-fast -p bae-render --test effect_inputs --test layer_cache --test kept_pictures --test shared_pictures 2>&1 | grep -vE "$QUIET" | tail -80'
+      - if: '!cancelled()'
+        run: 'set -o pipefail; cargo test --locked --release --no-fail-fast -p bae-ui-motion --lib -- script_services scripts under_expression 2>&1 | grep -vE "$QUIET" | tail -90'
+      - if: '!cancelled()'
+        run: 'set -o pipefail; cargo test --locked --release --no-fail-fast -p bae-shell --lib -- outside_scripts script_services handed 2>&1 | grep -vE "$QUIET" | tail -90'
+      - if: '!cancelled()'
+        run: 'set -o pipefail; cargo test --locked --no-fail-fast -p bae-aex-runner --lib 2>&1 | grep -vE "$QUIET" | tail -80'

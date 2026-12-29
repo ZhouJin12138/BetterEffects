@@ -1,0 +1,11 @@
+{
+  "format": "bae.project",
+  "version": 1,
+  "layer_stack": [
+    "root"
+  ],
+  "package": {
+    "tool": "bae-package 0.2.7",
+    "trimmed": false
+  }
+}
