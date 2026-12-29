@@ -731,6 +731,157 @@ fn operator_overloading() {
     }
 }
 
+/// ExtendScript's XML (ECMA-357).
+#[test]
+fn xml() {
+    let books = r#"var BOOKS = new XML("<books shop='S'><book id='a1' lang='en'><title>One</title><price>10</price></book><book id='a2'><title>Two &amp; more</title><price>20</price></book><note>hi</note></books>");"#;
+    for (src, says) in [
+        ("typeof BOOKS", "xml"),
+        ("BOOKS instanceof XML", "true"),
+        ("XML(5) + ''", "5"),
+        ("BOOKS.book.length()", "2"),
+        ("BOOKS.book[1].title", "Two & more"),
+        ("BOOKS.book[0].@id", "a1"),
+        ("BOOKS.book.@id", "a1a2"),
+        ("BOOKS.book[0]['@id'] + BOOKS.book[0]['title']", "a1One"),
+        ("BOOKS.@shop", "S"),
+        ("BOOKS.@none + '|'", "|"),
+        ("BOOKS.none.length()", "0"),
+        ("BOOKS.none == undefined", "true"),
+        ("BOOKS.book[5] == undefined", "true"),
+        ("BOOKS.book[0].title == 'One'", "true"),
+        ("BOOKS.book[0].price * 2", "20"),
+        ("Number(BOOKS.book[1].price) + 1", "21"),
+        ("BOOKS.*.length()", "3"),
+        ("BOOKS..title.length()", "2"),
+        ("BOOKS..@id", "a1a2"),
+        ("BOOKS.book.(@id == 'a2').title", "Two & more"),
+        ("BOOKS.book.(price > 5).length()", "2"),
+        ("BOOKS.book.(title == 'One').@id", "a1"),
+        ("BOOKS.children().length()", "3"),
+        ("BOOKS.child('book').length()", "2"),
+        ("BOOKS.child(2).name()", "note"),
+        ("BOOKS.elements('note').length()", "1"),
+        ("BOOKS.attribute('shop')", "S"),
+        ("BOOKS.book[0].attributes().length()", "2"),
+        ("BOOKS.descendants('price').length()", "2"),
+        ("BOOKS.name() + BOOKS.localName()", "booksbooks"),
+        ("BOOKS.book[0].parent().name()", "books"),
+        ("BOOKS.book[1].childIndex()", "1"),
+        ("BOOKS.note.text()", "hi"),
+        (
+            "BOOKS.note.nodeKind() + BOOKS.@shop.nodeKind()",
+            "elementattribute",
+        ),
+        (
+            "BOOKS.book[0].hasSimpleContent() + '' + BOOKS.note.hasSimpleContent()",
+            "falsetrue",
+        ),
+        ("BOOKS.note.toXMLString()", "<note>hi</note>"),
+        (
+            "BOOKS.hasOwnProperty('book') + '' + BOOKS.hasOwnProperty('x') + BOOKS.hasOwnProperty('@shop')",
+            "truefalsetrue",
+        ),
+        ("('book' in BOOKS)", "true"),
+        (
+            "var n = 0; for (var i in BOOKS.book) n += Number(i) + 1; n",
+            "3",
+        ),
+        (
+            "var s = ''; for each (var b in BOOKS.book) s += b.title; s",
+            "OneTwo & more",
+        ),
+        (
+            "var x = BOOKS.copy(); x.note = 'new'; x.note + BOOKS.note",
+            "newhi",
+        ),
+        (
+            "var x = <a/>; x.b = 1; x.@c = 'q'; x.toXMLString()",
+            "<a c=\"q\">\n  <b>1</b>\n</a>",
+        ),
+        (
+            "var x = <a><b>1</b></a>; x.b[1] = 2; x.b.length() + x.b[1]",
+            "22",
+        ),
+        (
+            "var x = <a/>; x.appendChild(<b>1</b>); x.appendChild('t'); x.prependChild(<c/>); x.toXMLString()",
+            "<a>\n  <c/>\n  <b>1</b>\n  t\n</a>",
+        ),
+        (
+            "var x = <a><b/><c/></a>; x.insertChildAfter(x.b[0], <d/>); x.insertChildBefore(x.b[0], <e/>); x.children()[1].name() + x.children()[2].name() + x.children().length()",
+            "bd4",
+        ),
+        (
+            "var x = <a><b/><c/><b/></a>; delete x.b; x.toXMLString()",
+            "<a>\n  <c/>\n</a>",
+        ),
+        (
+            "var x = <a b='1' c='2'/>; delete x.@b; x.toXMLString()",
+            "<a c=\"2\"/>",
+        ),
+        (
+            "var v = 'x<y', n = 'q'; <a b={n + 1}>{v}</a>.toXMLString()",
+            "<a b=\"q1\">x&lt;y</a>",
+        ),
+        ("var t = 'tag'; <{t}>1</{t}>.toXMLString()", "<tag>1</tag>"),
+        ("(<><a/><b/></>).length()", "2"),
+        ("(<a>1</a> + <b>2</b>).length()", "2"),
+        ("<a>1</a> == <a>1</a>", "true"),
+        ("<a>1</a> == 1", "true"),
+        (
+            "var x = <a><b/></a>; x.setName('z'); x.b.setLocalName('y'); x.toXMLString()",
+            "<z>\n  <y/>\n</z>",
+        ),
+        (
+            "var x = <a><b/></a>; x.replace('b', <c/>); x.toXMLString()",
+            "<a>\n  <c/>\n</a>",
+        ),
+        (
+            "var x = <a><b/></a>; x.setChildren('t'); x.toXMLString()",
+            "<a>t</a>",
+        ),
+        (
+            "var ns = 'http://n/', x = <r xmlns:p='http://n/'><p:k>1</p:k><k>2</k></r>; x.ns::k + '' + x.*::k.length()",
+            "12",
+        ),
+        (
+            r#"new XML('<?xml version="1.0"?><!-- c --><!DOCTYPE a><a><![CDATA[<q>]]></a>').toString()"#,
+            "<q>",
+        ),
+        (
+            r#"new XML('<a>\n  <b> t </b>\n</a>').toXMLString()"#,
+            "<a>\n  <b>t</b>\n</a>",
+        ),
+        ("new XML('').toString() + '|' + new XML('text')", "|text"),
+        ("new XMLList('<a/><b/>').length()", "2"),
+        ("new XML('<a>&#65;&amp;&lt;</a>').toString()", "A&<"),
+        (
+            "String(BOOKS.book[0])",
+            "<book id=\"a1\" lang=\"en\">\n  <title>One</title>\n  <price>10</price>\n</book>",
+        ),
+    ] {
+        let (first, last) = src.rsplit_once("; ").map_or(("", src), |(a, b)| (a, b));
+        let script = format!("{books} {first}; return String({last});");
+        assert_eq!(run(&script), says, "{src}");
+    }
+    assert!(error("new XML('<a><b></a>')").message.contains("XML"));
+    assert_eq!(error("var x = <a/>; x.nothing()").number, Some(24));
+    // The compiled form of `BOOKS.book.(@category == "CHILDREN")`, `xml..title`,
+    // `BOOKS.ns::book` and `BOOKS.*::book` (jsxbin-to-jsx-converter's example, MIT).
+    let compiled = concat!(
+        "@JSXBIN@ES@2.0@MyBbyBn0AEJAnASzGjSjFjTjVjMjUByBrzACfXzEjCjPjPjLDfjzMjCjPjPjLjTjU",
+        "jPjSjFiYiNiMEfCzChdhdFjzJiAjDjBjUjFjHjPjSjZGfnneIiDiIiJiMiEiSiFiOnftJBnASzBjLHy",
+        "BqzFjUjJjUjMjFIfjzDjYjNjMJfnnnftJCnApzCjOjTKfjEfnnDJDnApzBhKLfjEfnnDACH4B0AiAB4",
+        "0BiAACACByB"
+    );
+    let made = r#"var bookstoreXML = <s xmlns:n="u"><book category="CHILDREN"><title>K</title></book>
+        <book category="WEB"/><n:book>N</n:book></s>, xml = bookstoreXML, ns = "u";"#;
+    let script = format!(
+        "{made} return eval({compiled:?}) + '|' + result.title + k + '|' + bookstoreXML.ns::book;"
+    );
+    assert!(run(&script).ends_with("|KK|N"), "{}", run(&script));
+}
+
 /// Lists in calculations, with what After Effects 26.2.1 gives (its `Array` has the operators
 /// `+`, `-`, `*` and `/`). Only a text stays a text here, where AE stops or takes it as a number.
 #[test]

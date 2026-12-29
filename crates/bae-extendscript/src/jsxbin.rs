@@ -34,6 +34,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::ast;
+use crate::builtins::xml;
+use crate::parser::{call, filtered};
 
 const HEADER: &str = "@JSXBIN@ES@";
 /// Nodes nested deeper than this are refused (reading recurses).
@@ -228,7 +230,15 @@ pub enum Node {
     Value(Lit),
     While(LineInfo, Option<Box<Node>>),
     With(LineInfo, Box<Node>),
-    /// E4X and nodes nobody has identified: they throw when reached.
+    /// An XML literal: its pieces, and what each is.
+    Xml(Vec<(Option<Node>, u32)>),
+    /// `object.space::name`
+    Space(Box<Node>, String, String),
+    /// `object..name`
+    Below(Box<Node>, String),
+    /// `object.(condition)`
+    Filter(Box<Node>, Box<Node>),
+    /// Nodes nobody has identified: they throw when reached.
     Unsupported(&'static str),
 }
 
@@ -803,32 +813,32 @@ impl Reader {
                 Node::Unsupported(E4X)
             }
             b'o' => {
-                for _ in 0..self.count()? {
-                    self.node()?;
-                    self.length()?;
-                }
-                Node::Unsupported(E4X)
+                let pieces = (0..self.count()?).map(|_| Ok((self.node()?, self.length()?)));
+                Node::Xml(pieces.collect::<R<_>>()?)
             }
+            // `object.space::name`
             b'p' => {
-                self.reference()?;
-                self.node()?;
-                self.node()?;
-                self.node()?;
-                self.id()?;
-                Node::Unsupported(E4X)
+                let space = self.reference()?;
+                let (object, a, b) = (self.boxed()?, self.node()?, self.node()?);
+                let name = self.id()?;
+                match a.or(b) {
+                    None => Node::Space(object, space, name),
+                    Some(_) => Node::Unsupported(E4X),
+                }
             }
+            // `object..name`
             b'q' => {
-                self.reference()?;
-                self.node()?;
-                self.node()?;
-                self.node()?;
-                Node::Unsupported(E4X)
+                let name = self.reference()?;
+                let (object, a, b) = (self.boxed()?, self.node()?, self.node()?);
+                match a.or(b) {
+                    None => Node::Below(object, name),
+                    Some(_) => Node::Unsupported(E4X),
+                }
             }
+            // `object.(condition)`
             b'r' => {
                 self.reference()?;
-                self.node()?;
-                self.node()?;
-                Node::Unsupported(E4X)
+                Node::Filter(self.boxed()?, self.boxed()?)
             }
             _ => return Err(damaged(at)),
         }))
@@ -840,6 +850,34 @@ const E4X: &str = "E4X (XML literals and operators) is not supported";
 
 fn name(s: &str) -> ast::Name {
     s.into()
+}
+
+/// The pieces of an XML literal: its text, and between them values.
+fn xml_literal(pieces: &[(Option<Node>, u32)]) -> ast::Expr {
+    let (mut in_tag, mut last) = (false, ' ');
+    let mut args = Vec::new();
+    for (piece, _) in pieces {
+        let Some(piece) = piece else { continue };
+        if let Node::Value(Lit::Str(units)) = piece {
+            for c in char::decode_utf16(units.iter().copied()).flatten() {
+                match c {
+                    '<' => in_tag = true,
+                    '>' => in_tag = false,
+                    _ => {}
+                }
+                last = if c.is_whitespace() { last } else { c };
+            }
+            args.push(expr(piece));
+            continue;
+        }
+        args.push(match (in_tag, last) {
+            (true, '=') => call(xml::ATTRIBUTE, vec![expr(piece)]),
+            (true, _) => expr(piece),
+            (false, _) => call(xml::TEXT, vec![expr(piece)]),
+        });
+        last = '}';
+    }
+    call(xml::MADE, args)
 }
 
 fn lit(l: &Lit) -> ast::Lit {
@@ -971,6 +1009,11 @@ fn expr(node: &Node) -> ast::Expr {
             "null" => E::Lit(ast::Lit::Null),
             "true" => E::Lit(ast::Lit::Bool(true)),
             "false" => E::Lit(ast::Lit::Bool(false)),
+            // (`@id` in the condition of `x.(@id == 1)`.)
+            _ if n.starts_with('@') => {
+                let item = E::Name(crate::builtins::xml::ITEM.into());
+                E::Member(Box::new(item), name(n))
+            }
             _ => E::Name(name(n)),
         },
         Node::This => E::This,
@@ -1012,6 +1055,22 @@ fn expr(node: &Node) -> ast::Expr {
             None => E::Unsupported("an unknown JSXBIN operator"),
         },
         Node::Value(l) => E::Lit(lit(l)),
+        Node::Below(object, n) => {
+            let n = E::Lit(ast::Lit::String(ast::js_str(n)));
+            call(xml::BELOW, vec![expr(object), n])
+        }
+        Node::Space(object, space, n) => {
+            let any = E::Lit(ast::Lit::String(ast::js_str(space)));
+            let space = if space == "*" {
+                any
+            } else {
+                E::Name(name(space))
+            };
+            let n = E::Lit(ast::Lit::String(ast::js_str(n)));
+            call(xml::OF_NAMESPACE, vec![expr(object), space, n])
+        }
+        Node::Filter(object, condition) => filtered(expr(object), expr(condition)),
+        Node::Xml(pieces) => xml_literal(pieces),
         Node::Unsupported(what) => E::Unsupported(what),
         // A statement where an expression belongs: the data is damaged.
         _ => E::Unsupported("a JSXBIN statement inside an expression"),
