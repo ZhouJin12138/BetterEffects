@@ -401,6 +401,45 @@ fn objects_say_what_class_they_are_of() {
     );
 }
 
+/// A group has its members under their names written together too: groups without the "s" of
+/// their plural, those of a list without their number (AE 26.2.1).
+#[test]
+fn members_are_there_under_their_names_written_together() {
+    let out = Fx::new().ok(r#"
+        var c = app.project.items.addComp("C", 100, 100, 1, 2, 25), l = c.layers.addShape();
+        var root = l.property("ADBE Root Vectors Group"), g = root.addProperty("ADBE Vector Group");
+        var v = g.property("ADBE Vectors Group");
+        v.addProperty("ADBE Vector Shape - Rect");
+        v.addProperty("ADBE Vector Graphic - Stroke").property("ADBE Vector Stroke Width").setValue(7);
+        var e = l.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");
+        e.property(1).setValue(12);
+        g.transform.rotation.setValue(30);
+        [root["Group 1"].name, g.content === v || g.content.matchName, v.stroke.strokeWidth.value, v.rectanglePath.size.value,
+            g.transform.anchorPoint.value, g.property("ADBE Vector Transform Group").property("ADBE Vector Rotation").value,
+            e.blurriness.value, l.property("ADBE Effect Parade").gaussianBlur.name, l.transform.xPosition.matchName,
+            typeof g.contents, typeof v.stroke1, typeof v.fill, typeof g.transform.nothing, typeof root.toJSON2]
+    "#);
+    assert_eq!(
+        out,
+        norm(json!([
+            "Group 1",
+            true,
+            7,
+            [100, 100],
+            [0, 0],
+            30,
+            12,
+            "Gaussian Blur",
+            "ADBE Position_0",
+            "undefined",
+            "undefined",
+            "undefined",
+            "undefined",
+            "undefined"
+        ]))
+    );
+}
+
 /// Scripts ask whether what they hold is still there (AE 26.2.1 has two functions for it, which
 /// answer other questions of what is no object of its own).
 #[test]

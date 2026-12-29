@@ -59,6 +59,15 @@ pub fn install(vm: &mut Vm) {
         ));
         Ok(Value::Object(o))
     });
+    // Who is asked for what the objects with this prototype do not have: `f(object, name)`.
+    method(vm, lib, "missing", 2, |vm, c| {
+        let Value::Object(prototype) = c.arg(0) else {
+            return vm.throw(ErrorKind::Type, "missing needs an object and a function");
+        };
+        let missing = vm.names.missing;
+        vm.host_lib.members.insert((prototype, missing), c.arg(1));
+        Ok(Value::Undefined)
+    });
     // What scripts are told the class is of the objects with this prototype.
     method(vm, lib, "named", 2, |vm, c| {
         let (Value::Object(prototype), Value::String(name)) = (c.arg(0), c.arg(1)) else {

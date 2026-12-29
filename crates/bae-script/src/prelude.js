@@ -1516,6 +1516,26 @@
     return f;
   };
 
+  // `group.transform`, `stroke.strokeWidth`, `effect.blurriness`, `layer.materialOption`: a
+  // member by its name written together (AE 26.2.1); groups lose the "s" of their plural, and
+  // those of a list their number.
+  function together(name) {
+    var words = String(name).replace(/[^A-Za-z0-9]+/g, " ").split(" ").filter(function (w) { return w; });
+    return words.map(function (w, i) {
+      return (i ? w.charAt(0).toUpperCase() : w.charAt(0).toLowerCase()) + w.slice(1);
+    }).join("");
+  }
+  function calledBy(name, key, isGroup, ofList) {
+    if (name === key) return true;
+    var short = together(ofList ? name.replace(/ \d+$/, "") : name);
+    return short === key || isGroup && short === key + "s";
+  }
+  function shortNamed(owner, key) {
+    var list = owner._children(), ofList = owner._list !== undefined;
+    for (var i = 0; i < list.length; i++)
+      if (calledBy(String(list[i].name), key, list[i] instanceof PropertyGroup, ofList)) return list[i];
+  }
+
   // A group whose members are those of `list()`, each made by `make`.
   function listGroup(name, matchName, parent, list, make, extra) {
     var f = group(name, matchName, parent, function () { return members(list()).map(make); }, extra);
@@ -1580,6 +1600,7 @@
     moveTo: function () { g.__notIndexed("moveTo"); },
     remove: function () { g.__notIndexed("remove"); },
   };
+  __lib.missing(PropertyGroup.prototype, shortNamed);
   // The eye of a shape item, a text animator or a selector.
   function eyeOf(path) { return H("sample", { path: path, attr: "enabled" }) !== false; }
   function setEye(path, v) {
@@ -2510,6 +2531,11 @@
     toJSON: function () { return { layer: this._p, name: H("nameOf", { path: this._p }) }; },
     toString: function () { return "[object " + this.constructor.name + "]"; },
   };
+  __lib.missing(Layer.prototype, function (layer, key) {
+    var table = layer._table();
+    for (var i = 0; i < table.length; i++)
+      if (calledBy(table[i][0], key, /Options$|s$/.test(table[i][0]), false)) return table[i][2](layer);
+  });
   // Transform properties directly on the layer (`layer.position`), as AE allows.
   TRANSFORM.concat([AIMED_TRANSFORM[0]]).forEach(function (d) {
     // (Open: `shortcuts` has others for two of them. A plug-in's script is strict about that.)
