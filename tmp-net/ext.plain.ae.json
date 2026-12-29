@@ -1,0 +1,105 @@
+{
+ "where": [
+  "file:",
+  true,
+  "object",
+  "function",
+  "object",
+  "object",
+  "object",
+  "function",
+  "function",
+  "file://",
+  true
+ ],
+ "fetch, no CORS": "plain grü",
+ "fetch localhost, no CORS": "plain grü",
+ "fetch with CORS": "cors",
+ "post JSON, no CORS": "{\"a\":1}",
+ "post JSON, CORS": "{\"a\":1}",
+ "headers of an answer, no CORS": [
+  200,
+  "seen",
+  "basic"
+ ],
+ "a stream, no CORS": [
+  "data: 0\n\ndata: 1\n\n",
+  true
+ ],
+ "XHR, no CORS": [
+  200,
+  "plain grü"
+ ],
+ "XHR at once, no CORS": [
+  200,
+  "plain grü"
+ ],
+ "WebSocket": [
+  "open",
+  "to grü"
+ ],
+ "EventSource": [
+  "0",
+  "1"
+ ],
+ "EventSource, CORS": [
+  "0",
+  "1"
+ ],
+ "a page of the server in a frame": [
+  "said",
+  "hello 127.0.0.1:18767"
+ ],
+ "a script of the server": "ran",
+ "a picture of the server into a canvas": [
+  255,
+  0,
+  0,
+  255
+ ],
+ "internet, no CORS": [
+  200,
+  true
+ ],
+ "internet, http": [
+  200,
+  true
+ ],
+ "server of Node, page fetches": "node /x",
+ "server of Node, WebSocket": [
+  "open",
+  "hi"
+ ],
+ "server of Node, no host named": [
+  "number",
+  "::",
+  "IPv6",
+  "x"
+ ],
+ "server of Node, 0.0.0.0": [
+  "0.0.0.0"
+ ],
+ "net to the internet": "HTTP/1.1",
+ "tls to the internet": "HTTP/1.1",
+ "https to the internet": 200,
+ "https.createServer": "function",
+ "Module._compile": "a/b",
+ "require.extensions": "abc",
+ "vm.Script": [
+  3,
+  true,
+  true
+ ],
+ "vm bytecode": [
+  true,
+  false,
+  42
+ ],
+ "v8 flags": "done",
+ "secret text run": 42,
+ "WebCrypto": 16,
+ "fork": "exit 255",
+ "worker_threads": "THREW TypeError: SharedArrayBuffer is not a constructor",
+ "Worker of the page": 6,
+ "a socket in evalScript": "true plain grü"
+}
