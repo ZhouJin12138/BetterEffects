@@ -12,6 +12,8 @@ publish.workspace = true
 [dependencies]
 # libregexp (regular expressions), already linked for expressions.
 rquickjs-sys.workspace = true
+# What scripts' XML objects are read with (panels' manifests, SVG and more use it already).
+roxmltree = "0.21.2"
 
 # The local time zone (Date).
 [target.'cfg(unix)'.dependencies]
