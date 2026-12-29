@@ -24,6 +24,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use bae_app::{App, Owner, Registry, RegistryError};
+use clap::builder::{OsStringValueParser, TypedValueParser as _};
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 /// Exit code of a reserved subcommand that no module implements yet.
@@ -349,6 +350,14 @@ impl Script {
     }
 }
 
+/// The file of `-r`: one of this computer (or of a drive it has), nothing from the internet.
+fn script_file(given: OsString) -> Result<PathBuf, &'static str> {
+    if given.to_string_lossy().contains("://") {
+        return Err("a script file is needed here, not an address");
+    }
+    Ok(given.into())
+}
+
 /// After Effects' own names of the switches for scripts, so that a program made for
 /// `AfterFX` can start BAE instead: `-ro` and `-so` are `-r` and `-s`.
 fn as_after_effects<T: Into<OsString>>(args: impl IntoIterator<Item = T>) -> Vec<OsString> {
@@ -431,7 +440,7 @@ pub fn command<'a>(subcommands: impl IntoIterator<Item = &'a CliSubcommand>) -> 
                 .short('r')
                 .long("run-script")
                 .value_name("FILE")
-                .value_parser(value_parser!(PathBuf))
+                .value_parser(OsStringValueParser::new().try_map(script_file))
                 .conflicts_with("script")
                 .help("Run a script file in the open window (as AfterFX -r)"),
         )
@@ -594,6 +603,9 @@ mod tests {
         assert_eq!(script(&["--safe-mode", "-so", "x"]), source("x"));
         assert_eq!(script(&["film.bae"]), None);
         assert!(parse_args(&mut app, &["-r", "a.jsx", "-s", "x"]).is_err());
+        for address in ["https://a.example/x.jsx", "file://host/x.jsx"] {
+            assert!(parse_args(&mut app, &["-r", address]).is_err());
+        }
         for given in [file, source("a\nb")] {
             let there = Script::of(&given.clone().unwrap().handed().unwrap()).unwrap();
             match (given.unwrap(), there) {

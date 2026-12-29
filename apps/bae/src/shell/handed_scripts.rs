@@ -22,6 +22,11 @@ const DO_SCRIPT_FILE: u32 = code(b"file");
 const DIRECT: u32 = code(b"----");
 const ERROR_NUMBER: u32 = code(b"errn");
 const ERROR_TEXT: u32 = code(b"errs");
+/// Attributes of an event: the user of the program that sent it, and where that program is.
+const SENDER_USER: u32 = code(b"seid");
+const SOURCE: u32 = code(b"esrc");
+/// `kAERemoteProcess`
+const REMOTE: i32 = 4;
 /// `errOSAScriptError`: the script said what is wrong.
 const SCRIPT_ERROR: i32 = -2700;
 
@@ -113,6 +118,21 @@ unsafe fn script_in(event: *mut AnyObject) -> Option<Script> {
     }
 }
 
+/// Whether a program of this user, on this computer, sent `event`.
+///
+/// # Safety
+/// `event` is an `NSAppleEventDescriptor` of an event.
+unsafe fn is_ours(event: *mut AnyObject) -> bool {
+    // SAFETY: as the caller says; an attribute may be missing.
+    let number = |attribute: u32| unsafe {
+        let value: *mut AnyObject = msg_send![event, attributeDescriptorForKeyword: attribute];
+        (!value.is_null()).then(|| -> i32 { msg_send![value, int32Value] })
+    };
+    // SAFETY: a plain question.
+    let user = unsafe { libc::geteuid() };
+    number(SOURCE) != Some(REMOTE) && number(SENDER_USER).is_none_or(|of| of as u32 == user)
+}
+
 /// `-(void)takeScript:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply`.
 unsafe extern "C-unwind" fn take(
     _this: *mut AnyObject,
@@ -122,6 +142,9 @@ unsafe extern "C-unwind" fn take(
 ) {
     // SAFETY: AppKit calls it with the event and its reply on the main thread.
     unsafe {
+        if !is_ours(event) {
+            return fill(reply, Err("only programs of the same user".into()));
+        }
         let run = RUN.lock().unwrap();
         match (script_in(event), run.as_ref()) {
             (Some(script), Some(run)) => {
@@ -213,6 +236,24 @@ mod tests {
             // SAFETY: as above.
             let url: *mut AnyObject = unsafe { msg_send![d, descriptorWithFileURL: &*url] };
             assert_eq!(script(DO_SCRIPT_FILE, url), file);
+
+            // Who sent it.
+            // SAFETY: as above.
+            unsafe {
+                let user = libc::geteuid() as i32;
+                for (attribute, value, ours) in [
+                    (SENDER_USER, user, true),
+                    (SENDER_USER, user + 1, false),
+                    (SOURCE, REMOTE, false),
+                    (SOURCE, 1, true),
+                ] {
+                    let event = event(DO_SCRIPT, text("1"));
+                    let value: *mut AnyObject = msg_send![d, descriptorWithInt32: value];
+                    let (): () =
+                        msg_send![event, setAttributeDescriptor: value, forKeyword: attribute];
+                    assert_eq!(is_ours(event), ours, "{attribute:x}");
+                }
+            }
 
             // What the other program is told.
             let reply = event(DO_SCRIPT, text(""));
