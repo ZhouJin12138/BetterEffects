@@ -1551,7 +1551,6 @@
   Object.assign(node.Script.prototype, {
     runInContext(context) { return run(this.code, context); },
     runInNewContext(context) { return run(this.code, createContext(context)); },
-    createCachedData: () => Buffer.alloc(0),
   });
   Object.assign(builtins.vm, { createContext, isContext: context => contexts.has(context), runInContext: run,
     runInNewContext: (code, context) => run(code, createContext(context)),
@@ -1622,7 +1621,6 @@
   // ---- module ----
 
   const { Module } = node;
-  Module.prototype.load = function () {};
   Object.assign(builtins.module, {
     globalPaths: [], wrapper: ["(function (exports, require, module, __filename, __dirname) { ", "\n});"],
     wrap: code => builtins.module.wrapper[0] + code + builtins.module.wrapper[1],
