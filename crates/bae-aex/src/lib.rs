@@ -29,6 +29,9 @@ pub const RUNNER_ENV: &str = "BAE_AEX_RUNNER";
 pub const PLUGIN_PATH_ENV: &str = "BAE_AEX_PLUGIN_PATH";
 /// Set to 1: only in those (tests on a computer with many plug-ins).
 pub const ONLY_PLUGIN_PATH_ENV: &str = "BAE_AEX_ONLY_PLUGIN_PATH";
+/// Set to 1: a plug-in goes before BAE's own effect of its name (to measure with those that
+/// come with AE, which everybody has).
+pub const BEFORE_OWN_ENV: &str = "BAE_AEX_BEFORE_OWN";
 
 /// The folders the user added in the preferences.
 static ADDED: parking_lot::Mutex<Vec<PathBuf>> = parking_lot::Mutex::new(Vec::new());
