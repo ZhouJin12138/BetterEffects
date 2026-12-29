@@ -2632,7 +2632,21 @@
     return channels.get(name);
   }
 
-  function Script(code) { this.code = String(code); }
+  // (What V8 compiled for a page elsewhere, `.jsc`, is not read here: rejected, as V8 rejects
+  // what another version of it made. `mine` is what `createCachedData` gives.)
+  function Script(code, options) {
+    this.code = String(code);
+    options = options || {};
+    if (options.cachedData !== undefined) {
+      this.cachedDataRejected = Buffer.from(options.cachedData).toString("latin1") !== this.mine;
+    }
+    if (options.produceCachedData) {
+      this.cachedData = this.createCachedData();
+      this.cachedDataProduced = true;
+    }
+  }
+  Script.prototype.mine = "BAE keeps nothing of scripts";
+  Script.prototype.createCachedData = function () { return Buffer.from(this.mine); };
   Script.prototype.runInThisContext = function () { return (0, eval)(this.code); };
   var cluster = Object.assign(new EventEmitter(), {
     isMaster: true, isPrimary: true, isWorker: false, worker: undefined, workers: {}, settings: {},
@@ -2687,7 +2701,7 @@
     v8: core("v8", v8),
     vm: core("vm", {
       Script,
-      createScript: code => new Script(code),
+      createScript: (code, options) => new Script(code, options),
       runInThisContext: code => new Script(code).runInThisContext(),
     }),
     worker_threads: core("worker_threads", {
@@ -2702,7 +2716,10 @@
     builtins[name] = core(name);
   });
   Stream.promises = builtins["stream/promises"];
-  builtins.module = { builtinModules: Object.keys(builtins).concat(["module"]).sort() };
+  // As in Node the module is the class itself: loaders make modules of their own with it
+  // (`new Module(id)._compile(code, filename)`), and add kinds of files (`_extensions`).
+  builtins.module = Module;
+  Module.builtinModules = Object.keys(builtins).sort();
 
   function stat(path) {
     var result = fs("stat", { path: path });
@@ -2717,11 +2734,11 @@
     return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   }
 
-  var extensions = [".js", ".json"];
   function asFile(path) {
     if (isFile(path)) {
       return path;
     }
+    var extensions = Object.keys(Module._extensions);
     for (var i = 0; i < extensions.length; i++) {
       if (isFile(path + extensions[i])) {
         return path + extensions[i];
@@ -2730,6 +2747,7 @@
     return null;
   }
   function asIndex(path) {
+    var extensions = Object.keys(Module._extensions);
     for (var i = 0; i < extensions.length; i++) {
       if (isFile(path + sep + "index" + extensions[i])) {
         return path + sep + "index" + extensions[i];
@@ -2780,21 +2798,80 @@
   }
 
   function Module(id, parent) {
-    this.id = id;
+    this.id = id = id === undefined ? "" : String(id);
     this.path = nodePath.dirname(id);
     this.exports = {};
     this.filename = null;
     this.loaded = false;
     this.children = [];
     this.paths = [];
+    if (parent && parent.children) parent.children.push(this);
     // Not among the keys, as in Node 17 (module.parent is deprecated).
     Object.defineProperty(this, "parent", { value: parent, writable: true, configurable: true });
   }
   Module.prototype.require = function (request) {
-    return load(request, this);
+    return Module._load(request, this, false);
+  };
+  Module.prototype.load = function (filename) {
+    this.filename = filename;
+    this.paths = nodeModulePaths(nodePath.dirname(filename));
+    // The longest ending that has a loader (`.min.js` before `.js`).
+    var name = nodePath.basename(filename), dot = name.indexOf(".", 1), kind = ".js";
+    for (; dot > 0; dot = name.indexOf(".", dot + 1)) {
+      if (Module._extensions[name.slice(dot)]) {
+        kind = name.slice(dot);
+        break;
+      }
+    }
+    Module._extensions[kind](this, filename);
+    this.loaded = true;
+  };
+  Module.prototype._compile = function (content, filename) {
+    var url = "file://" + encodeURI(String(filename).replace(/\\/g, "/"));
+    var wrapper = (0, eval)("(function (exports, require, module, __filename, __dirname) {" + String(content).replace(/^#!.*/, "") + "\n})\n//# sourceURL=" + url);
+    return wrapper.call(this.exports, this.exports, makeRequire(this), this, filename, nodePath.dirname(String(filename)));
   };
 
   var cache = Object.create(null);
+  Module._cache = cache;
+  Module._pathCache = Object.create(null);
+  Module._extensions = Object.create(null);
+  Module._extensions[".js"] = function (module, filename) {
+    module._compile(readText(filename), filename);
+  };
+  Module._extensions[".json"] = function (module, filename) {
+    try {
+      module.exports = JSON.parse(readText(filename));
+    } catch (error) {
+      error.message = filename + ": " + error.message;
+      throw error;
+    }
+  };
+  Module._extensions[".node"] = function (module, filename) {
+    var error = new Error("BAE does not load native add-ons of Node: " + filename);
+    error.code = "ERR_DLOPEN_FAILED";
+    throw error;
+  };
+  Module._nodeModulePaths = nodeModulePaths;
+  Module._initPaths = Module._preloadModules = function () {};
+  Module._resolveFilename = function (request, parent, isMain, options) {
+    if (!options || !Array.isArray(options.paths)) return resolve(request, parent || main);
+    // `require.resolve(name, { paths: […] })`: looked for from each of these folders.
+    for (var i = 0, last; i < options.paths.length; i++) {
+      var from = new Module("", null);
+      from.filename = nodePath.join(nodePath.resolve(options.paths[i]), "noop.js");
+      from.paths = nodeModulePaths(options.paths[i]);
+      try {
+        return resolve(request, from);
+      } catch (error) {
+        last = error;
+      }
+    }
+    throw last || new Error("Cannot find module '" + request + "'");
+  };
+  Module._load = function (request, parent) {
+    return load(request, parent || main);
+  };
 
   function requireStack(module) {
     var stack = [];
@@ -2812,7 +2889,7 @@
     }
     var found = null;
     if (/^\.\.?([\\/]|$)/.test(name)) {
-      var path = nodePath.resolve(nodePath.dirname(parent.filename), name);
+      var path = nodePath.resolve(parent.filename ? nodePath.dirname(parent.filename) : ".", name);
       found = asFile(path) || asDirectory(path);
     } else if (nodePath.isAbsolute(name)) {
       var absolute = nodePath.resolve(name);
@@ -2834,7 +2911,7 @@
   }
 
   function load(request, parent) {
-    var filename = resolve(request, parent);
+    var filename = Module._resolveFilename(request, parent, false);
     if (Object.prototype.hasOwnProperty.call(builtins, filename)) {
       return builtins[filename];
     }
@@ -2843,38 +2920,28 @@
       return module.exports;
     }
     module = new Module(filename, parent);
-    module.filename = filename;
-    module.paths = nodeModulePaths(nodePath.dirname(filename));
     cache[filename] = module;
-    parent.children.push(module);
     try {
-      if (/\.json$/i.test(filename)) {
-        module.exports = JSON.parse(readText(filename));
-      } else {
-        var source = readText(filename).replace(/^#!.*/, "");
-        var url = "file://" + encodeURI(filename.replace(/\\/g, "/"));
-        var wrapper = (0, eval)("(function (exports, require, module, __filename, __dirname) {" + source + "\n})\n//# sourceURL=" + url);
-        wrapper.call(module.exports, module.exports, makeRequire(module), module, filename, nodePath.dirname(filename));
-      }
+      module.load(filename);
     } catch (error) {
       delete cache[filename];
       throw error;
     }
-    module.loaded = true;
     return module.exports;
   }
 
   function makeRequire(module) {
     function require(request) {
-      return load(request, module);
+      return module.require(request);
     }
-    require.resolve = function (request) {
-      return resolve(request, module);
+    require.resolve = function (request, options) {
+      return Module._resolveFilename(request, module, false, options);
     };
     require.resolve.paths = function (request) {
       return Object.prototype.hasOwnProperty.call(builtins, String(request).replace(/^node:/, "")) ? null : module.paths.slice();
     };
     require.cache = cache;
+    require.extensions = Module._extensions;
     require.main = main;
     return require;
   }

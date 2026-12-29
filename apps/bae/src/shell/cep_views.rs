@@ -28,6 +28,27 @@ fn page_url(loaded: &Loaded) -> String {
     crate::cep::page_url(&loaded.bundle.folder, page) + &loaded.extension.main_suffix
 }
 
+/// A configuration for pages that read what other sites and the servers of this computer
+/// answer without their leave (no `Access-Control-Allow-Origin`), as those of every extension
+/// do in After Effects 26.2, whatever its manifest says.
+#[cfg(target_os = "macos")]
+fn reading_other_sites<T: objc2::Message>() -> objc2::rc::Retained<T> {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send, sel};
+    // SAFETY: a new WKWebViewConfiguration, which is what the only caller takes; whether it
+    // has the switch is asked first.
+    unsafe {
+        let configuration: Retained<AnyObject> = msg_send![class!(WKWebViewConfiguration), new];
+        let switch = sel!(_setAllowUniversalAccessFromFileURLs:);
+        let has: bool = msg_send![&*configuration, respondsToSelector: switch];
+        if has {
+            let _: () = msg_send![&*configuration, _setAllowUniversalAccessFromFileURLs: true];
+        }
+        Retained::cast_unchecked(configuration)
+    }
+}
+
 /// Opens the page of `loaded` in `webview`.
 fn open_page(webview: &wry::WebView, loaded: &Loaded) -> wry::Result<()> {
     let url = page_url(loaded);
@@ -384,6 +405,11 @@ impl CepViews {
         let [x, y, w, h] = bounds.unwrap_or_default();
         cep_cut::before_the_first();
         let builder = wry::WebViewBuilder::new();
+        #[cfg(target_os = "macos")]
+        let builder = {
+            use wry::WebViewBuilderExtMacos as _;
+            builder.with_webview_configuration(reading_other_sites())
+        };
         #[cfg(windows)]
         let builder = {
             use wry::WebViewBuilderExtWindows as _;
@@ -420,9 +446,14 @@ impl CepViews {
         if stored {
             // Then the page ([`Self::open_page`]).
             let url = format!("{}{}", crate::cep::PAGE_ORIGIN, crate::cep::STORED_PATH);
-            return builder.with_url(url).build_as_child(window);
+            let webview = builder.with_url(url).build_as_child(window)?;
+            #[cfg(windows)]
+            read_answers(&webview);
+            return Ok(webview);
         }
         let webview = builder.build_as_child(window)?;
+        #[cfg(windows)]
+        read_answers(&webview);
         open_page(&webview, loaded)?;
         Ok(webview)
     }
@@ -694,6 +725,78 @@ pub fn page_edit(action: &str) {
     unsafe {
         let app: *mut AnyObject = msg_send![app_class, sharedApplication];
         let _sent: bool = msg_send![app, sendAction: selector, to: none, from: none];
+    }
+}
+
+/// The page in `webview` reads what other sites and local servers answer, the pages of others in
+/// its frames do not ([`bae_cep::answers`]).
+#[cfg(windows)]
+fn read_answers(webview: &wry::WebView) {
+    use bae_cep::answers::{ENABLE, FRAMES, PAUSED, goes_on, main_frame};
+    use std::cell::OnceCell;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2;
+    use webview2_com::{
+        CallDevToolsProtocolMethodCompletedHandler as Done,
+        DevToolsProtocolEventReceivedEventHandler as Received,
+    };
+    use windows_core::{HSTRING, PWSTR};
+    use wry::WebViewExtWindows as _;
+
+    fn call(view: &ICoreWebView2, (method, with): (&str, &str)) -> windows_core::Result<()> {
+        // SAFETY: a live WebView of this thread; the two texts are copied.
+        unsafe {
+            view.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(with), None)
+        }
+    }
+    // Which frame is the page itself is known before the browser stops for the first time: it
+    // takes the calls in their order. (One that comes before that waits.)
+    let page: Rc<OnceCell<String>> = Rc::default();
+    let waiting: Rc<RefCell<Vec<String>>> = Rc::default();
+    let start = || -> windows_core::Result<()> {
+        let view = webview.webview();
+        let (known, early) = (page.clone(), waiting.clone());
+        let on_paused = Received::create(Box::new(move |view, args| {
+            let (Some(view), Some(args)) = (view, args) else {
+                return Ok(());
+            };
+            let mut event = PWSTR::null();
+            // SAFETY: writes the text, which is freed below.
+            unsafe { args.ParameterObjectAsJson(&mut event)? };
+            let event = webview2_com::take_pwstr(event);
+            match known.get() {
+                Some(page) => match goes_on(&event, page) {
+                    Some((method, with)) => call(&view, (method, &with)),
+                    None => Ok(()),
+                },
+                None => {
+                    early.borrow_mut().push(event);
+                    Ok(())
+                }
+            }
+        }));
+        let view_of_frames = view.clone();
+        let on_frames = Done::create(Box::new(move |_, answer| {
+            // (Without an answer no frame is the page, and everything goes on as it is.)
+            let page = page.get_or_init(|| main_frame(&answer).unwrap_or_default());
+            for event in waiting.take() {
+                if let Some((method, with)) = goes_on(&event, page) {
+                    call(&view_of_frames, (method, &with))?;
+                }
+            }
+            Ok(())
+        }));
+        let mut token = 0;
+        // SAFETY: a live WebView of this thread, which is where the handlers are called.
+        unsafe {
+            view.GetDevToolsProtocolEventReceiver(&HSTRING::from(PAUSED))?
+                .add_DevToolsProtocolEventReceived(&on_paused, &mut token)?;
+            let (method, with) = (HSTRING::from(FRAMES.0), HSTRING::from(FRAMES.1));
+            view.CallDevToolsProtocolMethod(&method, &with, &on_frames)?;
+        }
+        call(&view, ENABLE)
+    };
+    if let Err(error) = start() {
+        tracing::warn!("a CEP page reads only what servers allow it: {error}");
     }
 }
 
