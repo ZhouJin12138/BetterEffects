@@ -28,7 +28,9 @@ fn page_url(loaded: &Loaded) -> String {
     crate::cep::page_url(&loaded.bundle.folder, page) + &loaded.extension.main_suffix
 }
 
-/// A configuration for a page that reads other sites ([`bae_cep::manifest::Extension`]).
+/// A configuration for pages that read what other sites and the servers of this computer
+/// answer without their leave (no `Access-Control-Allow-Origin`), as those of every extension
+/// do in After Effects 26.2, whatever its manifest says.
 #[cfg(target_os = "macos")]
 fn reading_other_sites<T: objc2::Message>() -> objc2::rc::Retained<T> {
     use objc2::rc::Retained;
@@ -406,18 +408,17 @@ impl CepViews {
         #[cfg(target_os = "macos")]
         let builder = {
             use wry::WebViewBuilderExtMacos as _;
-            match loaded.extension.reads_other_sites() {
-                true => builder.with_webview_configuration(reading_other_sites()),
-                false => builder,
-            }
+            builder.with_webview_configuration(reading_other_sites())
         };
         #[cfg(windows)]
         let builder = {
             use wry::WebViewBuilderExtWindows as _;
-            // wry's own, and what module scripts and drawn pictures of file: pages need.
+            // wry's own, what module scripts and drawn pictures of file: pages need, and other
+            // sites and local servers as on the Mac.
             builder.with_additional_browser_args(
                 "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
-                 --autoplay-policy=no-user-gesture-required --allow-file-access-from-files",
+                 --autoplay-policy=no-user-gesture-required --allow-file-access-from-files \
+                 --disable-web-security",
             )
         };
         let stored = pages.host.wants_stored();
