@@ -1363,6 +1363,90 @@ fn frames_started_ahead_get_the_layers_they_read() {
     assert_eq!(drawn, 1 + 6 + 2 + 1);
 }
 
+/// Asks for its layer at several times, and notes which it gets.
+struct Asks(EffectDef, bool, Arc<std::sync::Mutex<Vec<bool>>>);
+
+impl Effect for Asks {
+    fn def(&self) -> &EffectDef {
+        &self.0
+    }
+
+    fn misses_what_is_outside_the_source(&self) -> bool {
+        self.1
+    }
+
+    fn layer_dependencies(&self, params: &EffectParams<'_>) -> Vec<LayerDependency> {
+        let (layer, effect) = (p("/comps/main/layers/b"), &params.effect.path);
+        [0.5, 1.0, 1.5, 2.96, 3.0, 4.0]
+            .map(|t| {
+                let time = Time::from_seconds(t);
+                LayerDependency::before_effect(layer.clone(), time, effect.clone())
+            })
+            .into()
+    }
+
+    fn render(
+        &self,
+        ctx: &mut EncodeContext<'_>,
+        params: &EffectParams<'_>,
+        input: &GpuImage,
+        _output_roi: IRect,
+    ) -> Result<GpuImage, RenderError> {
+        let asked = self.layer_dependencies(params);
+        *self.2.lock().unwrap() = asked
+            .iter()
+            .map(|d| ctx.effect_layer(d).is_some())
+            .collect();
+        Ok(input.clone())
+    }
+}
+
+/// A plug-in has nothing of a layer whose source has not begun or is over (AE 26.2.1), other
+/// effects its first or last frame; a still goes on at all times.
+#[test]
+fn a_source_has_a_beginning_and_an_end() {
+    struct From1To3(bool);
+    impl From1To3 {
+        fn at(&self, time: Time) -> RenderComp {
+            let mut comp = Coming {
+                changes: true,
+                matte: false,
+                read: false,
+                count: false,
+                next: Vec::new(),
+            }
+            .at(time);
+            let layer = &mut comp.layers[0];
+            (layer.start_time, layer.time_scale) = (Time::from_seconds(1.0), 0.5);
+            (layer.duration, layer.ends) = (Time::from_seconds(4.0), self.0);
+            comp
+        }
+    }
+    impl CompFrames for From1To3 {
+        fn comp_at(&mut self, _: &PrimPath, t: Time) -> Result<Option<RenderComp>, RenderError> {
+            Ok(Some(self.at(t)))
+        }
+    }
+    let Some(gpu) = gpu() else { return };
+    for (plug_in, ends, gets) in [
+        (true, true, [false, true, true, true, false, false]),
+        (true, false, [true; 6]),
+        (false, true, [true; 6]),
+    ] {
+        let mut r = renderer(Arc::clone(&gpu));
+        let seen = Arc::default();
+        r.effects_mut().register(Arc::new(Asks(
+            def("test.starts"),
+            plug_in,
+            Arc::clone(&seen),
+        )));
+        let mut frames = From1To3(ends);
+        let comp = frames.at(Time::from_seconds(2.0));
+        pixel(&mut r, &comp, Some(&mut frames));
+        assert_eq!(*seen.lock().unwrap(), gets, "{plug_in} {ends}");
+    }
+}
+
 /// Shows a part of its input: as wide as parameter 1 says, as tall as the time does.
 struct Crop(EffectDef, Arc<std::sync::atomic::AtomicUsize>);
 

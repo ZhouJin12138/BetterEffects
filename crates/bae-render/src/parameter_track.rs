@@ -281,7 +281,6 @@ mod tests {
             layer_draft: false,
             layer_pixel_aspect: 1.0,
             layer_duration: Time::ZERO,
-            layer_ends: false,
             layer_3d: false,
             first_of_solid: None,
             input_opaque: false,

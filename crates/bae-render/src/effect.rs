@@ -755,8 +755,6 @@ pub struct EffectParams<'a> {
     pub layer_pixel_aspect: f64,
     /// How long the layer's source is, in layer time; zero: not known.
     pub layer_duration: Time,
-    /// That is all there is of it: a movie or a comp, without a time remap.
-    pub layer_ends: bool,
     /// The effect's layer is 3D.
     pub layer_3d: bool,
     /// It gets one colour all over: a solid's, without masks or effects before it.
@@ -929,7 +927,6 @@ impl<'a> EffectParams<'a> {
             layer_draft: false,
             layer_pixel_aspect: 1.0,
             layer_duration: Time::ZERO,
-            layer_ends: false,
             layer_3d: false,
             layer_solid: false,
             input_opaque: false,
@@ -1468,6 +1465,13 @@ pub trait Effect: Send + Sync {
     /// Other layers this instance reads (scheduled before it). Default: none.
     fn layer_dependencies(&self, _params: &EffectParams<'_>) -> Vec<LayerDependency> {
         Vec::new()
+    }
+
+    /// It gets nothing of a layer at a time before the layer's source begins or after that is
+    /// over, as an AE plug-in does (26.2.1). What was cut off at the in and out points it gets.
+    /// Default: the first or last frame.
+    fn misses_what_is_outside_the_source(&self) -> bool {
+        false
     }
 
     /// How many of its [`Self::layer_dependencies`] it draws with at a time. With more
