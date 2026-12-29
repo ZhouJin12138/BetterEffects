@@ -47,8 +47,12 @@ pub fn goes_on(event: &str, page: &str) -> Option<(&'static str, String)> {
             .as_str()
             .is_some_and(|n| n.eq_ignore_ascii_case(name))
     };
-    // (Only what crosses to another site names where it comes from.)
-    let from = asked("Origin").filter(|_| event["frameId"] == page);
+    // What crosses to another site names where it comes from; a `file:` page's own code asks
+    // nobody but others.
+    let by_code = ["Fetch", "XHR", "EventSource", "Preflight"];
+    let by_code = by_code.iter().any(|kind| event["resourceType"] == *kind);
+    let from = asked("Origin").or(by_code.then_some("null"));
+    let from = from.filter(|_| event["frameId"] == page);
     let allowed = |from: &str| {
         headers.iter().any(|h| {
             named(h, "Access-Control-Allow-Origin") && (h["value"] == "*" || h["value"] == from)
@@ -148,7 +152,9 @@ mod tests {
         }
         // Nor what the page loads without asking to read it.
         let event = paused("page", "GET", json!({}), json!(200), json!([]));
-        assert_eq!(went_on(&event).1, json!({"requestId": "r1"}));
+        let picture = event.replace("\"Fetch\"", "\"Image\"");
+        assert_eq!(went_on(&picture).1, json!({"requestId": "r1"}));
+        assert_eq!(went_on(&event).1["responseCode"], 200);
         let failed = paused(
             "page",
             "GET",
