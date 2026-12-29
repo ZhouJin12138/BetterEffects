@@ -142,195 +142,72 @@ fn space_of(n: &Node, prefix: &str) -> Option<String> {
 
 // ---------------------------------------------------------------- reading
 
-struct Reader<'a> {
-    s: &'a str,
-    at: usize,
+/// The nodes in `text`: elements next to each other, or text. An XML declaration and the like
+/// before them are none.
+fn read(text: &str) -> Result<Vec<Node>, String> {
+    let mut rest = text.trim_start_matches('\u{feff}').trim_start();
+    loop {
+        // (A document type can have a list in brackets.)
+        let list = rest.find('[').is_some_and(|b| Some(b) < rest.find('>'));
+        let end = match rest {
+            _ if rest.starts_with("<?") => "?>",
+            _ if rest.starts_with("<!--") => "-->",
+            _ if rest.starts_with("<!D") && list => "]>",
+            _ if rest.starts_with("<!D") => ">",
+            _ => break,
+        };
+        let at = rest.find(end).ok_or("XML: unterminated markup")?;
+        rest = rest[at + end.len()..].trim_start();
+    }
+    let whole = format!("<x>{rest}</x>");
+    let document = roxmltree::Document::parse(&whole).map_err(|e| format!("XML: {e}"))?;
+    children_of(document.root_element(), &whole, 0)
 }
 
-type Read<T> = Result<T, String>;
-
-fn unescaped(s: &str) -> String {
-    if !s.contains('&') {
-        return s.into();
+/// `source`: the document's text, which has the names with their prefixes.
+fn children_of(
+    from: roxmltree::Node<'_, '_>,
+    source: &str,
+    depth: usize,
+) -> Result<Vec<Node>, String> {
+    if depth > 500 {
+        return Err("XML: nested too deeply".into());
     }
-    let (mut out, mut rest) = (String::with_capacity(s.len()), s);
-    while let Some(i) = rest.find('&') {
-        out.push_str(&rest[..i]);
-        rest = &rest[i..];
-        let end = rest.find(';').filter(|e| *e <= 10);
-        let c = end.and_then(|e| match &rest[1..e] {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" => Some('\''),
-            name => {
-                let n = name.strip_prefix('#')?;
-                let n = match n.strip_prefix(['x', 'X']) {
-                    Some(hex) => u32::from_str_radix(hex, 16),
-                    None => n.parse(),
-                };
-                char::from_u32(n.ok()?)
-            }
-        });
-        match (c, end) {
-            (Some(c), Some(e)) => {
-                out.push(c);
-                rest = &rest[e + 1..];
-            }
-            _ => {
-                out.push('&');
-                rest = &rest[1..];
-            }
-        }
-    }
-    out + rest
-}
-
-impl Reader<'_> {
-    fn rest(&self) -> &str {
-        &self.s[self.at..]
-    }
-
-    /// Up to `end`, which is passed.
-    fn until(&mut self, end: &str) -> Read<&str> {
-        let start = self.at;
-        let n = self.rest().find(end).ok_or("XML: unterminated markup")?;
-        self.at += n + end.len();
-        Ok(&self.s[start..start + n])
-    }
-
-    fn space(&mut self) {
-        let rest = self.rest();
-        self.at += rest.len() - rest.trim_start().len();
-    }
-
-    fn name(&mut self) -> Read<String> {
-        let rest = self.rest();
-        let end = rest.find(|c: char| c.is_whitespace() || "=/><\"'".contains(c));
-        let name = &rest[..end.unwrap_or(rest.len())];
-        if name.is_empty() {
-            return Err("XML: a name is missing".into());
-        }
-        let name = name.to_owned();
-        self.at += name.len();
-        Ok(name)
-    }
-
-    /// Nodes up to the end tag of `parent` (or the end of the text).
-    fn nodes(&mut self, parent: Option<&Node>, depth: usize) -> Read<Vec<Node>> {
-        if depth > 500 {
-            return Err("XML: nested too deeply".into());
-        }
-        let mut out: Vec<Node> = Vec::new();
-        loop {
-            let upto = self.rest().find('<').unwrap_or(self.rest().len());
-            let text = unescaped(&self.rest()[..upto]);
-            self.at += upto;
+    let written = |at: usize| {
+        let end = |c: char| c.is_whitespace() || "=/>".contains(c);
+        source[at..].split(end).next().unwrap_or_default()
+    };
+    let mut out = Vec::new();
+    for child in from.children() {
+        if let Some(text) = child.text().filter(|_| child.is_text()) {
             // White space between elements is no text (`XML.ignoreWhitespace`).
             if !text.trim().is_empty() {
                 out.push(text_node(text.trim()));
             }
-            let rest = self.rest();
-            if rest.is_empty() {
-                return match parent {
-                    Some(p) => Err(format!("XML: </{}> is missing", full(&p.borrow()))),
-                    None => Ok(out),
-                };
-            }
-            if rest.starts_with("<!--") {
-                self.until("-->")?;
-            } else if rest.starts_with("<![CDATA[") {
-                self.at += 9;
-                let text = self.until("]]>")?;
-                let node = text_node(text);
-                out.push(node);
-            } else if rest.starts_with("<?") {
-                self.until("?>")?;
-            } else if rest.starts_with("<!") {
-                // (A document type, also with a list in brackets.)
-                let bracket = rest.find('[').filter(|b| *b < rest.find('>').unwrap_or(0));
-                self.until(if bracket.is_some() { "]>" } else { ">" })?;
-            } else if rest.starts_with("</") {
-                self.at += 2;
-                let name = self.until(">")?.trim().to_owned();
-                return match parent {
-                    Some(p) if name == full(&p.borrow()) || name.is_empty() => Ok(out),
-                    _ => Err(format!("XML: </{name}> does not belong here")),
-                };
-            } else {
-                self.at += 1;
-                let node = self.element(parent, depth)?;
-                out.push(node);
-            }
+        } else if child.is_element() {
+            let node = element(written(child.range().start + 1));
+            let children = children_of(child, source, depth + 1)?;
+            let attributes = child.attributes().map(|a| {
+                let made = attribute(written(a.range().start), a.value());
+                made.borrow_mut().uri = a.namespace().unwrap_or_default().into();
+                made
+            });
+            let mut d = node.borrow_mut();
+            d.uri = child.tag_name().namespace().unwrap_or_default().into();
+            d.spaces = child
+                .namespaces()
+                .filter(|n| n.name() != Some("xml") && !from.namespaces().any(|m| m == *n))
+                .map(|n| (n.name().unwrap_or_default().into(), n.uri().into()))
+                .collect();
+            d.attributes = attributes.collect();
+            d.children = children;
+            let below = d.attributes.iter().chain(&d.children);
+            below.for_each(|c| adopt(&node, c));
+            drop(d);
+            out.push(node);
         }
     }
-
-    /// An element, its `<` passed.
-    fn element(&mut self, parent: Option<&Node>, depth: usize) -> Read<Node> {
-        let node = element(&self.name()?);
-        if let Some(p) = parent {
-            adopt(p, &node);
-        }
-        let closed = loop {
-            self.space();
-            if self.rest().starts_with("/>") {
-                self.at += 2;
-                break true;
-            }
-            if self.rest().starts_with('>') {
-                self.at += 1;
-                break false;
-            }
-            let name = self.name()?;
-            self.space();
-            if !self.rest().starts_with('=') {
-                return Err(format!("XML: the attribute {name} has no value"));
-            }
-            self.at += 1;
-            self.space();
-            let quote = self.rest().chars().next().filter(|c| "\"'".contains(*c));
-            let quote = quote.ok_or("XML: an attribute's value needs quotation marks")?;
-            self.at += 1;
-            let value = unescaped(self.until(&quote.to_string())?);
-            if name == "xmlns" || name.starts_with("xmlns:") {
-                let prefix = name.strip_prefix("xmlns").unwrap_or_default();
-                let prefix = prefix.trim_start_matches(':').to_owned();
-                node.borrow_mut().spaces.push((prefix, value));
-            } else {
-                let a = attribute(&name, &value);
-                adopt(&node, &a);
-                node.borrow_mut().attributes.push(a);
-            }
-        };
-        let resolved = |n: &Node| {
-            let (prefix, sort) = (n.borrow().prefix.clone(), n.borrow().sort);
-            if sort == Sort::Attribute && prefix.is_empty() {
-                return String::new();
-            }
-            space_of(&node, &prefix).unwrap_or_default()
-        };
-        let uri = resolved(&node);
-        node.borrow_mut().uri = uri;
-        for a in &node.borrow().attributes {
-            let uri = resolved(a);
-            a.borrow_mut().uri = uri;
-        }
-        if !closed {
-            let children = self.nodes(Some(&node), depth + 1)?;
-            children.iter().for_each(|c| adopt(&node, c));
-            node.borrow_mut().children = children;
-        }
-        Ok(node)
-    }
-}
-
-fn read(text: &str) -> Read<Vec<Node>> {
-    let mut r = Reader {
-        s: text.trim_start_matches('\u{feff}'),
-        at: 0,
-    };
-    r.nodes(None, 0)
+    Ok(out)
 }
 
 // ---------------------------------------------------------------- writing
