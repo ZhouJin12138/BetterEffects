@@ -9,6 +9,10 @@
 //!
 //! The turns lose nothing against one runner (every frame rendered is used),
 //! and need one runner more.
+//!
+//! Some plug-ins keep what they found out for the next frame: Twixtor at half speed works
+//! 51 ms for one frame and 1 for the next, which shows the same two of its layer. No two of
+//! its frames say anything then, all of them together do.
 
 use std::time::{Duration, Instant};
 
@@ -28,8 +32,9 @@ const PLAIN: f64 = 1.5;
 /// Rounds looked at, after a first one in which the second runner is new to
 /// frames of this size.
 const ROUNDS: usize = 3;
-/// Rounds after which nothing was found out: as if they were worth it.
-const MOST_ROUNDS: u32 = 12;
+/// Rounds after which the frames of all of them are taken together, where the single ones
+/// said nothing.
+const MOST_ROUNDS: u32 = 7;
 /// Frames another effect renders while the one tried renders none: that one is
 /// not in what is rendered now.
 const GONE_AFTER: u32 = 3;
@@ -84,6 +89,8 @@ pub(crate) struct Trial {
     two: Option<(Duration, [Span; 2])>,
     /// How many times the frames of one two at once were, by round.
     rounds: Vec<f64>,
+    /// Two frames alone and two at once took this long in all rounds.
+    all: [Duration; 2],
     tried: u32,
     /// Its frames since two were last rendered at once, or since its turn began.
     waited: u32,
@@ -101,6 +108,7 @@ impl Trial {
             beside: None,
             two: None,
             rounds: Vec::new(),
+            all: [Duration::ZERO; 2],
             tried: 0,
             waited: 0,
             began: false,
@@ -148,9 +156,10 @@ impl Trial {
     }
 
     /// Whether the frame of `of` at `now` is to be rendered beside the one at
-    /// `next`: of three one is alone, and the next two are rendered at once.
+    /// `next`: of seven three are alone, and between them two and two at once. (Not every
+    /// third: a plug-in that shows each frame of its layer three times has that rhythm too.)
     pub(crate) fn wants_two(&self, of: &Of, now: Time, next: Time) -> bool {
-        self.is(of) && place(now, next, 3) == 1
+        self.is(of) && matches!(place(now, next, 7), 1 | 4)
     }
 
     /// A frame of `of` was rendered with no other of its at the same time: what was
@@ -164,6 +173,11 @@ impl Trial {
         self.beside = None;
         let (before, spans) = self.two.take()?;
         self.tried += 1;
+        if self.tried > 1 {
+            let [(a0, a1), (b0, b1)] = spans;
+            self.all[0] += before + took;
+            self.all[1] += a1.max(b1) - a0.min(b0);
+        }
         // (The frames before and after them: a simulation's take longer and longer.)
         if let Some(times) = times_the_frames(before + took, spans)
             && self.tried > 1
@@ -172,15 +186,22 @@ impl Trial {
         }
         let ms = (before + took).as_secs_f64() * 500.0;
         let last = self.rounds.last().copied().unwrap_or_default();
-        let (at_once, times) = if last >= PLAIN || self.tried >= MOST_ROUNDS {
+        let (at_once, times) = if last >= PLAIN {
             (AtOnce::Many, last)
-        } else if self.rounds.len() < ROUNDS {
-            return None;
         } else {
-            self.rounds.sort_by(f64::total_cmp);
-            match self.rounds[ROUNDS / 2] {
-                times if times >= WORTH => (AtOnce::Two, times),
-                times => (AtOnce::One, times),
+            let times = if self.rounds.len() >= ROUNDS {
+                self.rounds.sort_by(f64::total_cmp);
+                self.rounds[ROUNDS / 2]
+            } else if self.tried >= MOST_ROUNDS {
+                let [alone, two] = self.all.map(|d| d.as_secs_f64());
+                alone / two.max(1e-9)
+            } else {
+                return None;
+            };
+            match times {
+                PLAIN.. => (AtOnce::Many, times),
+                WORTH.. => (AtOnce::Two, times),
+                _ => (AtOnce::One, times),
             }
         };
         self.of = None;
@@ -297,7 +318,7 @@ mod tests {
     fn the_clock_says_whether_two_are_faster() {
         let (found, frames) = play(&mut Trial::new(), |_| 60.0, shared).unwrap();
         assert!(
-            found.at_once == AtOnce::One && frames == 12,
+            found.at_once == AtOnce::One && frames == 13,
             "{found:?} {frames}"
         );
         assert!((found.ms - 60.0).abs() < 0.1);
@@ -316,9 +337,28 @@ mod tests {
         let third = |a: f64, b: f64| [(a + b) / 1.33, (a + b) / 1.33];
         let (found, frames) = play(&mut Trial::new(), |_| 200.0, third).unwrap();
         assert!(
-            found.at_once == AtOnce::Two && frames == 12,
+            found.at_once == AtOnce::Two && frames == 13,
             "{found:?} {frames}"
         );
+    }
+
+    /// A plug-in that keeps its work for the next frames, two or three of which show the same,
+    /// gains nothing by a second process, which has to do that work again.
+    #[test]
+    fn work_kept_for_the_next_frame_is_counted() {
+        for shown in [2, 3] {
+            let cost = |i: i64| if i % shown == 0 { 51.0 } else { 1.0 };
+            // (The one that does it has no work of the other's.)
+            let two = |a: f64, b: f64| match a + b > 2.0 {
+                true => [a.max(1.0), 51.0],
+                false => [1.0, 51.0],
+            };
+            let (found, frames) = play(&mut Trial::new(), cost, two).unwrap();
+            assert!(
+                found.at_once == AtOnce::One && frames < 30,
+                "{shown}: {found:?} {frames}"
+            );
+        }
     }
 
     /// Frames ahead that fail, or are over before the other begins, say nothing.
@@ -327,7 +367,7 @@ mod tests {
         let mut trial = Trial::new();
         let short = |_: f64, _: f64| [5.0, 1.5];
         let (found, _) = play(&mut trial, |_| 5.0, short).unwrap();
-        assert!(found.at_once == AtOnce::Many && trial.rounds.is_empty());
+        assert!(found.at_once == AtOnce::Two && trial.rounds.is_empty());
         let (mut trial, of) = (Trial::new(), of("/a/b", 11));
         let now = Instant::now();
         let span = (now, now + Duration::from_millis(9));
