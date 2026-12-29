@@ -81,7 +81,7 @@ enum Encoding {
     Utf8,
     /// Low byte first.
     Utf16,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     Page(u32),
 }
 
@@ -94,9 +94,9 @@ impl Encoding {
             "UTF-8" | "UTF8" => Self::Utf8,
             "UTF-16" | "UTF16" | "UTF-16LE" | "UCS-2" => Self::Utf16,
             "ISO-8859-1" | "LATIN1" | "WINDOWS-1252" | "CP1252" => Self::Latin,
-            #[cfg(windows)]
-            _ => Self::Page(super::code_page(args)),
-            #[cfg(not(windows))]
+            #[cfg(any(windows, target_os = "macos"))]
+            name => bae_platform::code_page::named(name).map_or(Self::Utf8, Self::Page),
+            #[cfg(not(any(windows, target_os = "macos")))]
             _ => Self::Utf8,
         }
     }
@@ -143,22 +143,29 @@ impl Encoding {
                     _ => Some((2, NONE)),
                 }
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             Self::Page(page) => {
                 if first.is_ascii() {
                     return Some((1, first.into()));
                 }
                 // Chinese, Japanese and Korean: two bytes are a character.
-                let n = if matches!(page, 932 | 936 | 949 | 950) {
-                    2
+                // (Windows makes something of the first alone; a Mac does not.)
+                let two = matches!(page, 932 | 936 | 949 | 950);
+                let sizes = if cfg!(windows) {
+                    1 + usize::from(two)..=1 + usize::from(two)
                 } else {
-                    1
+                    1..=2
                 };
-                if bytes.len() < n {
-                    return missing(n);
+                for n in sizes {
+                    let Some(one) = bytes.get(..n) else {
+                        return missing(n);
+                    };
+                    let text = bae_platform::code_page::decode(page, one);
+                    if let Some(c) = text.ok().and_then(|text| text.chars().next()) {
+                        return Some((n, c));
+                    }
                 }
-                let text = bae_platform::code_page::decode(page, &bytes[..n]);
-                Some((n, text.ok().and_then(|t| t.chars().next()).unwrap_or(NONE)))
+                Some((1, NONE))
             }
         }
     }
@@ -177,7 +184,7 @@ impl Encoding {
             Self::Ascii => up_to(0x7f),
             Self::Latin => up_to(0xff),
             Self::Utf16 => text.encode_utf16().flat_map(u16::to_le_bytes).collect(),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             Self::Page(page) => {
                 bae_platform::code_page::encode(page, &text).unwrap_or_else(|_| up_to(0x7f))
             }
