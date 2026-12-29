@@ -1033,7 +1033,8 @@ impl bae_script::ScriptApplication for Desktop {
         args: &Value,
     ) -> Result<Value> {
         match op {
-            "socketOpen" | "socketRead" | "socketWrite" | "socketClose" => {
+            "socketOpen" | "socketListen" | "socketPoll" | "socketRead" | "socketWrite"
+            | "socketClose" => {
                 if op != "socketClose" {
                     self.check_write()?;
                 }
@@ -1336,6 +1337,89 @@ mod file_tests {
         std::fs::write(&file, "\u{e9}").unwrap();
         assert_eq!(read("UTF-8"), json!("\u{e9}"));
         assert_eq!(read("BINARY"), json!("\u{c3}\u{a9}"));
+    }
+
+    /// A script and another program: what AE 26.2.1 gave for the same bytes.
+    #[test]
+    fn a_script_talks_to_another_program_as_in_ae() {
+        const PAGE: &str = "HTTP/1.0 200 OK\r\nA: b\r\n\r\ngrü 你好\nline2\r\nline3\rend";
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        // Gives the page to each that asks, and says what it was asked.
+        let server = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for stream in listener.incoming() {
+                let (mut stream, mut request) = (stream.unwrap(), [0; 64]);
+                let n = stream.read(&mut request).unwrap();
+                stream.write_all(PAGE.as_bytes()).unwrap();
+                asked.push(request[..n].to_vec());
+                if request.starts_with(b"end") {
+                    break;
+                }
+            }
+            asked
+        });
+        let source = r#"
+        var said = [];
+        function esc(s) { return s.replace(/\r/g, "\\r").replace(/\n/g, "\\n"); }
+        function ask(encoding, what) {
+            var s = new Socket();
+            s.timeout = 5;
+            if (!s.open("@@", encoding)) throw Error(s.error);
+            s.sent = s.write(what || "get\r\n");
+            return s;
+        }
+        function all(s) {
+            var t = s.read(9999), after = [s.eof, s.connected, s.read(), s.close(), s.host].join(",");
+            said.push(t.length + " " + esc(t) + " " + after);
+        }
+        var fresh = new Socket(), keys = 0;
+        for (var k in fresh) keys++;
+        said.push([keys, fresh.connected, fresh.eof, fresh.timeout, fresh.encoding, fresh.error, fresh.host,
+            fresh.read(), fresh.write("x"), fresh.error, fresh.close(), Socket() instanceof Socket].join(","));
+        all(ask("UTF-8"));
+        all(ask("BINARY"));
+        var s = ask("UTF-8"), lines = [];
+        for (var i = 0; i < 4; i++) lines.push("[" + esc(s.readln()) + "]" + (s.eof ? "e" : ""));
+        said.push(lines.join(""));
+        s = ask("UTF-8"); lines = [];
+        for (i = 0; i < 4; i++) lines.push("[" + esc(s.read(9)) + "]");
+        said.push(lines.join(""));
+        s = ask("UTF-8", "end\r\n"); s.read();
+        said.push([s.sent, s.host === "@@", s.open("127.0.0.1:1"), s.connected, s.host, s.error].join(","));
+        said.join("\n");
+        "#;
+        let (d, _prefs) = desktop(true);
+        let defs = Arc::new(bae_app::Registry::<bae_model::EffectDef>::new());
+        let mut commands = bae_script::standard_commands(defs.clone());
+        let run = bae_script::RunScript {
+            application: Some(Arc::new(d)),
+            ..bae_script::RunScript::standalone(defs)
+        };
+        commands.register(run).unwrap();
+        let author = bae_model::AuthorId::new("user:test").unwrap();
+        let params = json!({"source": source.replace("@@", &address)});
+        let mut stage = Stage::new();
+        let out = commands.execute(&mut stage, &author, bae_script::RUN_SCRIPT, params);
+        let report = out.unwrap().output;
+        assert_eq!(report["error"], Value::Null, "{report}");
+        let said: Vec<&str> = report["result"].as_str().unwrap().lines().collect();
+        assert_eq!(
+            said,
+            [
+                "0,false,true,10,ASCII,,,,0,File is not open,true,true",
+                r"43 HTTP/1.0 200 OK\nA: b\n\ngrü 你好\nline2\nline3end true,false,,true,",
+                r"53 HTTP/1.0 200 OK\r\nA: b\r\n\r\ngrÃ¼ ä½\u{a0}å¥½\nline2\r\nline3\rend true,false,,true,",
+                r"[HTTP/1.0 200 OK][A: b][\ngrü 你好\nline2\nline3end]e[]e",
+                r"[HTTP/1.0 ][200 OK\nA:][ b\n\ngrü 你][好\nline2\nl]",
+                "4,true,false,false,127.0.0.1:1,Cannot connect to 127.0.0.1:1",
+            ]
+        );
+        let asked = server.join().unwrap();
+        assert_eq!(
+            asked,
+            [&b"get\n"[..], b"get\r\n", b"get\n", b"get\n", b"end\n"]
+        );
     }
 
     #[test]
