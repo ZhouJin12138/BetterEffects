@@ -568,6 +568,12 @@ impl RunScript {
         self
     }
 
+    /// Scripts have this desktop's files, network and settings.
+    pub fn with_application(mut self, application: Arc<dyn ScriptApplication>) -> Self {
+        self.application = Some(application);
+        self
+    }
+
     fn command(&self, id: &str) -> Option<Arc<dyn DynCommand>> {
         match &self.commands {
             ScriptRegistry::Application(app) => app.upgrade()?.get(id),

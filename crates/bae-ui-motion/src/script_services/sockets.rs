@@ -284,7 +284,7 @@ impl Clients {
             }
             match TcpStream::connect_timeout(&place, time) {
                 Ok(stream) => {
-                    let host = stream.peer_addr().map_or(place, |peer| peer).to_string();
+                    let host = stream.peer_addr().unwrap_or(place).to_string();
                     let _ = client.stream.set(stream);
                     return Ok(json!({"id": id, "host": host}));
                 }

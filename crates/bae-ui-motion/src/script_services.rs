@@ -1352,10 +1352,7 @@ mod file_tests {
     fn says(desktop: Desktop, source: &str) -> String {
         let defs = Arc::new(bae_app::Registry::<bae_model::EffectDef>::new());
         let mut commands = bae_script::standard_commands(defs.clone());
-        let run = bae_script::RunScript {
-            application: Some(Arc::new(desktop)),
-            ..bae_script::RunScript::standalone(defs)
-        };
+        let run = bae_script::RunScript::standalone(defs).with_application(Arc::new(desktop));
         commands.register(run).unwrap();
         let author = bae_model::AuthorId::new("user:test").unwrap();
         let (mut stage, params) = (Stage::new(), json!({"source": source}));

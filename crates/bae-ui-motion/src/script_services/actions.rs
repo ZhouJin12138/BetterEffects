@@ -3,7 +3,7 @@ use bae_app::Registry;
 use bae_script::{ScriptWindow, ScriptWindows};
 use bae_ui::files::SharedFilePicker;
 use bae_ui::{
-    ActionHandler, ActionInfo, Invocation, MenuContext, MenuItemSpec, PanelContext, PanelKind, tr,
+    ActionHandler, ActionInfo, Invocation, MenuContext, MenuItemSpec, PanelContext, PanelKind,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

@@ -114,15 +114,13 @@ pub(super) fn read(bytes: &[u8], args: &Value) -> Value {
         Encoding::Binary => rest.iter().map(|b| char::from(*b)).collect(),
         Encoding::Utf8 => lossy(),
         Encoding::Utf16 { high_first } => {
-            let unit = |b: &[u8]| {
-                let b = [b[0], b[1]];
-                if high_first {
-                    u16::from_be_bytes(b)
-                } else {
-                    u16::from_le_bytes(b)
-                }
+            let unit = if high_first {
+                u16::from_be_bytes
+            } else {
+                u16::from_le_bytes
             };
-            String::from_utf16_lossy(&rest.chunks_exact(2).map(unit).collect::<Vec<_>>())
+            let units = rest.as_chunks::<2>().0.iter().map(|b| unit(*b));
+            String::from_utf16_lossy(&units.collect::<Vec<_>>())
         }
         #[cfg(any(windows, target_os = "macos"))]
         Encoding::Page(page) => {
