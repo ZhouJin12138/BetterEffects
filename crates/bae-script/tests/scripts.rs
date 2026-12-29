@@ -1843,6 +1843,62 @@ fn apply_preset_goes_onto_the_selected_layers_or_a_new_solid() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Adobe's XMP library: what scripts keep in the project comes back, also after it was
+/// written as text and read again, and a packet another program wrote is read.
+#[test]
+fn scripts_keep_things_in_the_projects_xmp() {
+    let mut fx = Fx::new();
+    let keep = r#"
+        var before = typeof XMPMeta;
+        if (ExternalObject.AdobeXMPScript === undefined) ExternalObject.AdobeXMPScript = new ExternalObject("lib:AdobeXMPScript");
+        var MINE = "http://example.com/mine/1.0/", meta = new XMPMeta(app.project.xmpPacket);
+        XMPMeta.registerNamespace(MINE, "mine");
+        meta.setProperty(MINE, "text", "a <b> & \"c\" \u4f60");
+        meta.setProperty(MINE, "count", 5);
+        meta.appendArrayItem(MINE, "list", "one", 0, XMPConst.ARRAY_IS_ORDERED);
+        meta.appendArrayItem(MINE, "list", "two", 0, XMPConst.ARRAY_IS_ORDERED);
+        meta.setProperty(MINE, "gone", "x");
+        meta.deleteProperty(MINE, "gone");
+        app.project.xmpPacket = meta.serialize();
+        before;
+    "#;
+    assert_eq!(fx.ok(keep), json!("undefined"));
+    let read = r#"
+        new ExternalObject("lib:AdobeXMPScript");
+        var MINE = "http://example.com/mine/1.0/", meta = new XMPMeta(app.project.xmpPacket), out = [];
+        out.push(meta.getProperty(MINE, "text"), meta.getProperty(MINE, "count", XMPConst.INTEGER).value + 1,
+            meta.countArrayItems(MINE, "list"), meta.getArrayItem(MINE, "list", 2).value,
+            meta.doesPropertyExist(MINE, "gone"), meta.getProperty(MINE, "gone"), XMPMeta.getNamespacePrefix(MINE));
+        out.join(" | ");
+    "#;
+    assert_eq!(
+        fx.ok(read),
+        json!("a <b> & \"c\" \u{4f60} | 6 | 2 | two | false |  | mine:")
+    );
+    let other = r##"
+        new ExternalObject("lib:AdobeXMPScript");
+        var meta = new XMPMeta('<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF ' +
+            'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" ' +
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/" xmlns:stEvt="http://ns.adobe.com/xap/1.0/sType/ResourceEvent#" ' +
+            'xmp:CreatorTool="Tool 1"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Name</rdf:li></rdf:Alt></dc:title>' +
+            '<xmpMM:History><rdf:Seq><rdf:li stEvt:action="saved" stEvt:when="2026-12-29T17:00:00+01:00"/><rdf:li rdf:parseType="Resource">' +
+            '<stEvt:action>opened</stEvt:action></rdf:li></rdf:Seq></xmpMM:History></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>');
+        var MM = XMPConst.NS_XMP_MM, again = new XMPMeta(meta.serialize(XMPConst.SERIALIZE_USE_COMPACT_FORMAT)), out = [];
+        for (var i = 0; i < 2; i++) {
+            var m = i ? again : meta;
+            out.push(m.getProperty(XMPConst.NS_XMP, "CreatorTool"), m.getLocalizedText(XMPConst.NS_DC, "title", "", "x-default"),
+                m.countArrayItems(MM, "History"), m.getProperty(MM, "History[1]/stEvt:action"),
+                m.getStructField(MM, "History[2]", XMPConst.TYPE_RESOURCE_EVENT, "action"),
+                m.getProperty(MM, "History[1]/stEvt:when", XMPConst.XMPDATE).value.getDate().getTime());
+        }
+        out.join(" ");
+    "##;
+    let one = "Tool 1 Name 2 saved opened 1798560000000";
+    assert_eq!(fx.ok(other), json!(format!("{one} {one}")));
+    let bad = fx.script("new ExternalObject('lib:SomethingElse')", json!({}));
+    assert!(bad.error.unwrap().contains("Unsupported external object"));
+}
+
 /// Scripts bring controls of their own (Duik, pseudo effects): they ask whether these can be
 /// added, apply a preset that has them once, on a layer they take away again, and add them by
 /// name from then on (AE 26.2.1).

@@ -2845,6 +2845,9 @@
     },
     get ocioConfigurationFile() { return H("projectSettings").ocioConfiguration; },
     set ocioConfigurationFile(v) { H("setProjectSettings", { ocioConfiguration: String(v) }); },
+    // What scripts keep in the project (XMP, `lib:AdobeXMPScript`).
+    get xmpPacket() { return H("xmpPacket"); },
+    set xmpPacket(v) { H("setProjectSettings", { xmpPacket: String(v) }); },
     get workingSpace() { return H("projectSettings").workingSpace; },
     // One it does not know is None to AE too, without a word.
     set workingSpace(v) {
