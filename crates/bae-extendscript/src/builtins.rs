@@ -17,6 +17,7 @@ mod reflect;
 mod regexp;
 mod source;
 mod unit_value;
+mod vector;
 
 pub(crate) use dollar::{dollar_property, find_file, run_file};
 pub(crate) use host_lib::{HostLib, MapData};
@@ -76,6 +77,7 @@ pub fn install(vm: &mut Vm) {
     object(vm);
     function(vm);
     array(vm);
+    vector::install(vm);
     string(vm);
     regexp::install(vm);
     date::install(vm);
@@ -105,12 +107,12 @@ fn object(vm: &mut Vm) {
     constructor(vm, "Object", 1, object_ctor, proto);
     method(vm, proto, "toString", 0, |vm, c| {
         let class = match &c.this {
-            Value::Object(o) => vm.heap.get(*o).class.name(),
-            Value::Undefined | Value::Hole => "undefined",
-            Value::Null => "null",
-            Value::Bool(_) => "Boolean",
-            Value::Number(_) => "Number",
-            Value::String(_) => "String",
+            Value::Object(o) => vm.class_name(*o),
+            Value::Undefined | Value::Hole => "undefined".into(),
+            Value::Null => "null".into(),
+            Value::Bool(_) => "Boolean".into(),
+            Value::Number(_) => "Number".into(),
+            Value::String(_) => "String".into(),
         };
         Ok(str_value(&format!("[object {class}]")))
     });

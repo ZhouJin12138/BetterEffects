@@ -585,9 +585,11 @@
 
   // ---- collections (1-based, like AE) ---------------------------------------
 
+  function ItemCollection() {}
+  function LayerCollection() {}
   // Of what `list()` returns; `extra` adds methods.
-  var collection = function (list, make, extra) {
-    var base = { get length() { return size(list()); } };
+  var collection = function (Collection, list, make, extra) {
+    var base = Object.create(Collection.prototype, { length: { get: function () { return size(list()); } } });
     for (var k in extra) Object.defineProperty(base, k, Object.getOwnPropertyDescriptor(extra, k));
     return __lib.indexed(base, function (i) {
       var row = member(list(), i - 1);
@@ -695,7 +697,7 @@
     items: {
       get: function () {
         var self = this;
-        return collection(function () { return itemsOf(self._p); }, itemFromRow, {
+        return collection(ItemCollection, function () { return itemsOf(self._p); }, itemFromRow, {
           addComp: function (n, w, h, pa, d, fr) {
             return g.app.project.items.addComp(n, w, h, pa, d, fr, self._p === "/" ? null : self._p);
           },
@@ -909,14 +911,12 @@
     get nativeFrameRate() { return this._item._i().fileRate || this._item._i().frameRate; },
     get displayFrameRate() { return this._item._i().frameRate; },
   };
-  function source(base) {
-    function S() {}
-    S.prototype = derive(base.prototype, { constructor: { value: S } });
-    return S;
-  }
-  var SolidSource = source(FootageSource);
-  var FileSource = source(FootageSource);
-  var PlaceholderSource = source(FootageSource);
+  function SolidSource() {}
+  function FileSource() {}
+  function PlaceholderSource() {}
+  [SolidSource, FileSource, PlaceholderSource].forEach(function (Source) {
+    Source.prototype = derive(FootageSource.prototype, { constructor: { value: Source } });
+  });
   Object.defineProperty(SolidSource.prototype, "color", {
     configurable: true,
     get: function () { return this._item._i().color.slice(); },
@@ -1013,7 +1013,7 @@
           args.comp = comp._p;
           return mkLayer(H("addLayer", args));
         };
-        return collection(function () { return layersOf(comp._p); }, layerFromRow, {
+        return collection(LayerCollection, function () { return layersOf(comp._p); }, layerFromRow, {
           addSolid: function (color, name, w, h, pa, d) {
             return add({ kind: "solid", color: color, name: name, width: w, height: h, pixelAspect: pa, duration: d });
           },
@@ -1451,6 +1451,13 @@
       });
       return best;
     };
+    // The last marker by then, before all of them the first, without any an empty one (AE 26.2.1).
+    p.valueAtTime = function (t) {
+      var last = 1;
+      members(rows()).forEach(function (r, i) { if (r.time <= t + 1e-6) last = i + 1; });
+      return size(rows()) ? p.keyValue(last) : new MarkerValue();
+    };
+    Object.defineProperty(p, "value", {get: function () { return p.valueAtTime((owner.containingComp || owner).time); }});
     return p;
   }
 
@@ -2755,7 +2762,7 @@
   function Application() {}
   var project = {
     get items() {
-      return collection(function () { return itemsOf(null); }, itemFromRow, {
+      return collection(ItemCollection, function () { return itemsOf(null); }, itemFromRow, {
         addComp: function (name, w, h, pa, d, fr, parent) {
           return new CompItem(H("addComp", {
             name: name, width: w, height: h, pixelAspect: pa, duration: d, frameRate: fr, parent: parent || null,
@@ -2911,6 +2918,9 @@
       return app.project.activeItem instanceof CompItem ? new Viewer(g.ViewerType.VIEWER_COMPOSITION) : null;
     },
   });
+  // AE 26 has it no more (its themes have names now) and stops there: scripts for older ones
+  // ask for the color behind a panel, and go on with this one.
+  app.themeColor = function () { return [29 / 255, 29 / 255, 29 / 255]; };
   g.app = app;
   // Whether this engine still has tasks of app.scheduleTask to run.
   g.__tasksLeft = function () { return H("tasksLeft", {}) === true; };
@@ -2999,6 +3009,23 @@
   g.Property = Property;
   g.PropertyGroup = PropertyGroup;
   g.MaskPropertyGroup = MaskPropertyGroup;
+  g.ItemCollection = ItemCollection;
+  g.LayerCollection = LayerCollection;
+  // Classes of AE that nothing here is of (as in AE: no property is a PropertyBase).
+  ["PropertyBase", "ThreeDModelLayer", "View", "ViewOptions"].forEach(function (name) {
+    if (!g[name]) g[name] = function () { throw new TypeError(name + " is not a constructor"); };
+  });
+  // What scripts are told their class is: `x.reflect.name`, `x.__class__` and
+  // `Object.prototype.toString.call(x)` (AE 26.2.1).
+  var classes = {
+    Application: Application, Project: Project, FolderItem: FolderItem, FootageItem: FootageItem, CompItem: CompItem,
+    ItemCollection: ItemCollection, LayerCollection: LayerCollection, AVLayer: AVLayer, TextLayer: TextLayer,
+    ShapeLayer: ShapeLayer, CameraLayer: CameraLayer, LightLayer: LightLayer, Property: Property,
+    PropertyGroup: PropertyGroup, MaskPropertyGroup: MaskPropertyGroup, SolidSource: SolidSource, FileSource: FileSource,
+    PlaceholderSource: PlaceholderSource, KeyframeEase: KeyframeEase, Shape: Shape, TextDocument: TextDocument,
+    MarkerValue: MarkerValue, Viewer: Viewer,
+  };
+  for (var c in classes) __lib.named(classes[c].prototype, c);
   // QuickJS does not provide ExtendScript's source form of an object.
   if (typeof Object.prototype.toSource === "undefined") {
     var toSource = function () { return g.uneval(Object(this)); };

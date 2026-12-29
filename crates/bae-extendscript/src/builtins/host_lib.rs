@@ -59,6 +59,17 @@ pub fn install(vm: &mut Vm) {
         ));
         Ok(Value::Object(o))
     });
+    // What scripts are told the class is of the objects with this prototype.
+    method(vm, lib, "named", 2, |vm, c| {
+        let (Value::Object(prototype), Value::String(name)) = (c.arg(0), c.arg(1)) else {
+            return vm.throw(ErrorKind::Type, "named needs an object and a name");
+        };
+        let class = vm.names.class;
+        vm.host_lib
+            .members
+            .insert((prototype, class), Value::String(name));
+        Ok(Value::Undefined)
+    });
     hidden_global(vm, "__lib", Value::Object(lib));
 
     for (name, set) in [("Map", false), ("Set", true)] {

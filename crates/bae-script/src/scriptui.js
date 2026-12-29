@@ -60,6 +60,25 @@
     return [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0, c.length > 3 ? Number(c[3]) : 1];
   }
 
+  // A width and a height, by these names and by number.
+  function Dimension(width, height) {
+    this.width = width;
+    this.height = height;
+  }
+  ["width", "height"].forEach(function (side, i) {
+    Object.defineProperty(Dimension.prototype, String(i), {
+      get: function () { return this[side]; },
+      set: function (v) { this[side] = v; }
+    });
+  });
+  Dimension.prototype.toString = function () { return this.width + "," + this.height; };
+  function dimension(v) {
+    if (v === undefined || v === null || v instanceof Dimension) return v;
+    return new Dimension(Number(v[0] !== undefined ? v[0] : v.width), Number(v[1] !== undefined ? v[1] : v.height));
+  }
+  // The largest a control gets unless the script says so: 50 less than the screen (AE 26.2.1).
+  var LARGEST = [1870, 1030];
+
   function Control(type, parent, text, options) {
     this.id = ++next;
     this.type = type.toLowerCase();
@@ -77,8 +96,9 @@
     this.spacing = win ? 15 : 10;
     this.margins = this.type === "group" ? 0 : win ? 15 : this.type !== "panel" ? 0 : parent ? [15, 10, 15, 10] : 5;
     this.layout = new LayoutManager(this);
-    this.preferredSize = {width: -1, height: -1};
-    this.minimumSize = {width: 0, height: 0};
+    this.preferredSize = [-1, -1];
+    this.minimumSize = [0, 0];
+    this.maximumSize = [LARGEST[0], LARGEST[1]];
     this.value = this.type === "checkbox" || this.type === "radiobutton" ? false : 0;
     this.items = [];
     this.minvalue = 0;
@@ -90,6 +110,13 @@
     var items = Array.isArray(text) ? text : this.properties.items;
     if (Array.isArray(items)) items.forEach(function (s) { this.add("item", s); }, this);
   }
+  // (Set as a list or as an object, they are read by either name.)
+  ["preferredSize", "minimumSize", "maximumSize"].forEach(function (name) {
+    Object.defineProperty(Control.prototype, name, {
+      get: function () { return this["_" + name]; },
+      set: function (v) { this["_" + name] = dimension(v); }
+    });
+  });
   Object.defineProperty(Control.prototype, "icon", {
     get: function () { return this.image; },
     set: function (v) { this.image = v; }
@@ -189,7 +216,13 @@
   function itemNumber() { return this.index; }
   function itemText() { return this.text; }
   function addItem(owner, type, text, index) {
-    var item = type === "node" ? new Control(type, owner, text) : { type: type, text: String(text), parent: owner };
+    var item = Object.create(type === "node" ? Node.prototype : ListItem.prototype);
+    if (type === "node") Control.call(item, type, owner, text);
+    else {
+      item.type = type;
+      item.text = String(text);
+      item.parent = owner;
+    }
     if (type === "node") {
       var expanded = false;
       Object.defineProperty(item, "expanded", {
@@ -318,7 +351,8 @@
     if (type === "item" || type === "node" || type === "separator") return addItem(this, type, bounds, text);
     if (!CONTROLS.test(type)) throw new Error("unknown ScriptUI control " + type);
     var picture = type === "iconbutton" || type === "image";
-    var child = type === "panel" ? new Panel(text, this, options) : new Control(type, this, picture ? "" : text, options);
+    var child = Object.create(classes[type].prototype);
+    Control.call(child, type, this, picture ? "" : text, options);
     if (picture) child.image = text;
     if (bounds) child.bounds = bounds;
     if (type === "slider" || type === "scrollbar" || type === "progressbar") {
@@ -527,6 +561,51 @@
   }
   Window.prototype = Object.create(Control.prototype);
   Window.prototype.constructor = Window;
+  // The class of each control, which scripts ask with `instanceof`, `reflect.name` and
+  // `Object.prototype.toString` (AE 26.2.1).
+  function Group() {}
+  function StaticText() {}
+  function EditText() {}
+  function Button() {}
+  function IconButton() {}
+  function Image() {}
+  function Checkbox() {}
+  function RadioButton() {}
+  function Slider() {}
+  function Scrollbar() {}
+  function Progressbar() {}
+  function DropDownList() {}
+  function ListBox() {}
+  function TreeView() {}
+  function ListItem() {}
+  function Tab() {}
+  function Node() {}
+  var classes = { group: Group, statictext: StaticText, edittext: EditText, button: Button, iconbutton: IconButton,
+    image: Image, checkbox: Checkbox, radiobutton: RadioButton, slider: Slider, scrollbar: Scrollbar,
+    progressbar: Progressbar, dropdownlist: DropDownList, listbox: ListBox, treeview: TreeView };
+  Object.keys(classes).forEach(function (type) {
+    var Class = classes[type];
+    Class.prototype = Object.create(Control.prototype);
+    Class.prototype.constructor = Class;
+    expose(Class, Class.prototype.constructor.name);
+  });
+  classes.panel = Panel;
+  classes.tab = classes.tabbedpanel = Tab;
+  Tab.prototype = Object.create(Panel.prototype);
+  Node.prototype = Object.create(Control.prototype);
+  Node.prototype.constructor = ListItem;
+  __lib.named(Node.prototype, "ListItem");
+  expose(ListItem, "ListItem");
+  expose(Panel, "Panel");
+  expose(Window, "Window");
+  expose(Graphics, "ScriptUIGraphics");
+  expose(LayoutManager, "AutoLayoutManager");
+  expose(ScriptUIImage, "ScriptUIImage");
+  expose(Dimension, "Dimension");
+  function expose(Class, name) {
+    g[name] = Class;
+    __lib.named(Class.prototype, name);
+  }
   Window.prototype.center = function () {};
   Window.prototype.close = Panel.prototype.close = function (result) {
     this._result = result === undefined ? 0 : Number(result);
@@ -698,12 +777,12 @@
   };
   Control.prototype.show = function () { this.visible = true; };
   Control.prototype.hide = function () { this.visible = false; };
+  Tab.prototype.show = Control.prototype.show;
   // The window of that type and title the script has made, open or not (AE 26.2.1).
   Window.find = function (type, title) {
     return windows.filter(function (w) { return w.type === type && w.text === String(title); })[0] || null;
   };
-  g.Window = Window;
-  g.Panel = Panel;
+  if (!g.$.screens) g.$.screens = [{ left: 0, top: 0, right: LARGEST[0] + 50, bottom: LARGEST[1] + 50, primary: true }];
   g.ScriptUI = {
     newImage: function (normal, disabled, pressed, rollover) {
       return new ScriptUIImage(normal, disabled, pressed, rollover);

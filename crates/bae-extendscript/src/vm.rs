@@ -559,6 +559,27 @@ impl Vm {
 
     // ------------------------------------------------------------ conversions
 
+    /// The class of an object as scripts see it: what the host named those of its own
+    /// (`__lib.named`: `CompItem`, `Group`), else ECMAScript's.
+    pub fn class_name(&self, o: Obj) -> String {
+        match self.named_by_host(o) {
+            Some(name) => name.to_rust(),
+            None => self.heap.get(o).class.name().into(),
+        }
+    }
+
+    fn named_by_host(&self, o: Obj) -> Option<&Str> {
+        let mut from = Some(o);
+        while let Some(object) = from {
+            let named = self.host_lib.members.get(&(object, self.names.class));
+            if let Some(Value::String(name)) = named {
+                return Some(name);
+            }
+            from = self.heap.get(object).proto;
+        }
+        None
+    }
+
     pub fn type_of(&self, v: &Value) -> &'static str {
         match v {
             Value::Undefined | Value::Hole => "undefined",
@@ -567,6 +588,10 @@ impl Vm {
             Value::Number(_) => "number",
             Value::String(_) => "string",
             Value::Object(o) => match self.heap.get(*o).kind {
+                // (A property group is called for its members, and is an object: AE 26.2.1.)
+                Kind::Closure { .. } | Kind::Native { .. } if self.named_by_host(*o).is_some() => {
+                    "object"
+                }
                 Kind::Closure { .. } | Kind::Native { .. } | Kind::RegExp(_) => "function",
                 _ => "object",
             },
@@ -977,7 +1002,7 @@ impl Vm {
             let own = self.enumerable_own_keys(o).len();
             Value::Number(own as f64)
         } else if a == names.class {
-            str_value(self.heap.get(o).class.name())
+            str_value(&self.class_name(o))
         } else if a == names.arity && self.is_callable(&Value::Object(o)) {
             let length = Key::Atom(self.names.length);
             return self.get(o, length);
@@ -1566,9 +1591,13 @@ impl Vm {
     }
 
     fn unary(&mut self, op: UnaryOp, v: &Value) -> Result<Value, Value> {
-        // Operator methods: unary `-` and `~` are called without arguments.
-        if let (Value::Object(o), UnaryOp::Neg | UnaryOp::BitNot) = (v, op) {
-            let i = if op == UnaryOp::Neg { 1 } else { 15 };
+        // Operator methods: unary `-`, `+` and `~` are called without arguments.
+        if let (Value::Object(o), UnaryOp::Neg | UnaryOp::Plus | UnaryOp::BitNot) = (v, op) {
+            let i = match op {
+                UnaryOp::Plus => 0,
+                UnaryOp::Neg => 1,
+                _ => 15,
+            };
             let f = self.get(*o, Key::Atom(self.names.operators[i]))?;
             if self.is_callable(&f) {
                 return self.call(&f, v.clone(), Vec::new());
