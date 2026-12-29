@@ -1510,6 +1510,18 @@ pub fn build_with(
     Ok(builder.finish(request, output))
 }
 
+/// Whether the source of the layer `dep` is of has not begun then, or is over.
+fn outside_its_source(comp: &RenderComp, dep: &LayerDependency) -> bool {
+    let layer = comp.layers.iter().find(|l| l.path == dep.layer);
+    let Some(l) = layer.filter(|l| l.ends && l.time_scale != 0.0) else {
+        return false;
+    };
+    let at = (dep.time.as_seconds() - l.start_time.as_seconds()) / l.time_scale;
+    // (Its last frame is over at its end; backwards that is where it begins.)
+    let near = 1e-6_f64.copysign(l.time_scale);
+    at < -1e-6 || at > l.duration.as_seconds() - near
+}
+
 /// The largest image of a layer drawn in comp space for `sampleImage`.
 const MAX_SAMPLED_SIDE: i32 = 8192;
 
@@ -6625,9 +6637,14 @@ impl Builder<'_, '_> {
                     cacheable: false,
                 }));
             }
-            if let Some((mut node, cropped)) =
-                self.layer_input(comp, &dep, Some(&layer.path), region, scale, depth)?
-            {
+            let nothing =
+                effect.misses_what_is_outside_the_source() && outside_its_source(comp, &dep);
+            nothing.hash(&mut h);
+            let found = match nothing {
+                true => None,
+                false => self.layer_input(comp, &dep, Some(&layer.path), region, scale, depth)?,
+            };
+            if let Some((mut node, cropped)) = found {
                 if let Some(put_back) = effect.sees_colors_under()
                     && dep.stage == LayerStage::Source
                     && dep.time == comp.time
@@ -6664,7 +6681,7 @@ impl Builder<'_, '_> {
             effect.uses_comp_layers() && effect.layer_detail() >= LayerDetail::Facts;
         let starts = effect.starts_ahead(&with_scene);
         let read = layers.len();
-        let mut next = Vec::new();
+        let (mut next, mut started) = (Vec::new(), Vec::new());
         let depends = self.time_dependent;
         for (time, dep) in starts {
             let node = match self.input_then(comp, layer, &instance.path, time, scale, depth)? {
@@ -6674,7 +6691,7 @@ impl Builder<'_, '_> {
                     .map(|(node, _)| node),
             };
             if let Some(node) = node {
-                layers.push((dep, node));
+                started.push((dep, node));
                 next.push(time);
             }
         }
@@ -6740,6 +6757,26 @@ impl Builder<'_, '_> {
                     history_at.push(at);
                 }
             }
+        }
+        if !started.is_empty() {
+            let then = EffectParams {
+                history: &history,
+                history_at: &history_at,
+                ..with_scene
+            };
+            for dep in effect.reads_ahead(&then) {
+                let nothing =
+                    effect.misses_what_is_outside_the_source() && outside_its_source(comp, &dep);
+                if nothing || layers.iter().any(|(there, _)| *there == dep) {
+                    continue;
+                }
+                let by = Some(&layer.path);
+                if let Some((node, _)) = self.layer_input(comp, &dep, by, None, scale, depth)? {
+                    layers.push((dep, node));
+                }
+            }
+            self.time_dependent = depends;
+            layers.append(&mut started);
         }
         let moments = self.moments(comp, layer, &*effect, &params, &mut h)?;
         let masks_move = !paths.is_empty()

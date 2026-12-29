@@ -1256,6 +1256,198 @@ fn what_the_next_frames_read_is_drawn_once() {
     }
 }
 
+/// Reads the layer before it a second earlier and later, as a plug-in that follows what
+/// moves, and starts on the frames that come next. Notes what each of those reads.
+struct Neighbours(EffectDef, Arc<std::sync::Mutex<Vec<WillRead>>>);
+
+/// A frame to come, a layer it reads, that one's content, and whether it was the same in the
+/// frame's own turn.
+type WillRead = (Time, LayerDependency, u64, Option<bool>);
+
+impl Effect for Neighbours {
+    fn def(&self) -> &EffectDef {
+        &self.0
+    }
+
+    fn traces_inputs(&self) -> bool {
+        true
+    }
+
+    fn layer_dependencies(&self, params: &EffectParams<'_>) -> Vec<LayerDependency> {
+        let (layer, effect) = (p("/comps/main/layers/b"), &params.effect.path);
+        let second = Time::from_seconds(1.0);
+        [params.comp_time - second, params.comp_time + second]
+            .map(|t| LayerDependency::before_effect(layer.clone(), t, effect.clone()))
+            .into()
+    }
+
+    fn starts_ahead(&self, params: &EffectParams<'_>) -> Vec<(Time, LayerDependency)> {
+        let (layer, effect) = (p("/comps/main/layers/b"), &params.effect.path);
+        let before = |t: &Time| LayerDependency::before_effect(layer.clone(), *t, effect.clone());
+        params.ahead.iter().map(|t| (*t, before(t))).collect()
+    }
+
+    fn reads_ahead(&self, params: &EffectParams<'_>) -> Vec<LayerDependency> {
+        let ahead = params.ahead.iter();
+        ahead
+            .flat_map(|t| {
+                assert!(params.history.iter().any(|(at, _)| at == t));
+                let then = EffectParams {
+                    comp_time: *t,
+                    ..*params
+                };
+                self.layer_dependencies(&then)
+            })
+            .collect()
+    }
+
+    fn render(
+        &self,
+        ctx: &mut EncodeContext<'_>,
+        params: &EffectParams<'_>,
+        input: &GpuImage,
+        _output_roi: IRect,
+    ) -> Result<GpuImage, RenderError> {
+        let content = |dep: &LayerDependency| {
+            let image = ctx.effect_layer(dep).expect("it was asked for");
+            image.content_key().expect("its content is known")
+        };
+        let mut all = self.1.lock().unwrap();
+        for (_, dep, was, same) in all.iter_mut().filter(|r| r.0 == params.comp_time) {
+            *same = Some(content(dep) == *was);
+        }
+        for (time, before) in self.starts_ahead(params) {
+            assert!(ctx.started_layer(&before).is_some());
+            let then = EffectParams {
+                comp_time: time,
+                ..*params
+            };
+            for dep in self.layer_dependencies(&then) {
+                let is = content(&dep);
+                all.push((time, dep, is, None));
+            }
+        }
+        Ok(input.clone())
+    }
+}
+
+/// The frames an effect starts on get the other layers they read, the same as in their own
+/// turn, and each is drawn once though several frames read it.
+#[test]
+fn frames_started_ahead_get_the_layers_they_read() {
+    let Some(gpu) = gpu() else { return };
+    // (Times of its own: renderers of one GPU share what they keep.)
+    let second = |n: u32| Time::from_seconds(f64::from(n) + 0.25);
+    let mut r = renderer(Arc::clone(&gpu));
+    let (reads, drawn) = (Arc::default(), Arc::default());
+    let neighbours = Neighbours(def("test.starts"), Arc::clone(&reads));
+    r.effects_mut().register(Arc::new(neighbours));
+    let counts = Counts(def("test.counts"), Arc::clone(&drawn));
+    r.effects_mut().register(Arc::new(counts));
+    for n in 1..7 {
+        let mut coming = Coming {
+            changes: true,
+            matte: false,
+            read: false,
+            count: true,
+            next: vec![second(n + 1), second(n + 2)],
+        };
+        let comp = coming.at(second(n));
+        pixel(&mut r, &comp, Some(&mut coming));
+    }
+    let reads = reads.lock().unwrap();
+    let had_their_turn = reads.iter().filter_map(|r| r.3);
+    assert_eq!(had_their_turn.collect::<Vec<_>>(), [true; 2 * (5 + 4)]);
+    // From the second before the first frame to the one after the last that was started.
+    let drawn = drawn.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(drawn, 1 + 6 + 2 + 1);
+}
+
+/// Asks for its layer at several times, and notes which it gets.
+struct Asks(EffectDef, bool, Arc<std::sync::Mutex<Vec<bool>>>);
+
+impl Effect for Asks {
+    fn def(&self) -> &EffectDef {
+        &self.0
+    }
+
+    fn misses_what_is_outside_the_source(&self) -> bool {
+        self.1
+    }
+
+    fn layer_dependencies(&self, params: &EffectParams<'_>) -> Vec<LayerDependency> {
+        let (layer, effect) = (p("/comps/main/layers/b"), &params.effect.path);
+        [0.5, 1.0, 1.5, 2.96, 3.0, 4.0]
+            .map(|t| {
+                let time = Time::from_seconds(t);
+                LayerDependency::before_effect(layer.clone(), time, effect.clone())
+            })
+            .into()
+    }
+
+    fn render(
+        &self,
+        ctx: &mut EncodeContext<'_>,
+        params: &EffectParams<'_>,
+        input: &GpuImage,
+        _output_roi: IRect,
+    ) -> Result<GpuImage, RenderError> {
+        let asked = self.layer_dependencies(params);
+        *self.2.lock().unwrap() = asked
+            .iter()
+            .map(|d| ctx.effect_layer(d).is_some())
+            .collect();
+        Ok(input.clone())
+    }
+}
+
+/// A plug-in has nothing of a layer whose source has not begun or is over (AE 26.2.1), other
+/// effects its first or last frame; a still goes on at all times.
+#[test]
+fn a_source_has_a_beginning_and_an_end() {
+    struct From1To3(bool);
+    impl From1To3 {
+        fn at(&self, time: Time) -> RenderComp {
+            let mut comp = Coming {
+                changes: true,
+                matte: false,
+                read: false,
+                count: false,
+                next: Vec::new(),
+            }
+            .at(time);
+            let layer = &mut comp.layers[0];
+            (layer.start_time, layer.time_scale) = (Time::from_seconds(1.0), 0.5);
+            (layer.duration, layer.ends) = (Time::from_seconds(4.0), self.0);
+            comp
+        }
+    }
+    impl CompFrames for From1To3 {
+        fn comp_at(&mut self, _: &PrimPath, t: Time) -> Result<Option<RenderComp>, RenderError> {
+            Ok(Some(self.at(t)))
+        }
+    }
+    let Some(gpu) = gpu() else { return };
+    // (Each at a time of its own: renderers of one GPU share what they keep.)
+    for (at, plug_in, ends, gets) in [
+        (2.0, true, true, [false, true, true, true, false, false]),
+        (2.1, true, false, [true; 6]),
+        (2.2, false, true, [true; 6]),
+    ] {
+        let mut r = renderer(Arc::clone(&gpu));
+        let seen = Arc::default();
+        r.effects_mut().register(Arc::new(Asks(
+            def("test.starts"),
+            plug_in,
+            Arc::clone(&seen),
+        )));
+        let mut frames = From1To3(ends);
+        let comp = frames.at(Time::from_seconds(at));
+        pixel(&mut r, &comp, Some(&mut frames));
+        assert_eq!(*seen.lock().unwrap(), gets, "{plug_in} {ends}");
+    }
+}
+
 /// Shows a part of its input: as wide as parameter 1 says, as tall as the time does.
 struct Crop(EffectDef, Arc<std::sync::atomic::AtomicUsize>);
 

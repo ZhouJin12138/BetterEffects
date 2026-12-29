@@ -392,6 +392,9 @@ pub struct RenderLayer {
     /// How long its source is; its comp for one that has no end (a still, a
     /// solid, text) or a time remap.
     pub duration: Time,
+    /// It has nothing before its time 0 and after its duration: a movie or a comp, without a
+    /// time remap.
+    pub ends: bool,
     /// Layer > Quality > Sampling > Bicubic (`false`: Bilinear, AE's default).
     pub bicubic: bool,
     /// Advanced 3D Extrusion Depth of a 3D text or shape layer, in layer
@@ -618,6 +621,7 @@ impl RenderLayer {
             quality: bae_anim::LayerQuality::Best,
             pixel_aspect: 1.0,
             duration: Time::ZERO,
+            ends: false,
             bicubic: false,
             extrusion: 0.0,
             bevel: None,
