@@ -1090,6 +1090,7 @@ impl Call {
                 told_old: false,
                 rendering,
                 read: Vec::new(),
+                asked_again: Vec::new(),
                 late: false,
             }),
             ..Call::default()
@@ -1403,6 +1404,9 @@ pub(crate) struct FrameCall {
     pub(crate) rendering: bool,
     /// The layers at other times it read while it drew ([`times::TimesRead`]).
     read: Vec<times::AtTime>,
+    /// Those its own SMART_PRE_RENDER asked for: mostly what BAE knew of before it sent
+    /// the frame.
+    asked_again: Vec<times::AtTime>,
     /// It asked for a layer at a time BAE did not send, too late to get it.
     late: bool,
 }
@@ -2809,6 +2813,19 @@ unsafe extern "C" fn checkout_layer(
     } else {
         frame.at_another_time(0, asked_time)
     };
+    // What it asks for with the frame there may be more than it asked for before: it got
+    // nothing at one time (its layer had not begun), and takes the next.
+    let whose = match frame.apart.contains(&(index as usize)) || !frame.own_layer(index as usize) {
+        true => index as u32,
+        false => 0,
+    };
+    if frame.rendering
+        && !frame.is_now(what_time, time_scale)
+        && (whose == 0 || frame.layer_id(index as usize).unwrap_or(0) != 0)
+    {
+        frame.asked_again.push((whose, asked_time));
+        frame.late |= checkout == Checkout::Missing;
+    }
     if checkout == Checkout::Input {
         // SAFETY: the plug-in's request, or null.
         if let Some(request) = unsafe { req.as_ref() } {
@@ -6309,6 +6326,7 @@ impl Module {
                 told_old: false,
                 rendering: false,
                 read: Vec::new(),
+                asked_again: Vec::new(),
                 late: false,
             }),
             ..Call::default()
@@ -6649,7 +6667,7 @@ impl Module {
             );
         }
         // SAFETY: `frame` is the live call's frame.
-        let (read, late, sounds) = unsafe {
+        let (read, asked, late, sounds) = unsafe {
             instance.asked_values = (*frame).take_asked_values();
             instance.asked_moments = std::mem::take(&mut (*frame).moments_wanted);
             let sounds = std::mem::take(&mut (*frame).sounds_wanted);
@@ -6657,7 +6675,13 @@ impl Module {
             instance.unheard = sent.filter(|s| !s.1).map(|s| s.0.ask).collect();
             // (Those of the frame before go now.)
             instance.handed = std::mem::take(&mut (*frame).handed);
-            (std::mem::take(&mut (*frame).read), (*frame).late, sounds)
+            let (read, asked) = (&mut (*frame).read, &mut (*frame).asked_again);
+            (
+                std::mem::take(read),
+                std::mem::take(asked),
+                (*frame).late,
+                sounds,
+            )
         };
         // SAFETY: as above.
         let (renders, unsent) = unsafe {
@@ -6665,6 +6689,15 @@ impl Module {
             let read = read.iter().map(|r| ((r.layer, r.effects), r.time));
             (read.collect(), !(*frame).renders_wanted.is_empty())
         };
+        let mut read = read;
+        // (Of a frame for which BAE knew all from asking first there is nothing to keep.)
+        if late || !instance.times.of(when.at).is_empty() {
+            for t in asked {
+                if !read.contains(&t) {
+                    read.push(t);
+                }
+            }
+        }
         let again = instance.times.drawn(when.at, read, late)
             | instance.renders.drawn(when.at, renders, unsent);
         let rendered = match rendered {
@@ -9009,6 +9042,146 @@ pub(crate) mod tests {
         let again = (0..9).filter(|_| render(&mut instance, 11, false).is_err());
         assert_eq!(again.count(), 4);
         assert_eq!(render(&mut instance, 11, false).unwrap(), 11);
+        module.forget(instance);
+    }
+
+    /// RSMB asks so: with nothing in the frame before it takes the one after.
+    unsafe extern "C" fn before_or_after(
+        cmd: ae::PF_Cmd,
+        in_data: *mut ae::PF_InData,
+        out_data: *mut ae::PF_OutData,
+        _: ae::PF_ParamList,
+        _: *mut ae::PF_LayerDef,
+        extra: *mut c_void,
+    ) -> ae::PF_Err {
+        // SAFETY: the host's structs of each command.
+        unsafe {
+            let (i, o) = (&mut *in_data, &mut *out_data);
+            let now = i.current_time;
+            match cmd as u32 {
+                c if c == ae::PF_Cmd_GLOBAL_SETUP as u32 => {
+                    o.out_flags2 = ae::PF_OutFlag2_SUPPORTS_SMART_RENDER as _;
+                }
+                c if c == ae::PF_Cmd_SMART_PRE_RENDER as u32 => {
+                    let x = &mut *extra.cast::<ae::PF_PreRenderExtra>();
+                    let request = (*x.input).output_request;
+                    let checkout = (*x.cb).checkout_layer.unwrap();
+                    let ask = |id: i32, time: i32| {
+                        let mut got: ae::PF_CheckoutResult = std::mem::zeroed();
+                        checkout(
+                            i.effect_ref,
+                            0,
+                            id,
+                            &request,
+                            time,
+                            i.time_step,
+                            i.time_scale,
+                            &mut got,
+                        );
+                        got.max_result_rect
+                    };
+                    let whole = ask(0, now);
+                    let before = ask(1, now - 1);
+                    if before.right <= before.left {
+                        ask(2, now + 1);
+                    }
+                    (*x.output).result_rect = whole;
+                    (*x.output).max_result_rect = whole;
+                }
+                c if c == ae::PF_Cmd_SMART_RENDER as u32 => {
+                    let x = &mut *extra.cast::<ae::PF_SmartRenderExtra>();
+                    let (mut other, mut out) = (std::ptr::null_mut(), std::ptr::null_mut());
+                    let pixels = (*x.cb).checkout_layer_pixels.unwrap();
+                    pixels(i.effect_ref, 1, &mut other);
+                    if other.is_null() {
+                        let error = pixels(i.effect_ref, 2, &mut other);
+                        if error != 0 {
+                            return error;
+                        }
+                    }
+                    (*x.cb).checkout_output.unwrap()(i.effect_ref, &mut out);
+                    *(*out).data.cast::<u8>().add(1) = *(*other).data.cast::<u8>().add(1);
+                }
+                _ => {}
+            }
+        }
+        0
+    }
+
+    #[test]
+    fn a_layer_asked_for_because_another_was_not_there() {
+        let module = super::dialog::tests::set_up("Either", before_or_after);
+        let (at, depth, context) = (still_frame().at, Depth::Eight, FrameContext::default());
+        let when = |time| When {
+            at: FrameTime { time, ..at },
+            ..still_frame()
+        };
+        let mut instance = module
+            .instance(1, &when(0), [4, 2], &Default::default())
+            .unwrap();
+        let then = |time| LayerTime {
+            time,
+            scale: at.scale,
+        };
+        fn world(pixels: &mut [u8]) -> World<'_> {
+            World {
+                width: (pixels.len() / 8) as u32,
+                height: if pixels.is_empty() { 0 } else { 2 },
+                depth: Depth::Eight,
+                origin: [0, 0],
+                pixels,
+            }
+        }
+        // The frame `time` with what `bounds` said it reads: each its time in red, those
+        // before 0 without pixels.
+        let mut frame = |time: i32| {
+            let asked = module
+                .bounds(
+                    &mut instance,
+                    &when(time),
+                    &[],
+                    Rect::sized(4, 2),
+                    None,
+                    depth,
+                    &[],
+                    &context,
+                )
+                .unwrap()
+                .times;
+            let mut pixels: Vec<(LayerTime, Vec<u8>)> = asked
+                .iter()
+                .map(|(_, t)| match u8::try_from(t.time) {
+                    Ok(red) => (*t, [255, red, 0, 0].repeat(8)),
+                    Err(_) => (*t, Vec::new()),
+                })
+                .collect();
+            let mut others: Vec<_> = pixels.iter_mut().map(|(t, p)| (0, *t, world(p))).collect();
+            let (mut now, mut out) = ([255, 0, 0, 0].repeat(8), [0; 32]);
+            let drawn = module.render(
+                &mut instance,
+                &when(time),
+                &[],
+                &mut world(&mut now),
+                &mut others,
+                &mut [],
+                &[],
+                &context,
+                &mut world(&mut out),
+            );
+            let asked: Vec<i32> = asked.iter().map(|(_, t)| t.time).collect();
+            (asked, drawn.map(|()| out[1]))
+        };
+        let (asked, first) = frame(0);
+        assert_eq!(asked, [-1]);
+        assert!(matches!(first, Err(Error::NeedsTimes)), "{first:?}");
+        let (asked, again) = frame(0);
+        assert_eq!((asked, again.unwrap()), (vec![-1, then(1).time], 1));
+        // The same frame once more has it at once, and later ones do not read more for it
+        // than one frame long.
+        assert_eq!(frame(0).1.unwrap(), 1);
+        assert_eq!(frame(5).1.unwrap(), 4);
+        let (asked, later) = frame(6);
+        assert_eq!((asked, later.unwrap()), (vec![5], 5));
         module.forget(instance);
     }
 

@@ -1467,6 +1467,14 @@ pub trait Effect: Send + Sync {
         Vec::new()
     }
 
+    /// It gets nothing of a layer at a time before the layer's source begins or after that is
+    /// over, as an AE plug-in does (26.2.1). What was cut off at the in and out points it gets.
+    /// Default: Cycore's, which are plug-ins of AE's (CC Wide Time, CC Glass); the others get
+    /// the first or last frame (Set Matte).
+    fn misses_what_is_outside_the_source(&self) -> bool {
+        self.def().match_name.starts_with("CC ")
+    }
+
     /// How many of its [`Self::layer_dependencies`] it draws with at a time. With more
     /// of them it draws in parts, one after the other: each has that many, in their
     /// order, and what the part before drew ([`EffectParams::part`]), so that no more
@@ -1481,6 +1489,13 @@ pub trait Effect: Send + Sync {
     /// picture does not depend on them: one that is there already is used again
     /// at the next times (a layer that stands still), and nothing is started.
     fn starts_ahead(&self, _params: &EffectParams<'_>) -> Vec<(Time, LayerDependency)> {
+        Vec::new()
+    }
+
+    /// The other layers those frames read ([`Self::layer_dependencies`] of each), asked
+    /// once [`EffectParams::history`] has their parameters. It finds them in the context
+    /// ([`EncodeContext::effect_layer`]). Default: none.
+    fn reads_ahead(&self, _params: &EffectParams<'_>) -> Vec<LayerDependency> {
         Vec::new()
     }
 

@@ -913,6 +913,12 @@ impl AnimEvaluator {
             } if remapped() != Some(true) => whole_frames(nested),
             _ => whole_frames(ec),
         };
+        out.ends = remapped() != Some(true)
+            && match &l.source {
+                bae_anim::LayerSource::Asset { info, .. } => info.duration.is_some(),
+                bae_anim::LayerSource::Comp { nested, .. } => nested.is_some(),
+                _ => false,
+            };
         out.bicubic = l.switches.bicubic;
         out.continuous = l.switches.collapse_transformation;
         out.time = l.layer_time;
