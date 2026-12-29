@@ -755,6 +755,8 @@ pub struct EffectParams<'a> {
     pub layer_pixel_aspect: f64,
     /// How long the layer's source is, in layer time; zero: not known.
     pub layer_duration: Time,
+    /// That is all there is of it: a movie or a comp, without a time remap.
+    pub layer_ends: bool,
     /// The effect's layer is 3D.
     pub layer_3d: bool,
     /// It gets one colour all over: a solid's, without masks or effects before it.
@@ -927,6 +929,7 @@ impl<'a> EffectParams<'a> {
             layer_draft: false,
             layer_pixel_aspect: 1.0,
             layer_duration: Time::ZERO,
+            layer_ends: false,
             layer_3d: false,
             layer_solid: false,
             input_opaque: false,
