@@ -1474,17 +1474,16 @@ impl Transaction<'_> {
             None => below.filter(|b| !b.is_nothing()).cloned().map(Some),
         };
         let below = below.is_some();
-        let begin = match begin {
-            Some(Some(mut spec)) if new_value => {
-                spec.value = None;
-                (!spec.is_empty()).then_some(Some(spec))
-            }
-            begin => begin,
-        };
-        if let Some(spec) = begin {
+        if let Some(mut spec) = begin {
             self.ensure_spec_in(target, path)?;
-            let (path, attr) = (path.clone(), attr.to_owned());
-            self.apply_to(target, Op::SetAttr { path, attr, spec })?;
+            if let Some(shown) = spec.as_mut().filter(|_| new_value) {
+                shown.value = None;
+            }
+            // (Of what has only a value, nothing is left to begin with.)
+            if spec.as_ref().is_none_or(|shown| !shown.is_empty()) {
+                let (path, attr) = (path.clone(), attr.to_owned());
+                self.apply_to(target, Op::SetAttr { path, attr, spec })?;
+            }
         }
         Ok(below)
     }
