@@ -434,7 +434,7 @@ fn plain(n: &Node, out: &mut String) {
 
 /// `toString`: the text of what has only text, else as written.
 pub fn text(x: &Xml) -> String {
-    if x.nodes.len() > 1 && !x.nodes.iter().all(|n| !is_element(n)) || !is_simple(&x.nodes) {
+    if x.nodes.len() > 1 && x.nodes.iter().any(is_element) || !is_simple(&x.nodes) {
         return markup(&x.nodes);
     }
     let mut out = String::new();
@@ -777,10 +777,10 @@ fn xml(vm: &mut Vm, v: &Value, fresh: bool) -> R {
     };
     let nodes = parsed(vm, &source)?;
     let elements: Vec<Node> = nodes.iter().filter(|n| is_element(n)).cloned().collect();
-    let nodes = match &elements[..] {
-        [] if nodes.is_empty() => vec![text_node("")],
-        [] => nodes,
-        [_] => elements,
+    let nodes = match elements.len() {
+        0 if nodes.is_empty() => vec![text_node("")],
+        0 => nodes,
+        1 => elements,
         _ => return vm.throw(ErrorKind::Type, "XML: more than one element at the top"),
     };
     Ok(object(
@@ -829,7 +829,7 @@ pub fn call(vm: &mut Vm, callee: &Xml, this: &Value, args: &[Value]) -> Option<R
         let nodes = children.filter(|c| c.borrow().sort == sort).collect();
         list(vm, nodes, None)
     };
-    let inserted = |vm: &mut Vm, at: usize, v: &Value| {
+    let inserted = |vm: &mut Vm, at: usize, v: &Value| -> R {
         let Some(n) = one.clone().filter(is_element) else {
             return Ok(this.clone());
         };
@@ -841,7 +841,7 @@ pub fn call(vm: &mut Vm, callee: &Xml, this: &Value, args: &[Value]) -> Option<R
         drop(d);
         Ok(this.clone())
     };
-    let beside = |vm: &mut Vm, after: bool| {
+    let beside = |vm: &mut Vm, after: bool| -> Option<usize> {
         let children = one.as_ref().map(|n| n.borrow().children.clone());
         let at = match of(vm, &arg(0)).and_then(|x| x.nodes.first().cloned()) {
             Some(r) => children?.iter().position(|c| Rc::ptr_eq(c, &r))? + usize::from(after),
@@ -850,7 +850,7 @@ pub fn call(vm: &mut Vm, callee: &Xml, this: &Value, args: &[Value]) -> Option<R
         };
         Some(at)
     };
-    Some((|| {
+    Some((|| -> R {
         Ok(match name.as_str() {
             "length" => Value::Number(x.nodes.len() as f64),
             "toString" => string(&text(&x)),

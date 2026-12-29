@@ -70,8 +70,8 @@ pub(crate) fn call(what: &str, args: Vec<Expr>) -> Expr {
 }
 
 /// `object.(condition)`: the condition is asked of each node, whose names it sees.
-pub(crate) fn filtered(object: Expr, condition: Expr) -> Expr {
-    let stmt = |kind| Stmt { line: 0, kind };
+pub(crate) fn filtered(object: Expr, condition: Expr, line: u32) -> Expr {
+    let stmt = |kind| Stmt { line, kind };
     let item = Expr::Name(xml::ITEM.into());
     let body = Box::new(stmt(StmtKind::Return(Some(condition))));
     let function = Function {
@@ -772,7 +772,7 @@ impl<'s> Parser<'s> {
         if self.eat("(")? {
             let condition = self.expression(false)?;
             self.expect(")")?;
-            return Ok(filtered(object, condition));
+            return Ok(filtered(object, condition, self.cur.line));
         }
         let any = self.is("*");
         let name = if any {

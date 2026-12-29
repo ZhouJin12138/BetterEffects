@@ -1069,7 +1069,7 @@ fn expr(node: &Node) -> ast::Expr {
             let n = E::Lit(ast::Lit::String(ast::js_str(n)));
             call(xml::OF_NAMESPACE, vec![expr(object), space, n])
         }
-        Node::Filter(object, condition) => filtered(expr(object), expr(condition)),
+        Node::Filter(object, condition) => filtered(expr(object), expr(condition), 0),
         Node::Xml(pieces) => xml_literal(pieces),
         Node::Unsupported(what) => E::Unsupported(what),
         // A statement where an expression belongs: the data is damaged.
