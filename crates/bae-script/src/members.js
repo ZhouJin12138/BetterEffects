@@ -132,7 +132,7 @@
     "Application.reportErrorOnMissingFrame": false, "Application.saveProjectOnCrash": true,
     "Project.feetFramesFilmType": 2413, "Project.footageTimecodeDisplayStartType": 2212,
     "Project.framesCountType": 2612, "Project.framesUseFeetFrames": false, "Project.toolType": 9012,
-    "Project.transparencyGridThumbnails": false, "Project.xmpPacket": undefined,
+    "Project.transparencyGridThumbnails": false,
     "CompItem.counters": false,
     "RenderQueue.queueNotify": false, "OutputModule.includeSourceXMP": false,
     "Viewer.activeViewIndex": 0, "Viewer.maximized": false,
