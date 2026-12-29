@@ -343,8 +343,9 @@ cU+HVbjocCNZJwXhVQIDAQAB
     "servers of this computer": () => served(async at => {
       const plain = await fetch(at + "/a"), json = { method: "PUT", headers: { "Content-Type": "application/json", "X-Own": "1" }, body: "{}" };
       const asked = new XMLHttpRequest();
-      asked.open("GET", at + "/b", false);
+      asked.open("GET", at + "/b");
       asked.send();
+      await once2(asked, "loadend");
       const events = new EventSource(at + "/events"), [event] = await Promise.race([new Promise(resolve => { events.onmessage = e => resolve([e.data]); }), once2(events, "error")]);
       events.close();
       return [plain.status, plain.headers.get("X-Said"), await plain.text(), await (await fetch(at + "/c", json)).text(), asked.status, asked.responseText, event];
