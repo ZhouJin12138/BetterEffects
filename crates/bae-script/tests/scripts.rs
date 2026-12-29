@@ -414,7 +414,7 @@ fn members_are_there_under_their_names_written_together() {
         var e = l.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");
         e.property(1).setValue(12);
         g.transform.rotation.setValue(30);
-        [root["Group 1"].name, g.content === v || g.content.matchName, v.stroke.strokeWidth.value, v.rectanglePath.size.value,
+        [root["Group 1"].name, g.content.matchName, v.stroke.strokeWidth.value, v.rectanglePath.size.value,
             g.transform.anchorPoint.value, g.property("ADBE Vector Transform Group").property("ADBE Vector Rotation").value,
             e.blurriness.value, l.property("ADBE Effect Parade").gaussianBlur.name, l.transform.xPosition.matchName,
             typeof g.contents, typeof v.stroke1, typeof v.fill, typeof g.transform.nothing, typeof root.toJSON2]
@@ -423,7 +423,7 @@ fn members_are_there_under_their_names_written_together() {
         out,
         norm(json!([
             "Group 1",
-            true,
+            "ADBE Vectors Group",
             7,
             [100, 100],
             [0, 0],
