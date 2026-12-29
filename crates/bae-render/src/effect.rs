@@ -1469,9 +1469,10 @@ pub trait Effect: Send + Sync {
 
     /// It gets nothing of a layer at a time before the layer's source begins or after that is
     /// over, as an AE plug-in does (26.2.1). What was cut off at the in and out points it gets.
-    /// Default: the first or last frame.
+    /// Default: Cycore's, which are plug-ins of AE's (CC Wide Time, CC Glass); the others get
+    /// the first or last frame (Set Matte).
     fn misses_what_is_outside_the_source(&self) -> bool {
-        false
+        self.def().match_name.starts_with("CC ")
     }
 
     /// How many of its [`Self::layer_dependencies`] it draws with at a time. With more
