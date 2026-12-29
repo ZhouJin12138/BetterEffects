@@ -69,8 +69,9 @@ const KEYWORDS: &[&str] = &[
 /// Longest first, so `>>>=` wins over `>>`.
 const PUNCTUATORS: &[&str] = &[
     ">>>=", "===", "!==", ">>>", "<<=", ">>=", "==", "!=", "<=", ">=", "&&", "||", "++", "--",
-    "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "{", "}", "(", ")", "[", "]", ";",
-    ",", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^", "!", "~", "?", ":", "=", ".",
+    "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "..", "::", "@", "{", "}", "(",
+    ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^", "!", "~", "?", ":",
+    "=", ".",
 ];
 
 /// Directive names AE's preprocessor knows.
@@ -84,6 +85,18 @@ const DIRECTIVES: &[&str] = &[
     "engine",
 ];
 
+/// A piece of an XML literal ([`Lexer::xml`]).
+#[derive(Debug, PartialEq)]
+pub enum XmlPiece {
+    Text(String),
+    /// `{…}`: where its text is; `in_tag`: as an attribute's value, else between tags.
+    Value {
+        text: std::ops::Range<usize>,
+        attribute: bool,
+        in_tag: bool,
+    },
+}
+
 pub struct Lexer<'s> {
     src: &'s str,
     pos: usize,
@@ -91,6 +104,25 @@ pub struct Lexer<'s> {
     /// At the start of a line (only whitespace since the last break).
     line_start: bool,
     pub directives: Vec<Directive>,
+}
+
+/// Where the `}` is that ends what `text` begins in.
+fn brace(text: &str) -> Option<usize> {
+    let (mut deep, mut quote) = (0, None);
+    let mut chars = text.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match (quote, c) {
+            (_, '\\') => drop(chars.next()),
+            (Some(q), c) if q == c => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '{') => deep += 1,
+            (None, '}') if deep == 0 => return Some(i),
+            (None, '}') => deep -= 1,
+            _ => {}
+        }
+    }
+    None
 }
 
 fn is_line_break(c: char) -> bool {
@@ -437,6 +469,92 @@ impl<'s> Lexer<'s> {
             };
             out.push(unit);
         }
+    }
+
+    pub fn source(&self) -> &'s str {
+        self.src
+    }
+
+    /// The rest of an XML literal; the lexer stands right after its `<`. Of a list (`<>…</>`)
+    /// what is in it.
+    pub fn xml(&mut self) -> Result<Vec<XmlPiece>, LexError> {
+        let line = self.line;
+        let src = self.src;
+        let unended = || LexError {
+            message: "Unterminated XML literal".into(),
+            line,
+        };
+        let list = src[self.pos..].starts_with('>');
+        let mut at = self.pos + usize::from(list);
+        let mut pieces: Vec<XmlPiece> = Vec::new();
+        let mut text = if list { String::new() } else { "<".to_owned() };
+        let mut depth = 1usize;
+        let mut in_tag = !list;
+        // (The tag begun is an end tag; its last character.)
+        let (mut ends, mut last) = (false, '<');
+        while depth > 0 {
+            let rest = &src[at..];
+            let c = rest.chars().next().ok_or_else(unended)?;
+            let whole = [("<!--", "-->"), ("<![CDATA[", "]]>"), ("<?", "?>")];
+            let whole = whole
+                .iter()
+                .find(|(open, _)| !in_tag && rest.starts_with(open));
+            if let Some((_, close)) = whole {
+                let end = rest.find(close).ok_or_else(unended)? + close.len();
+                text.push_str(&rest[..end]);
+                at += end;
+                continue;
+            }
+            match c {
+                '{' => {
+                    let end = at + 1 + brace(&rest[1..]).ok_or_else(unended)?;
+                    pieces.push(XmlPiece::Text(std::mem::take(&mut text)));
+                    pieces.push(XmlPiece::Value {
+                        text: at + 1..end,
+                        attribute: in_tag && last == '=',
+                        in_tag,
+                    });
+                    at = end + 1;
+                    last = '}';
+                    continue;
+                }
+                '"' | '\'' if in_tag => {
+                    let end = 1 + rest[1..].find(c).ok_or_else(unended)? + 1;
+                    text.push_str(&rest[..end]);
+                    at += end;
+                    last = c;
+                    continue;
+                }
+                '<' if !in_tag => {
+                    in_tag = true;
+                    ends = rest.starts_with("</");
+                    depth += usize::from(!ends);
+                }
+                '>' if in_tag => {
+                    in_tag = false;
+                    if ends || last == '/' {
+                        depth -= 1;
+                    }
+                    if depth == 0 && list {
+                        // (Its `</` stays out.)
+                        let from = text.rfind("</").unwrap_or(text.len());
+                        text.truncate(from);
+                        at += 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            text.push(c);
+            if !c.is_whitespace() {
+                last = c;
+            }
+            at += c.len_utf8();
+        }
+        pieces.push(XmlPiece::Text(text));
+        self.line += src[self.pos..at].matches('\n').count() as u32;
+        self.pos = at;
+        Ok(pieces)
     }
 
     /// Reads a regular expression literal; the parser already took its `/`

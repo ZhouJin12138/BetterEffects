@@ -68,6 +68,18 @@ pub fn install(vm: &mut Vm) {
         vm.host_lib.members.insert((prototype, missing), c.arg(1));
         Ok(Value::Undefined)
     });
+    // More host code, when a script asks for what is in it.
+    method(vm, lib, "run", 1, |vm, c| {
+        let source = vm.to_str(&c.arg(0))?.to_rust();
+        let code = crate::parser::parse_host(&source).map_err(|e| e.message);
+        let code = code.and_then(|script| {
+            crate::compile::compile_script(&script, &mut vm.atoms).map_err(|e| e.message)
+        });
+        match code {
+            Ok(code) => vm.run_script(code),
+            Err(e) => vm.throw(ErrorKind::Syntax, &e),
+        }
+    });
     // What scripts are told the class is of the objects with this prototype.
     method(vm, lib, "named", 2, |vm, c| {
         let (Value::Object(prototype), Value::String(name)) = (c.arg(0), c.arg(1)) else {

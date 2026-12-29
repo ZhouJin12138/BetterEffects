@@ -785,6 +785,7 @@ name = "bae-extendscript"
 version = "0.2.8"
 dependencies = [
  "libc",
+ "roxmltree",
  "rquickjs-sys",
  "windows-sys 0.61.2",
 ]

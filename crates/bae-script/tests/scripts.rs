@@ -1843,6 +1843,122 @@ fn apply_preset_goes_onto_the_selected_layers_or_a_new_solid() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Adobe's XMP library: what scripts keep in the project comes back, also after it was
+/// written as text and read again, and a packet another program wrote is read.
+#[test]
+fn scripts_keep_things_in_the_projects_xmp() {
+    let mut fx = Fx::new();
+    let keep = r#"
+        var before = typeof XMPMeta;
+        if (ExternalObject.AdobeXMPScript === undefined) ExternalObject.AdobeXMPScript = new ExternalObject("lib:AdobeXMPScript");
+        var MINE = "http://example.com/mine/1.0/", meta = new XMPMeta(app.project.xmpPacket);
+        XMPMeta.registerNamespace(MINE, "mine");
+        meta.setProperty(MINE, "text", "a <b> & \"c\" \u4f60");
+        meta.setProperty(MINE, "count", 5);
+        meta.appendArrayItem(MINE, "list", "one", 0, XMPConst.ARRAY_IS_ORDERED);
+        meta.appendArrayItem(MINE, "list", "two", 0, XMPConst.ARRAY_IS_ORDERED);
+        meta.setProperty(MINE, "gone", "x");
+        meta.deleteProperty(MINE, "gone");
+        app.project.xmpPacket = meta.serialize();
+        before;
+    "#;
+    assert_eq!(fx.ok(keep), json!("undefined"));
+    let read = r#"
+        new ExternalObject("lib:AdobeXMPScript");
+        var MINE = "http://example.com/mine/1.0/", meta = new XMPMeta(app.project.xmpPacket), out = [];
+        out.push(meta.getProperty(MINE, "text"), meta.getProperty(MINE, "count", XMPConst.INTEGER).value + 1,
+            meta.countArrayItems(MINE, "list"), meta.getArrayItem(MINE, "list", 2).value,
+            meta.doesPropertyExist(MINE, "gone"), meta.getProperty(MINE, "gone"), XMPMeta.getNamespacePrefix(MINE));
+        out.join(" | ");
+    "#;
+    assert_eq!(
+        fx.ok(read),
+        json!("a <b> & \"c\" \u{4f60} | 6 | 2 | two | false |  | mine:")
+    );
+    let other = r##"
+        new ExternalObject("lib:AdobeXMPScript");
+        var meta = new XMPMeta('<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF ' +
+            'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" ' +
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/" xmlns:stEvt="http://ns.adobe.com/xap/1.0/sType/ResourceEvent#" ' +
+            'xmp:CreatorTool="Tool 1"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Name</rdf:li></rdf:Alt></dc:title>' +
+            '<xmpMM:History><rdf:Seq><rdf:li stEvt:action="saved" stEvt:when="2026-12-29T17:00:00+01:00"/><rdf:li rdf:parseType="Resource">' +
+            '<stEvt:action>opened</stEvt:action></rdf:li></rdf:Seq></xmpMM:History></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>');
+        var MM = XMPConst.NS_XMP_MM, again = new XMPMeta(meta.serialize(XMPConst.SERIALIZE_USE_COMPACT_FORMAT)), out = [];
+        for (var i = 0; i < 2; i++) {
+            var m = i ? again : meta;
+            out.push(m.getProperty(XMPConst.NS_XMP, "CreatorTool"), m.getLocalizedText(XMPConst.NS_DC, "title", "", "x-default"),
+                m.countArrayItems(MM, "History"), m.getProperty(MM, "History[1]/stEvt:action"),
+                m.getStructField(MM, "History[2]", XMPConst.TYPE_RESOURCE_EVENT, "action"),
+                m.getProperty(MM, "History[1]/stEvt:when", XMPConst.XMPDATE).value.getDate().getTime());
+        }
+        out.join(" ");
+    "##;
+    let one = "Tool 1 Name 2 saved opened 1798560000000";
+    assert_eq!(fx.ok(other), json!(format!("{one} {one}")));
+    // What After Effects 26.2.1 says to these.
+    let ae = r#"
+        var NS = "http://example.com/ae/1.0/", X = new XMPMeta(), DC = XMPConst.NS_DC, out = [];
+        function wrong(f) { try { f(); return "nothing"; } catch (e) { return String(e) + " " + e.number; } }
+        XMPMeta.registerNamespace(NS, "ae");
+        X.setProperty(NS, "a", "<&>"); X.setQualifier(NS, "a", NS, "q", "Q");
+        X.setLocalizedText(DC, "title", "", "x-default", "T"); X.setLocalizedText(DC, "title", "de", "de-DE", "D");
+        out.push(String(X.getLocalizedText(DC, "title", "fr", "fr-FR")), X.countArrayItems(DC, "title"), X.getQualifier(NS, "a", NS, "q").options);
+        out.push(wrong(function () { X.appendArrayItem(NS, "l", "one"); }), wrong(function () { X.getProperty("http://nobody/", "x"); }),
+            wrong(function () { new XMPMeta(undefined); }), new XMPMeta("no xml").serialize() === new XMPMeta().serialize());
+        out.push(X.serialize(XMPConst.SERIALIZE_OMIT_PACKET_WRAPPER | XMPConst.SERIALIZE_USE_COMPACT_FORMAT).split("\n").slice(2), X.dumpObject().split("\n").slice(3));
+        app.project.xmpPacket = "nonsense";
+        out.push(String(new XMPMeta(app.project.xmpPacket).getProperty(XMPConst.NS_XMP, "CreatorTool")));
+        out
+    "#;
+    assert_eq!(
+        fx.ok(ae),
+        norm(json!([
+            "D",
+            2,
+            32,
+            "Error: XMP Exception: Explicit arrayOptions required to create new array 1000",
+            "Error: XMP Exception: Unregistered schema namespace URI 1000",
+            "TypeError: Bad argument 19",
+            true,
+            [
+                "  <rdf:Description rdf:about=\"\"",
+                "    xmlns:ae=\"http://example.com/ae/1.0/\"",
+                "    xmlns:dc=\"http://purl.org/dc/elements/1.1/\">",
+                "   <ae:a rdf:parseType=\"Resource\">",
+                "    <rdf:value>&lt;&amp;&gt;</rdf:value>",
+                "    <ae:q>Q</ae:q>",
+                "   </ae:a>",
+                "   <dc:title>",
+                "    <rdf:Alt>",
+                "     <rdf:li xml:lang=\"x-default\">D</rdf:li>",
+                "     <rdf:li xml:lang=\"de-DE\">D</rdf:li>",
+                "    </rdf:Alt>",
+                "   </dc:title>",
+                "  </rdf:Description>",
+                " </rdf:RDF>",
+                "</x:xmpmeta>",
+                ""
+            ],
+            [
+                "   ae:  http://example.com/ae/1.0/  (0x80000000 : schema)",
+                "      ae:a = \"<&>\"  (0x10 : hasQual)",
+                "            ? ae:q = \"Q\"  (0x20 : isQual)",
+                "",
+                "   dc:  http://purl.org/dc/elements/1.1/  (0x80000000 : schema)",
+                "      dc:title  (0x1E00 : isLangAlt isAlt isOrdered isArray)",
+                "         [1] = \"D\"  (0x50 : hasLang hasQual)",
+                "               ? xml:lang = \"x-default\"  (0x20 : isQual)",
+                "         [2] = \"D\"  (0x50 : hasLang hasQual)",
+                "               ? xml:lang = \"de-DE\"  (0x20 : isQual)",
+                ""
+            ],
+            "BetterEffects"
+        ]))
+    );
+    let bad = fx.script("new ExternalObject('lib:SomethingElse')", json!({}));
+    assert!(bad.error.unwrap().contains("Unsupported external object"));
+}
+
 /// Scripts bring controls of their own (Duik, pseudo effects): they ask whether these can be
 /// added, apply a preset that has them once, on a layer they take away again, and add them by
 /// name from then on (AE 26.2.1).
@@ -3489,7 +3605,7 @@ fn settings_without_a_result_do_not_stop_a_script() {
             ["app", function () { return app; }, { disableRendering: true, disableScriptingProgressDialog: true,
                 exitAfterLaunchAndEval: false, exitCode: 2, reportErrorOnMissingFrame: true, saveProjectOnCrash: false }],
             ["project", function () { return app.project; }, { toolType: 9013, transparencyGridThumbnails: true,
-                xmpPacket: "<x/>", feetFramesFilmType: 2412, framesUseFeetFrames: true, footageTimecodeDisplayStartType: 2213, displayStartFrame: 1 }],
+                feetFramesFilmType: 2412, framesUseFeetFrames: true, footageTimecodeDisplayStartType: 2213, displayStartFrame: 1 }],
             ["viewer", function () { return app.activeViewer; }, { activeViewIndex: 1, maximized: true }],
             ["queue", function () { return app.project.renderQueue; }, { queueNotify: true }],
             ["group", function () { return app.project.item(1).layer(1).transform; }, { selected: true }],
@@ -3510,7 +3626,7 @@ fn settings_without_a_result_do_not_stop_a_script() {
         .iter()
         .map(|l| l.split(": ").next().unwrap())
         .collect();
-    assert_eq!(said.len(), 17, "once each: {said:?}");
+    assert_eq!(said.len(), 16, "once each: {said:?}");
     assert!(r.log[0].ends_with(
         "BAE has no such setting; the value is only kept for the script to read, the result is the same."
     ));
