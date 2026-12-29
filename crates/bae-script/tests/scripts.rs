@@ -401,6 +401,39 @@ fn objects_say_what_class_they_are_of() {
     );
 }
 
+/// Scripts ask whether what they hold is still there (AE 26.2.1 has two functions for it, which
+/// answer other questions of what is no object of its own).
+#[test]
+fn objects_know_whether_they_are_still_there() {
+    let out = Fx::new().ok(r#"
+        var c = app.project.items.addComp("C", 100, 100, 1, 2, 25), l = c.layers.addSolid([1, 1, 1], "S", 10, 10, 1);
+        var e = l.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2"), p = e.property(1), t = l.property("ADBE Transform Group");
+        var all = [app, c, l, e, p, t, t.property(1)], r = [];
+        function ask() { var a = ""; for (var i = 0; i < all.length; i++) a += (isValid(all[i]) ? "1" : "0") + (Object.isValid(all[i]) ? "1" : "0") + " "; r.push(a); }
+        ask(); e.remove(); ask(); l.remove(); ask(); c.remove(); ask();
+        r.concat([isValid({}), isValid([]), isValid(5), isValid("x"), isValid(null), isValid(undefined)],
+            [Object.isValid({}), Object.isValid(5), Object.isValid(null)])
+    "#);
+    assert_eq!(
+        out,
+        norm(json!([
+            "11 11 11 11 11 11 11 ",
+            "11 11 11 00 00 11 11 ",
+            "11 11 00 00 00 00 00 ",
+            "11 00 00 00 00 00 00 ",
+            false,
+            false,
+            true,
+            true,
+            false,
+            false,
+            true,
+            false,
+            false
+        ]))
+    );
+}
+
 /// What the marker at a time says: the last one by then, before all of them the first, and
 /// without any an empty one (AE 26.2.1).
 #[test]
