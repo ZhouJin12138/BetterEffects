@@ -1519,9 +1519,11 @@
   // `group.transform`, `stroke.strokeWidth`, `effect.blurriness`, `layer.materialOption`: a
   // member by its name written together (AE 26.2.1); groups lose the "s" of their plural, and
   // those of a list their number.
+  var TOGETHER = Object.create(null);
   function together(name) {
-    var words = String(name).replace(/[^A-Za-z0-9]+/g, " ").split(" ").filter(function (w) { return w; });
-    return words.map(function (w, i) {
+    if (TOGETHER[name] !== undefined) return TOGETHER[name];
+    var words = name.replace(/[^A-Za-z0-9]+/g, " ").split(" ").filter(function (w) { return w; });
+    return TOGETHER[name] = words.map(function (w, i) {
       return (i ? w.charAt(0).toUpperCase() : w.charAt(0).toLowerCase()) + w.slice(1);
     }).join("");
   }
@@ -1531,8 +1533,9 @@
     return isGroup && short === key + "s" || short === key && (ofList || !isGroup || !/s$/.test(short));
   }
   function shortNamed(owner, key) {
-    // (The class itself is asked too: it has no members.)
-    if (!owner._children) return undefined;
+    // (The class itself is asked too: it has no members. And who walks through a layer asks
+    // groups what only properties have.)
+    if (!owner._children || key in Property.prototype) return undefined;
     var ofList = owner._list !== undefined;
     try {
       var list = owner._children();

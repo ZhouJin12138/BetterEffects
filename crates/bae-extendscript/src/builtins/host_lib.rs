@@ -19,11 +19,18 @@ use crate::vm::{ErrorKind, MAX_NESTED, NativeCall, NativeFn, Vm};
 pub struct HostLib {
     pub globals: HashMap<Atom, Value>,
     pub members: HashMap<(Obj, Atom), Value>,
+    /// Who is asked for what the objects with this prototype do not have (`__lib.missing`): so
+    /// few that looking for one costs a script's other objects nothing.
+    pub asked: Vec<(Obj, Value)>,
 }
 
 impl HostLib {
     pub fn values(&self) -> impl Iterator<Item = &Value> {
-        self.globals.values().chain(self.members.values())
+        let asked = self.asked.iter().map(|(_, f)| f);
+        self.globals
+            .values()
+            .chain(self.members.values())
+            .chain(asked)
     }
 }
 
@@ -64,8 +71,7 @@ pub fn install(vm: &mut Vm) {
         let Value::Object(prototype) = c.arg(0) else {
             return vm.throw(ErrorKind::Type, "missing needs an object and a function");
         };
-        let missing = vm.names.missing;
-        vm.host_lib.members.insert((prototype, missing), c.arg(1));
+        vm.host_lib.asked.push((prototype, c.arg(1)));
         Ok(Value::Undefined)
     });
     // What scripts are told the class is of the objects with this prototype.
