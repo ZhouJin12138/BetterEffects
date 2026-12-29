@@ -1,0 +1,18 @@
+name: pace c4t
+# Both versions on one machine by turns: is it the machine that is slow, or the new one?
+on: { push: { branches: ['tmp/train-c4t'] } }
+permissions: { contents: read, actions: read }
+defaults: { run: { shell: bash } }
+jobs:
+  pace:
+    name: pace / ${{ matrix.n }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: '${{ github.token }}', PYTHONUTF8: '1' }
+        run: |
+          one='52580455364:bae-x86_64-pc-windows-msvc-91178e4563-1'; gh run download "${one%:*}" --repo "$GITHUB_REPOSITORY" -n "${one#*:}" -D package; gh release download v0.2.8 --repo "$GITHUB_REPOSITORY" -p 'BAE-0.2.8-x86_64-windows.zip' -D last
+          python -m zipfile -e "$(find package -name 'BAE-*-x86_64-windows.zip')" now; python -m zipfile -e last/*.zip before
+          python pace/pace.py "0.2.8=$(find before -name bae.exe)" "new=$(find now -name bae.exe)" pace/scenes.jsx out
