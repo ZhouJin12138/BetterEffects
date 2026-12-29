@@ -98,7 +98,7 @@ manifest 里有 `--enable-nodejs` 的扩展和在 AE 26.2（CEP 12，Node 17.7.2
 
 manifest 的 `<CEFCommandLine>` 写了 `--allow-file-access-from-files`（或 `--allow-file-access`）的扩展，页面可以用 `file:` 地址经 XHR 和 `fetch` 读本机文件，和 CEP 一样，这类地址由 BAE 代读。没写这个参数的扩展只读得到自己文件夹里的。
 
-页面用 `fetch`、XHR、`EventSource` 取本机服务（ComfyUI、自己写的服务这类）和别的网站的数据时，不要求对方允许跨域（`Access-Control-Allow-Origin`），和 AE 26.2 里一样，manifest 里不用写什么（`--disable-web-security` 写不写都一样）。
+页面用 `fetch`、XHR、`EventSource` 取本机服务（ComfyUI、自己写的服务这类）和别的网站的数据时，不要求对方允许跨域（`Access-Control-Allow-Origin`），和 AE 26.2 里一样，manifest 里不用写什么（`--disable-web-security` 写不写都一样）。只给扩展自己的页面，而且不带 cookie 的请求才行：页面里用 `iframe` 嵌的别的网站拿不到，这一点比 AE 严。
 
 BAE 0.2.4 和以前，页面都在 `bae-cep://` 下。换成 `file:` 以后，页面存在 `localStorage` 里的东西（登录、偏好）换了地方，BAE 在第一次打开面板时搬过来一次（记在 `state/cep-stored.json`）；`IndexedDB` 里的不搬。
 
