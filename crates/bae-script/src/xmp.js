@@ -491,7 +491,7 @@
     },
     serialize: function (options, padding, indent, newline, base) {
       options = Number(options) || 0;
-      var NL = newline === undefined || newline === "" ? "\n" : String(newline), IN = indent === undefined || indent === "" ? " " : String(indent);
+      var NL = newline === undefined || newline === "" ? "\n" : String(newline), IN = indent === undefined || indent === "" ? "   " : String(indent);
       var compact = !!(options & Const.SERIALIZE_USE_COMPACT_FORMAT), out = [], start = new Array((Number(base) || 0) + 1).join(IN);
       function text(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
       function quoted(s) { return text(s).replace(/"/g, "&quot;").replace(/\t/g, "&#x9;").replace(/\n/g, "&#xA;").replace(/\r/g, "&#xD;"); }
@@ -557,14 +557,17 @@
         for (i = 0; i < list.length; i++) put(i < list.length - attrs.length ? 4 : 3, list[i] + (i === list.length - 1 ? rest.length ? ">" : "/>" : ""));
         for (i = 0; i < rest.length; i++) write(rest[i], rest[i].name, 3);
         if (rest.length) put(2, "</rdf:Description>");
-      } else for (s = 0; s < this._all.length; s++) {
+      } else {
         used = {}; list = [];
-        used[uris[this._all[s].uri]] = true;
-        for (i = 0; i < this._all[s].kids.length; i++) spaces(this._all[s].kids[i], used);
+        for (s = 0; s < this._all.length; s++) {
+          used[uris[this._all[s].uri]] = true;
+          for (i = 0; i < this._all[s].kids.length; i++) spaces(this._all[s].kids[i], used);
+        }
         put(2, "<rdf:Description rdf:about=\"\"");
         for (p in used) list.push("xmlns:" + p + "=\"" + prefixes[p] + "\"");
         for (i = 0; i < list.length; i++) put(4, list[i] + (i === list.length - 1 ? ">" : ""));
-        for (i = 0; i < this._all[s].kids.length; i++) write(this._all[s].kids[i], this._all[s].kids[i].name, 3);
+        for (s = 0; s < this._all.length; s++)
+          for (i = 0; i < this._all[s].kids.length; i++) write(this._all[s].kids[i], this._all[s].kids[i].name, 3);
         put(2, "</rdf:Description>");
       }
       put(1, "</rdf:RDF>");
