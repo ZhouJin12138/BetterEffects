@@ -1,0 +1,16 @@
+name: tmp plugin interface examiner
+on: { push: { branches: ['tmp/pi-exam'] } }
+permissions: { contents: write }
+concurrency: { group: tmp-pi-exam, cancel-in-progress: true }
+env: { CARGO_TERM_COLOR: never }
+jobs:
+  examiner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - run: rustup toolchain install || rustup show
+      - run: 'O="$RUNNER_TEMP/out"; mkdir -p "$O"; git rev-parse HEAD > "$O/of"; bash .github/pi.sh "$O"; ls -la "$O"'
+        env: { TOKEN: '${{ github.token }}' }
