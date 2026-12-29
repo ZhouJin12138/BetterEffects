@@ -1531,6 +1531,102 @@ mod file_tests {
         );
     }
 
+    /// With "Allow Scripts to Write Files and Access Network" off (as it is until somebody turns
+    /// it on) nothing a script does reaches a file or the network: every way to do it, one by one.
+    #[test]
+    fn the_switch_stops_every_way_to_write_and_to_the_network() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().canonicalize().unwrap();
+        std::fs::write(folder.join("a.txt"), "kept").unwrap();
+        std::fs::write(folder.join("b.txt"), "other").unwrap();
+        std::fs::create_dir(folder.join("empty")).unwrap();
+        // A link to a file (Windows lets only some users make one).
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(folder.join("a.txt"), folder.join("link")).is_ok();
+        #[cfg(windows)]
+        let linked =
+            std::os::windows::fs::symlink_file(folder.join("a.txt"), folder.join("link")).is_ok();
+        #[cfg(not(any(unix, windows)))]
+        let linked = false;
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let source = r#"
+        var said = [], A = new File("@@/a.txt");
+        function no(what, f) {
+            var said1;
+            try { said1 = f(); } catch (e) { said1 = e.message; }
+            said.push(what + ": " + said1);
+        }
+        function write(mode, path) {
+            return function () { var f = new File(path); if (!f.open(mode)) return f.error; f.write("x"); f.close(); };
+        }
+        no("a new file", write("w", "@@/new.txt"));
+        no("over a file", write("w", "@@/a.txt"));
+        no("at the end of a file", write("a", "@@/a.txt"));
+        no("in a file", write("e", "@@/a.txt"));
+        no("through a link", write("w", "@@/link"));
+        no("at the end, through a link", write("a", "@@/link"));
+        no("a line", function () { var f = new File("@@/new.txt"); f.open("w"); f.writeln("x"); });
+        no("a new name", function () { return A.rename("c.txt"); });
+        no("the name of another file", function () { return A.rename("b.txt"); });
+        no("a copy", function () { return A.copy("@@/c.txt"); });
+        no("a copy over another file", function () { return A.copy("@@/b.txt"); });
+        no("a file taken away", function () { return A.remove(); });
+        no("a link taken away", function () { return new File("@@/link").remove(); });
+        no("read only", function () { A.readonly = true; });
+        no("a link made", function () { return new File("@@/made").createAlias(A.fsName); });
+        no("opened with the system", function () { return A.execute(); });
+        no("a new folder", function () { return new Folder("@@/sub").create(); });
+        no("a folder taken away", function () { return new Folder("@@/empty").remove(); });
+        no("a folder's new name", function () { return new Folder("@@/empty").rename("full"); });
+        no("a folder opened with the system", function () { return new Folder("@@/empty").execute(); });
+        no("a command", function () { return system.callSystem("echo x > \"@@/new.txt\""); });
+        no("a connection", function () { var s = new Socket(); return s.open("@server") + s.error; });
+        no("a connection by name", function () { var s = new Socket(); return s.open("localhost:@port") + s.error; });
+        no("a server", function () { var s = new Socket(); return s.listen(0) + s.error; });
+        A.open("r");
+        said.push("read: " + A.read());
+        said.join("\n");
+        "#;
+        let named = folder
+            .to_string_lossy()
+            .replace(r"\\?\", "")
+            .replace('\\', "/");
+        let address = server.local_addr().unwrap();
+        let source = source
+            .replace("@server", &address.to_string())
+            .replace("@port", &address.port().to_string())
+            .replace("@@", &named);
+        let (d, _prefs) = desktop(false);
+        let said = says(d, &source);
+        let refused: Vec<_> = said.lines().filter(|s| *s != "read: kept").collect();
+        assert_eq!((refused.len(), said.lines().count()), (24, 25), "{said}");
+        for way in refused {
+            assert!(way.contains("Permission denied"), "{way}");
+        }
+        // Nothing of it happened.
+        let mut there: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name != "link")
+            .collect();
+        there.sort();
+        assert_eq!(there, ["a.txt", "b.txt", "empty"]);
+        assert_eq!(folder.join("link").symlink_metadata().is_ok(), linked);
+        let text = |name| std::fs::read_to_string(folder.join(name)).unwrap();
+        assert_eq!(
+            (text("a.txt"), text("b.txt")),
+            ("kept".into(), "other".into())
+        );
+        let about = std::fs::metadata(folder.join("a.txt")).unwrap();
+        assert!(!about.permissions().readonly());
+        assert_eq!(
+            server.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "nobody came"
+        );
+    }
+
     #[test]
     fn writing_needs_the_preference() {
         let dir = tempfile::tempdir().unwrap();
