@@ -105,20 +105,27 @@ pub unsafe fn callback(i: &ae::PF_InData, extra: *mut c_void) -> i32 {
     }
 }
 
-/// The parameter's value as the command is told of it.
-unsafe fn told(i: &ae::PF_InData, params: ae::PF_ParamList, index: usize) -> ae::PF_ArbitraryH {
-    // SAFETY: the host's list where the command has one; what is checked out is given back.
+/// The parameter's value as the command is told of it: its handle, and what is in it.
+unsafe fn told(
+    i: &ae::PF_InData,
+    params: ae::PF_ParamList,
+    index: usize,
+) -> (ae::PF_ArbitraryH, Option<i32>) {
+    // SAFETY: the host's list where the command has one; what is checked out is given back
+    // once it was read.
     unsafe {
         if !params.is_null() {
-            return (**params.add(index)).u.arb_d.value;
+            let h = (**params.add(index)).u.arb_d.value;
+            return (h, number(i, h));
         }
         let mut def: ae::PF_ParamDef = zeroed();
         let (time, step, scale) = (i.current_time, i.time_step, i.time_scale);
         let out = i.inter.checkout_param.expect("there");
         out(i.effect_ref, index as _, time, step, scale, &mut def);
-        let value = def.u.arb_d.value;
+        let h = def.u.arb_d.value;
+        let value = number(i, h);
         i.inter.checkin_param.expect("there")(i.effect_ref, &mut def);
-        value
+        (h, value)
     }
 }
 
@@ -173,11 +180,10 @@ pub unsafe fn ask(a: &Ask, params: ae::PF_ParamList, index: usize) {
                 AEGP_GetNewStreamValue(a.id(), stream, mode, &now, 0, &mut v)
             );
             let h: ae::PF_ArbitraryH = v.val.arbH.cast();
-            let parameters = told(i, params, index);
+            let (parameters, value) = told(i, params, index);
             let said = format!(
-                "{:?}, the parameter {:?}, the same handle {}",
+                "{:?}, the parameter {value:?}, the same handle {}",
                 number(i, h),
-                number(i, parameters),
                 h == parameters
             );
             a.note(S, about, e, said);
