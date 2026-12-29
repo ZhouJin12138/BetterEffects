@@ -1380,6 +1380,7 @@ mod file_tests {
         all(ask("UTF-8"));
         all(ask("BINARY"));
         var s = ask("UTF-8"), lines = [];
+        $.sleep(200);
         for (var i = 0; i < 4; i++) lines.push("[" + esc(s.readln()) + "]" + (s.eof ? "e" : ""));
         said.push(lines.join(""));
         s = ask("UTF-8"); lines = [];
