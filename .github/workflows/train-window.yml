@@ -1,0 +1,31 @@
+name: windows c3a
+# The real windows of a Windows package that another run made (or is making: it is waited for).
+on: { push: { branches: ['tmp/train-c3a'] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: train-c3a-window, cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+jobs:
+  window:
+    name: window / ${{ matrix.test }}
+    runs-on: windows-latest
+    timeout-minutes: 110
+    strategy: { fail-fast: false, matrix: { test: [card_gone, press_keys, shaders, plugin_market, market_built_in, market_typing, presets, use_mouse, paste_keys, own_folders, reveal_keys] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '711562d7e00691aefeff2ba54b34083c5da39c5f' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          # (The runs that make it, with the name it has there: whichever has it first.)
+          for i in $(seq 160); do for one in 52580455364:bae-x86_64-pc-windows-msvc-222a43f693-1; do gh run download "${one%:*}" --repo "$GITHUB_REPOSITORY" -n "${one#*:}" -D package 2> /dev/null && { echo "the package of $one"; exit 0; }; rm -rf package; done; sleep 15; done; exit 1
+      - shell: pwsh
+        run: |
+          $zip = (Get-ChildItem package -Recurse -Filter 'BAE-*-x86_64-windows.zip')[0].FullName
+          Expand-Archive -LiteralPath $zip -DestinationPath program
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          pip install pillow comtypes --quiet
+          $env:BAE_PACKAGE = $zip
+          python tools/windows/run_all.py program/bae.exe out ${{ matrix.test }}
+          exit $LASTEXITCODE
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'window-tests-${{ matrix.test }}', path: "out/**/*.png\nout/**/*.txt\nout/**/*.ffx", if-no-files-found: warn, retention-days: 14 }
