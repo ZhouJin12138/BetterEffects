@@ -1466,7 +1466,9 @@ impl Renderer {
     ) -> Result<(RenderedFrame, Option<OutputTarget>), RenderError> {
         self.unfinished = false;
         let waits = output.as_ref().is_some_and(|output| output.waits);
-        (self.pipelines).begin_frame(request.purpose == crate::RenderPurpose::Final);
+        let last = request.purpose == crate::RenderPurpose::Final;
+        self.pipelines.begin_frame(last);
+        let _all_alike = bae_gpu::draws::waiting(last);
         self.forget_stopped();
         self.follow_gpu_memory();
         #[cfg(feature = "media")]

@@ -209,7 +209,7 @@ def sheet(off, path):
         for k, one in enumerate(pair):
             image.paste(one, (x + k * 163, y), one)
         image.paste(ImageChops.difference(*pair).convert("RGB").point(lambda v: min(255, v * 8)), (x + 326, y))
-        words.text((x + 2, y + 122), f"{name}: {what[:40]}  mean {mean:.2f}", fill=(255, 255, 255))
+        words.text((x + 2, y + 122), f"{name}{': ' + what[:40] if what else ''}  mean {mean:.2f}", fill=(255, 255, 255))
     image.save(path)
 
 

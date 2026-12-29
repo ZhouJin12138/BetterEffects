@@ -2,6 +2,7 @@
 
     python tools/windows/shipped_shaders.py path/to/bae.exe out_folder [--at 0.5] [--part 1/4] [--only NAME ...]
     python tools/windows/shipped_shaders.py path/to/bae.exe out_folder --scenes scenes.jsx
+    python tools/windows/shipped_shaders.py path/to/bae out_folder --own --than path/to/the/last/bae [--scenes scenes.jsx]
 
 Windows' shader compiler (FXC) optimizes what is shipped. Tests, compiled with debug assertions, tell it not
 to, so a shader it breaks while optimizing is right in every test and wrong in the package: CC Particle World
@@ -12,7 +13,10 @@ not the same: how far the furthest channel is off (of 255), the mean, how many p
 empty (as the picture without the effect does not count: an effect that draws nothing may be right).
 With --scenes the comps a script makes are drawn instead, each under its own name (blending modes, layer
 styles, lights). Ends with 1 where somebody would see that one is not the same (`measured`), or one could not be drawn. The pictures of those stay in out_folder.
-Needs Pillow. On a Mac it runs as well, where the two are the same shaders.
+sheet.png there shows them side by side, with eight times their difference.
+With --than another BAE draws the same (the last version, before a new one goes out; on a Mac, too): what is not the
+same is listed for somebody to look at, whether it is meant or wrong. Then only what could not be drawn ends with 1.
+Needs Pillow. On a Mac tested and shipped shaders are the same.
 """
 
 import argparse
@@ -38,8 +42,8 @@ MORE = []
 class Bae:
     """BAE without a window, asked by scripts."""
 
-    def __init__(self, exe, log, debug):
-        env = {**os.environ, "BAE_HOME": HOME, "WGPU_DEBUG": debug}
+    def __init__(self, exe, log, debug, home=None):
+        env = {**os.environ, "BAE_HOME": home or HOME, "WGPU_DEBUG": debug}
         self.process = subprocess.Popen([exe, *MORE, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(log, "wb"),
                                         text=True, encoding="utf-8", env=env)
         self.count = 0
@@ -73,10 +77,10 @@ class Bae:
         self.process.wait(60)
 
 
-def market(exe):
+def market(exe, home):
     """Installs the effects of the market that come with the package."""
     def plugin(*words):
-        ran = subprocess.run([exe, "plugin", *words, "--json"], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "BAE_HOME": HOME})
+        ran = subprocess.run([exe, "plugin", *words, "--json"], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "BAE_HOME": home})
         return json.loads(ran.stdout or "null"), ran.stderr
     found, said = plugin("search")
     found = found if isinstance(found, list) else (found or {}).get("plugins", [])
@@ -122,10 +126,24 @@ def drawn(path, seconds=60):
     return None
 
 
-def draw(exe, out, kind, source, names, at, scenes, said):
+EFFECTS = "var o = []; for (var i = 0; i < app.effects.length; i++) o.push(app.effects[i].matchName); o.join(String.fromCharCode(10));"
+SCENES = "\n;var o = [], p = app.project; for (var i = 1; i <= p.numItems; i++) if (p.item(i) instanceof CompItem) o.push(p.item(i).name); o.join(String.fromCharCode(10));"
+
+
+def names_of(exe, home, log, scenes):
+    """The effects it has, or the comps the script makes in it."""
+    bae = Bae(exe, log, "0", home)
+    said = bae.script(scenes + SCENES if scenes else EFFECTS)
+    bae.close()
+    if said.startswith("error"):
+        raise SystemExit(said)
+    return set(said.splitlines())
+
+
+def draw(exe, home, debug, out, kind, source, names, at, scenes, said):
     folder = os.path.join(out, kind)
     os.makedirs(folder, exist_ok=True)
-    bae = Bae(exe, os.path.join(out, kind + ".txt"), KINDS[kind])
+    bae = Bae(exe, os.path.join(out, kind + ".txt"), debug, home)
     if scenes:
         made = bae.script(scenes + "\n;1")
     else:
@@ -159,6 +177,7 @@ def main():
     parser.add_argument("--own", action="store_true", help="only what is in bae.exe, where After Effects has plug-ins too")
     parser.add_argument("--in-turn", action="store_true", help="one BAE at a time, on a computer others use")
     parser.add_argument("--only", nargs="*", help="effects by the names scripts use")
+    parser.add_argument("--than", help="another BAE, the last version: the two are compared, not the two kinds of shaders")
     args = parser.parse_args()
     exe, out = os.path.abspath(args.exe), os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
@@ -170,47 +189,56 @@ def main():
     source, began = os.path.join(out, "picture.png"), time.time()
     picture(source)
     names, scenes = args.only, args.scenes and open(args.scenes, encoding="utf-8").read()
-    if not scenes and not args.own:
-        market(exe)
+    # What is drawn, and by whom: the program, its folder for settings, WGPU_DEBUG.
+    if args.than:
+        both = {"before": (os.path.abspath(args.than), os.path.join(out, "home of the last"), "0"), "now": (exe, HOME, "0")}
+    else:
+        both = {kind: (exe, HOME, debug) for kind, debug in KINDS.items()}
+    for program, home in sorted({(program, home) for program, home, _ in both.values()}):
+        os.makedirs(home, exist_ok=True)
+        if not scenes and not args.own:
+            market(program, home)
     if not names:
-        bae = Bae(exe, os.path.join(out, "names.txt"), "0")
-        if scenes:
-            every = scenes + "\n;var o = [], p = app.project; for (var i = 1; i <= p.numItems; i++) if (p.item(i) instanceof CompItem) o.push(p.item(i).name); o.join(String.fromCharCode(10));"
-        else:
-            every = "var o = []; for (var i = 0; i < app.effects.length; i++) o.push(app.effects[i].matchName); o.join(String.fromCharCode(10));"
-        said = bae.script(every)
-        bae.close()
-        if said.startswith("error"):
-            raise SystemExit(said)
-        names = said.splitlines()
+        has = {kind: names_of(program, home, os.path.join(out, "names.txt"), scenes) for kind, (program, home, _) in both.items() if args.than or kind == "shipped"}
+        names = set.intersection(*has.values())
+        for kind, more in has.items():
+            if more - names:
+                print(f"only {kind}:", ", ".join(sorted(more - names)))
     nth, of = map(int, args.part.split("/"))
     names = sorted(set(names))[nth - 1::of]
     said = {}
-    both = [threading.Thread(target=draw, args=(exe, out, kind, source, names, args.at, scenes, said)) for kind in KINDS]
-    for thread in both:
+    threads = [threading.Thread(target=draw, args=(*who, out, kind, source, names, args.at, scenes, said)) for kind, who in both.items()]
+    for thread in threads:
         thread.start()
         if args.in_turn:
             thread.join()
-    for thread in both:
+    for thread in threads:
         thread.join()
-    off, failed, what = [], [], "comps" if scenes else "effects"
+    off, failed, what, (one, other) = [], [], "comps" if scenes else "effects", both
     for i, name in enumerate(names):
-        tested, shipped = (said.get((kind, name), "error: BAE had ended") for kind in KINDS)
-        if isinstance(tested, str) or isinstance(shipped, str):
-            failed.append((name, *(s if isinstance(s, str) else "drawn" for s in (tested, shipped))))
+        pair = [said.get((kind, name), "error: BAE had ended") for kind in both]
+        if any(isinstance(picture, str) for picture in pair):
+            failed.append((name, *(p if isinstance(p, str) else "drawn" for p in pair)))
             continue
-        most, mean, share, visible = measured(ImageChops.difference(tested, shipped))
+        most, mean, share, visible = measured(ImageChops.difference(*pair))
         if most > NEAR:
-            empty = [kind for kind, image in zip(KINDS, (tested, shipped)) if not image.getchannel("A").getbbox() or not image.convert("RGB").getbbox()]
-            off.append((name, most, mean, share, empty, visible or bool(empty)))
-            tested.save(os.path.join(out, f"{i}-tested.png"))
-            shipped.save(os.path.join(out, f"{i}-shipped.png"))
+            empty = [kind for kind, image in zip(both, pair) if not image.getchannel("A").getbbox() or not image.convert("RGB").getbbox()]
+            off.append((name, most, mean, share, empty, pair, visible or bool(empty)))
+            for kind, image in zip(both, pair):
+                image.save(os.path.join(out, f"{i}-{kind}.png"))
+    off.sort(key=lambda o: (-o[-1], -o[2]))
     seen = sum(o[-1] for o in off)
     print(f"{len(names)} {what} at {args.at} s in {time.time() - began:.0f} s: {seen} not the same, {len(off) - seen} hardly, {len(failed)} not drawn")
-    for name, most, mean, share, empty, visible in sorted(off, key=lambda o: (-o[-1], -o[2])):
+    for name, most, mean, share, empty, _, visible in off:
         print(f"  {name}: up to {most}, mean {mean:.2f}, {share:.2%} of the pixels" + (f", EMPTY: {', '.join(empty)}" if empty else "") + ("" if visible else " (nobody sees that)"))
-    for name, tested, shipped in failed:
-        print(f"  {name}: tested: {tested} | shipped: {shipped}")
+    for name, *how in failed:
+        print(f"  {name}: {one}: {how[0]} | {other}: {how[1]}")
+    if off:
+        from effect_variants import sheet
+        sheet([(name, 1, 1, mean, most, "", pair) for name, most, mean, _, _, pair, _ in off[:120]], os.path.join(out, "sheet.png"))
+    if args.than:
+        print("RESULT", "NOT ok: not drawn" if failed else f"look at {seen}: meant, or wrong?" if seen else "ok, the same")
+        return 1 if failed else 0
     print("RESULT", "NOT ok" if seen or failed else "ok")
     return 1 if seen or failed else 0
 
