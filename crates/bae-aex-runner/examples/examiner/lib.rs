@@ -14,6 +14,7 @@ mod log;
 mod markers;
 mod moments;
 mod old;
+mod own;
 mod pixels;
 mod project;
 mod queue;
@@ -37,6 +38,8 @@ const DO: usize = 2;
 const LAYER: usize = 3;
 /// One of the layer's masks.
 const PATH: usize = 4;
+/// The parameter of the plug-in's own data.
+const DATA: usize = 5;
 
 /// One call of the host's.
 pub struct Ask {
@@ -331,7 +334,8 @@ unsafe fn command(
                 }
                 i.inter.add_param.expect("a host has it")(i.effect_ref, -1, &mut def);
                 mask(i, PATH, c"Path");
-                o.num_params = 5;
+                own::add(i, DATA, c"Data");
+                o.num_params = 6;
                 return 0;
             }
             c if c == ae::PF_Cmd_SEQUENCE_SETUP as u32 => "SEQUENCE_SETUP".to_owned(),
@@ -339,6 +343,7 @@ unsafe fn command(
                 format!("USER_CHANGED_PARAM {}", (*(*params.add(DO))).u.sd.value)
             }
             c if c == ae::PF_Cmd_UPDATE_PARAMS_UI as u32 => return 0,
+            c if c == ae::PF_Cmd_ARBITRARY_CALLBACK as u32 => return own::callback(i, extra),
             c if c == ae::PF_Cmd_SMART_PRE_RENDER as u32 => {
                 let x = &mut *extra.cast::<ae::PF_PreRenderExtra>();
                 let request = &(*x.input).output_request;
@@ -397,6 +402,13 @@ unsafe fn command(
         // (BAE draws a frame again with what was asked for: the last answers count.)
         if log::first(&a.when) || log::is_bae() {
             ask(&a);
+            let changed = cmd == ae::PF_Cmd_USER_CHANGED_PARAM as u32;
+            let params = if changed {
+                params
+            } else {
+                std::ptr::null_mut()
+            };
+            own::ask(&a, params, DATA);
         }
         if a.is("SMART_RENDER 5") {
             frames::given_back(&a);

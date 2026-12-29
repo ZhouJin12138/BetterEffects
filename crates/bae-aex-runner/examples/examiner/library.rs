@@ -667,6 +667,28 @@ unsafe fn frames(a: &Ask) {
             }
         }
         call!(o, AEGP_Dispose(h));
+        // How deep a frame is at first in a deeper project.
+        let projects: Option<&ae::AEGP_ProjSuite6> =
+            a.suite(ae::kAEGPProjSuite, ae::kAEGPProjSuiteVersion6 as u32);
+        let mut project = std::ptr::null_mut();
+        if let Some(p) = projects {
+            call!(p, AEGP_GetProjectByIndex(0, &mut project));
+            for deep in [
+                ae::AEGP_ProjBitDepth_16,
+                ae::AEGP_ProjBitDepth_32,
+                ae::AEGP_ProjBitDepth_8,
+            ] {
+                let set = call!(p, AEGP_SetProjectBitDepth(project, deep as _));
+                let (mut h, mut kind) = (std::ptr::null_mut(), -7);
+                let e = call!(o, AEGP_NewFromItem(a.id(), item, &mut h));
+                if !h.is_null() {
+                    call!(o, AEGP_GetWorldType(h, &mut kind));
+                    call!(o, AEGP_Dispose(h));
+                }
+                let about = format!("a frame's depth at first, the project's {deep}");
+                a.note(S, &about, e, format!("set {set} world {kind}"));
+            }
+        }
         // A piece of footage: the solid the effect's layer shows.
         let (Some(layers), Some(l)) = (
             a.suite::<ae::AEGP_LayerSuite9>(
