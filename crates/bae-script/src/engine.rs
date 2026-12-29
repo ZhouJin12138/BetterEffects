@@ -37,6 +37,7 @@ fn inflate(deflated: &[u8]) -> String {
 const PRELUDE_HEAD: &str = concat!(
     "var __lib = { indexed: function (base, at) { return new Proxy(base, { get: function (t, k) {",
     " return typeof k === 'string' && /^[0-9]+$/.test(k) ? at(Number(k)) : t[k]; } }); },\n",
+    " missing: function () {},\n",
     " named: function (prototype, name) {",
     " Object.defineProperty(prototype, Symbol.toStringTag, { configurable: true, value: name }); } };\n",
 );

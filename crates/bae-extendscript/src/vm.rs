@@ -126,6 +126,8 @@ pub struct Names {
     pub reflect: Atom,
     /// What an object of the embedder's does when it is called like a function.
     pub called: Atom,
+    /// Under it `__lib.missing` keeps who is asked for what an object does not have.
+    pub missing: Atom,
     /// The operator method names, as [`OPERATORS`].
     pub operators: [Atom; OPERATORS.len()],
 }
@@ -300,6 +302,7 @@ impl Vm {
             arity: atoms.intern_str("arity"),
             reflect: atoms.intern_str("reflect"),
             called: atoms.intern_str("_called"),
+            missing: atoms.intern_str("\u{1}missing"),
             operators: OPERATORS.map(|o| atoms.intern_str(o)),
         };
         let mut heap = Heap::default();
@@ -1009,8 +1012,26 @@ impl Vm {
         } else if a == names.reflect {
             return crate::builtins::reflection(self, o);
         } else {
-            Value::Undefined
+            return self.ask_host_for(o, a);
         })
+    }
+
+    /// What the host has for a name `o` does not have (`__lib.missing`); its own code's names
+    /// begin with `_`.
+    fn ask_host_for(&mut self, o: Obj, name: Atom) -> Result<Value, Value> {
+        if self.atoms.name(name).units.first() == Some(&u16::from(b'_')) {
+            return Ok(Value::Undefined);
+        }
+        let mut from = Some(o);
+        while let Some(object) = from {
+            let asked = self.host_lib.members.get(&(object, self.names.missing));
+            if let Some(asked) = asked.cloned() {
+                let args = vec![Value::Object(o), self.key_value(Key::Atom(name))];
+                return self.call(&asked, Value::Undefined, args);
+            }
+            from = self.heap.get(object).proto;
+        }
+        Ok(Value::Undefined)
     }
 
     /// The enumerable own keys of `o`.
