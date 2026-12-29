@@ -92,11 +92,13 @@ manifest 里有 `--enable-nodejs` 的扩展和在 AE 26.2（CEP 12，Node 17.7.2
 | `url` | `URL`、`URLSearchParams`、`parse`、`format`、`resolve`、`fileURLToPath`、`pathToFileURL` |
 | `querystring`、`assert`、`string_decoder`、`timers`、`module` | 常用的函数（`module.createRequire`、`builtinModules`） |
 
-`stream`、`zlib`、`readline`、`dns`、`vm`、`punycode`、`async_hooks` 有常用的函数。`http`、`https` 的 `request`、`get` 由系统自带的 `curl` 收发，和 Node 一样不管网页的跨域限制，走系统的证书；`http.createServer` 能在本机开服务，`https.createServer` 没有。`net` 只能连本机的端口、开本机的服务。`tls`、`cluster`、`worker_threads` 能 `require`，开线程、开进程这些一调用就报 `ERR_METHOD_NOT_IMPLEMENTED`。原生插件（`.node`）没有。
+`stream`、`zlib`、`readline`、`dns`、`vm`、`punycode`、`async_hooks` 有常用的函数。`http`、`https` 的 `request`、`get` 由系统自带的 `curl` 收发，和 Node 一样不管网页的跨域限制，走系统的证书；`http.createServer` 能在本机开服务，`https.createServer` 没有。`net` 和 Node 一样能连本机和外面的端口；开服务时没写地址的只收这台电脑的（Node 是谁都收），写了 `0.0.0.0` 的照写的来。`tls`、`cluster`、`worker_threads` 能 `require`，开线程、开进程这些一调用就报 `ERR_METHOD_NOT_IMPLEMENTED`。原生插件（`.node`）没有。
 
 页面调用了 BAE 没有的函数时，日志里写出它的名字（`BAE has no tls.connect, which the page called`），每个名字只写一次；页面自己把错误吞掉时也写。AE 26.2 里有哪些名字，列在 `crates/bae-cep/tests/names.txt`；做出来的结果和 AE 逐项比，见 `crates/bae-cep/tests/panel`。
 
 manifest 的 `<CEFCommandLine>` 写了 `--allow-file-access-from-files`（或 `--allow-file-access`）的扩展，页面可以用 `file:` 地址经 XHR 和 `fetch` 读本机文件，和 CEP 一样，这类地址由 BAE 代读。没写这个参数的扩展只读得到自己文件夹里的。
+
+manifest 的 `<CEFCommandLine>` 写了 `--disable-web-security` 的扩展，页面用 `fetch`、XHR、`EventSource` 取本机服务（ComfyUI、自己写的服务这类）和别的网站的数据时，不要求对方允许跨域（`Access-Control-Allow-Origin`），和 CEP 一样。
 
 BAE 0.2.4 和以前，页面都在 `bae-cep://` 下。换成 `file:` 以后，页面存在 `localStorage` 里的东西（登录、偏好）换了地方，BAE 在第一次打开面板时搬过来一次（记在 `state/cep-stored.json`）；`IndexedDB` 里的不搬。
 
