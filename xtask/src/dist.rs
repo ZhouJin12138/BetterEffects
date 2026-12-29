@@ -137,6 +137,8 @@ const BUNDLE_NAME: &str = "BAE";
 /// The disk image's link to `/Applications`.
 const APPLICATIONS: &str = "Applications";
 const MIN_MACOS: &str = "12.0";
+/// What AppleScript can ask of BAE (`OSAScriptingDefinition`).
+const SCRIPTING: &str = "bae.sdef";
 /// `Contents/Resources/<ICON_NAME>.icns` (`CFBundleIconFile`).
 const ICON_NAME: &str = "bae";
 /// Uniform type identifiers the bundle exports for its documents.
@@ -357,6 +359,10 @@ fn assemble_macos_bundle(
     copy_file(
         &icon::icon_file(&ws.workspace_root, "bae.icns"),
         &resources.join(format!("{ICON_NAME}.icns")),
+    )?;
+    copy_file(
+        &ws.workspace_root.join("assets/macos").join(SCRIPTING),
+        &resources.join(SCRIPTING),
     )?;
     copy_file(
         &ws.workspace_root.join("LICENSE"),
@@ -631,6 +637,9 @@ pub fn info_plist(version: &str, built: u64) -> String {
         ("CFBundleIconFile", Str(ICON_NAME)),
         ("LSMinimumSystemVersion", Str(MIN_MACOS)),
         ("NSHighResolutionCapable", Bool(true)),
+        // `tell application "BAE" to DoScriptFile …` (apps/bae/src/shell/handed_scripts.rs).
+        ("NSAppleScriptEnabled", Bool(true)),
+        ("OSAScriptingDefinition", Str(SCRIPTING)),
         ("NSSupportsAutomaticGraphicsSwitching", Bool(true)),
         (
             "LSApplicationCategoryType",
@@ -908,6 +917,8 @@ mod tests {
             ),
             ("CFBundleExecutable", "<string>bae</string>"),
             ("CFBundlePackageType", "<string>APPL</string>"),
+            ("NSAppleScriptEnabled", "<true/>"),
+            ("OSAScriptingDefinition", "<string>bae.sdef</string>"),
             ("CFBundleShortVersionString", "<string>0.1.0</string>"),
             ("CFBundleVersion", "<string>2023.1114.2213</string>"),
             ("CFBundleInfoDictionaryVersion", "<string>6.0</string>"),

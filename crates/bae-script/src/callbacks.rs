@@ -26,7 +26,7 @@ impl ScriptApplication for Echo {
     fn call(&self, _: &RunScope, _: &Stage, operation: &str, args: &Json) -> Result<Json, String> {
         let mut sent = self.0.lock().unwrap();
         match operation {
-            "socketOpen" => Ok(json!(7)),
+            "socketOpen" => Ok(json!({"id": 7, "host": args["address"]})),
             "socketWrite" => {
                 sent.push(args["text"].as_str().unwrap().to_owned());
                 Ok(json!(true))

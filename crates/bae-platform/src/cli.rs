@@ -24,6 +24,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use bae_app::{App, Owner, Registry, RegistryError};
+use clap::builder::{OsStringValueParser, TypedValueParser as _};
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 /// Exit code of a reserved subcommand that no module implements yet.
@@ -316,6 +317,62 @@ pub struct GlobalOptions {
     pub log: Option<String>,
     /// Project paths to open.
     pub open: Vec<PathBuf>,
+    /// A script for the window, as After Effects takes one (`AfterFX -r file.jsx`).
+    pub script: Option<Script>,
+}
+
+/// A script another program gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Script {
+    /// `-r <FILE>`
+    File(PathBuf),
+    /// `-s <SCRIPT>`
+    Source(String),
+}
+
+impl Script {
+    /// As it goes to a BAE that runs already ([`crate::single_instance::forward`]).
+    pub fn handed(&self) -> std::io::Result<Vec<PathBuf>> {
+        Ok(match self {
+            Self::File(path) => vec!["-r".into(), std::path::absolute(path)?],
+            Self::Source(source) => vec!["-s".into(), source.into()],
+        })
+    }
+
+    /// The script in what a later start handed over; `None`: those are files.
+    pub fn of(handed: &[PathBuf]) -> Option<Self> {
+        let [kind, script] = handed else { return None };
+        match kind.to_str()? {
+            "-r" => Some(Self::File(script.clone())),
+            "-s" => Some(Self::Source(script.to_string_lossy().into_owned())),
+            _ => None,
+        }
+    }
+}
+
+/// The file of `-r`: one of this computer (or of a drive it has), nothing from the internet.
+fn script_file(given: OsString) -> Result<PathBuf, &'static str> {
+    if given.to_string_lossy().contains("://") {
+        return Err("a script file is needed here, not an address");
+    }
+    Ok(given.into())
+}
+
+/// After Effects' own names of the switches for scripts, so that a program made for
+/// `AfterFX` can start BAE instead: `-ro` and `-so` are `-r` and `-s`.
+fn as_after_effects<T: Into<OsString>>(args: impl IntoIterator<Item = T>) -> Vec<OsString> {
+    let mut args: Vec<OsString> = args.into_iter().map(Into::into).collect();
+    for arg in args.iter_mut().skip(1) {
+        match arg.to_str() {
+            Some("-ro") => *arg = "-r".into(),
+            Some("-so") => *arg = "-s".into(),
+            Some(switch) if switch.starts_with('-') => continue,
+            // (A project or a subcommand: what follows is its own.)
+            _ => {}
+        }
+        break;
+    }
+    args
 }
 
 /// What the user asked for.
@@ -379,6 +436,23 @@ pub fn command<'a>(subcommands: impl IntoIterator<Item = &'a CliSubcommand>) -> 
                 .help("Log filter, e.g. \"info,bae_gpu=debug\" (overrides BAE_LOG)"),
         )
         .arg(
+            Arg::new("run-script")
+                .short('r')
+                .long("run-script")
+                .value_name("FILE")
+                .value_parser(OsStringValueParser::new().try_map(script_file))
+                .conflicts_with("script")
+                .help("Run a script file in the open window (as AfterFX -r)"),
+        )
+        .arg(
+            Arg::new("script")
+                .short('s')
+                .long("script")
+                .value_name("SCRIPT")
+                .allow_hyphen_values(true)
+                .help("Run a script given as text in the open window (as AfterFX -s)"),
+        )
+        .arg(
             Arg::new("paths")
                 .value_name("PROJECT")
                 .num_args(0..)
@@ -421,7 +495,8 @@ where
     T: Into<OsString> + Clone,
 {
     let snapshot = registry.snapshot();
-    let matches = command(snapshot.iter().map(|e| e.item().as_ref())).try_get_matches_from(args)?;
+    let matches = command(snapshot.iter().map(|e| e.item().as_ref()))
+        .try_get_matches_from(as_after_effects(args))?;
     let log = matches.get_one::<String>("log").cloned();
     let mut global = GlobalOptions {
         headless: matches.get_flag("headless"),
@@ -432,6 +507,14 @@ where
             .get_many::<PathBuf>("paths")
             .map(|paths| paths.cloned().collect())
             .unwrap_or_default(),
+        script: (matches.get_one::<PathBuf>("run-script").cloned())
+            .map(Script::File)
+            .or_else(|| {
+                matches
+                    .get_one::<String>("script")
+                    .cloned()
+                    .map(Script::Source)
+            }),
     };
     Ok(match matches.subcommand() {
         Some((name, sub_matches)) => {
@@ -501,6 +584,36 @@ mod tests {
             std::iter::once("bae").chain(args.iter().copied()),
             &registry,
         )
+    }
+
+    /// A program that starts `AfterFX` for its scripts can start BAE.
+    #[test]
+    fn scripts_are_given_as_to_after_effects() {
+        let mut app = app();
+        let mut script =
+            |args: &[&str]| parse_args(&mut app, args).unwrap().global().script.clone();
+        let file = Some(Script::File("a b.jsx".into()));
+        assert_eq!(script(&["-r", "a b.jsx"]), file);
+        assert_eq!(script(&["-ro", "a b.jsx"]), file);
+        let source = |text: &str| Some(Script::Source(text.into()));
+        assert_eq!(
+            script(&["-s", "-1 + 2;\nalert('x')"]),
+            source("-1 + 2;\nalert('x')")
+        );
+        assert_eq!(script(&["--safe-mode", "-so", "x"]), source("x"));
+        assert_eq!(script(&["film.bae"]), None);
+        assert!(parse_args(&mut app, &["-r", "a.jsx", "-s", "x"]).is_err());
+        for address in ["https://a.example/x.jsx", "file://host/x.jsx"] {
+            assert!(parse_args(&mut app, &["-r", address]).is_err());
+        }
+        for given in [file, source("a\nb")] {
+            let there = Script::of(&given.clone().unwrap().handed().unwrap()).unwrap();
+            match (given.unwrap(), there) {
+                (Script::File(path), Script::File(there)) => assert!(there.ends_with(path)),
+                (given, there) => assert_eq!(given, there),
+            }
+        }
+        assert_eq!(Script::of(&["/a.bae".into(), "/b.bae".into()]), None);
     }
 
     #[test]

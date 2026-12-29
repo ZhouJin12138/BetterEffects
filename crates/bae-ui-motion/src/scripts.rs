@@ -466,7 +466,7 @@ impl bae_ui::Panel for ScriptEditor {
             )
             .clicked()
         {
-            run_source(cx, &self.0, tr("Script Editor"), None);
+            run_source(cx, &self.0, tr("Script Editor"), None, None);
         }
         egui::ScrollArea::both().show(ui, |ui| {
             ui.add(
@@ -497,11 +497,18 @@ pub(crate) fn editor_panel() -> bae_ui::PanelKind {
     .hidden_from_window_menu()
 }
 
-fn run_source(cx: &mut PanelContext<'_>, source: &str, name: &str, file: Option<&Path>) {
+/// `outside`: what the step of a script another program gave is called.
+fn run_source(
+    cx: &mut PanelContext<'_>,
+    source: &str,
+    name: &str,
+    file: Option<&Path>,
+    outside: Option<&str>,
+) {
     let session = common::session(cx.resources);
     let s = session.lock();
     let params = json!({"source": source, "interactive": true, "by_user": true, "name": name, "file": file, "active_comp": s.active_comp,
-        "selected_layers": s.selected_layers, "time": s.active_time().as_seconds()});
+        "selected_layers": s.selected_layers, "time": s.active_time().as_seconds(), "outside": outside});
     drop(s);
     if let Some(console) = cx.resources.get::<ScriptConsole>() {
         console.take();
@@ -524,7 +531,7 @@ pub struct ScriptActions {
 }
 
 impl ScriptActions {
-    fn run_file(&self, cx: &mut PanelContext<'_>, path: &Path) {
+    fn run_file(&self, cx: &mut PanelContext<'_>, path: &Path, outside: Option<&str>) {
         let source = match std::fs::read_to_string(path) {
             Ok(s) => s,
             Err(e) => {
@@ -545,6 +552,7 @@ impl ScriptActions {
             &source,
             &path.file_name().unwrap_or_default().to_string_lossy(),
             Some(path),
+            outside,
         );
     }
 
@@ -639,12 +647,16 @@ impl ActionHandler for ScriptActions {
             EDITOR => cx.open_panel(bae_ui::PanelId::new(EDITOR_PANEL)),
             RUN_SCRIPT_FILE => {
                 if let Some(path) = pick(cx, "Run Script File...") {
-                    self.run_file(cx, &path);
+                    self.run_file(cx, &path, None);
                 }
             }
             RUN_INSTALLED => {
-                if let Some(path) = inv.params.get("path").and_then(|p| p.as_str()) {
-                    self.run_file(cx, Path::new(path));
+                let text = |key: &str| inv.params.get(key).and_then(|p| p.as_str());
+                if let Some(path) = text("path") {
+                    self.run_file(cx, Path::new(path), text("outside"));
+                } else if let Some(source) = text("source") {
+                    // (Another program gave it: `bae -s`.)
+                    run_source(cx, source, "", None, text("outside"));
                 }
             }
             INSTALL_SCRIPT_FILE => {

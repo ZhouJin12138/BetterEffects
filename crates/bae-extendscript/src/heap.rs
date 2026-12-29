@@ -332,7 +332,8 @@ impl Class {
             Class::Number => "Number",
             Class::String => "String",
             Class::Math => "Math",
-            Class::Arguments => "Arguments",
+            // (AE 26.2.1.)
+            Class::Arguments => "Object",
             Class::Global => "global",
             Class::Date => "Date",
             Class::RegExp => "RegExp",

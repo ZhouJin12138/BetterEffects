@@ -1,12 +1,51 @@
 //! Windows text encodings used by ExtendScript's File API.
 
 use std::io;
-use windows_sys::Win32::Globalization::{GetACP, MultiByteToWideChar, WideCharToMultiByte};
+use windows_sys::Win32::Globalization::{
+    GetACP, IsValidCodePage, MB_ERR_INVALID_CHARS, MultiByteToWideChar, WideCharToMultiByte,
+};
 
 /// The system ANSI code page, also used by After Effects for unmarked text.
 pub fn ansi() -> u32 {
     // SAFETY: GetACP takes no arguments.
     unsafe { GetACP() }
+}
+
+/// The code page of that name (`GBK`, `windows-1252`, `MACINTOSH`, `CP932` …).
+pub fn named(name: &str) -> Option<u32> {
+    let name = name.to_ascii_uppercase();
+    let number = name.strip_prefix("CP").or(name.strip_prefix("WINDOWS-"));
+    let page = match name.as_str() {
+        "GBK" | "GB2312" | "GB-2312-80" | "ISO-IR-58" | "CHINESE" => 936,
+        "BIG5" => 950,
+        "SHIFT_JIS" | "SHIFT-JIS" | "SJIS" => 932,
+        "EUC-KR" => 949,
+        "MACINTOSH" => 10000,
+        "ASCII" | "US-ASCII" => 20127,
+        "ISO-8859-1" | "LATIN1" => 28591,
+        "KOI8-R" => 20866,
+        _ => number?.parse().ok()?,
+    };
+    // SAFETY: only asks about a number.
+    (unsafe { IsValidCodePage(page) } != 0).then_some(page)
+}
+
+/// What `bytes` are if they are exactly one character (or what the system has for it).
+pub fn character(page: u32, bytes: &[u8]) -> Option<String> {
+    let mut wide = [0_u16; 8];
+    let (len, room) = (i32::try_from(bytes.len()).ok()?, wide.len() as i32);
+    // SAFETY: both slices have the lengths given.
+    let n = unsafe {
+        MultiByteToWideChar(
+            page,
+            MB_ERR_INVALID_CHARS,
+            bytes.as_ptr(),
+            len,
+            wide.as_mut_ptr(),
+            room,
+        )
+    };
+    String::from_utf16(wide.get(..usize::try_from(n).ok()?)?).ok()
 }
 
 pub fn decode(page: u32, bytes: &[u8]) -> io::Result<String> {

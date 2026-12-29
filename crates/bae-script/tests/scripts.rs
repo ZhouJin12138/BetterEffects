@@ -361,6 +361,160 @@ fn unused_styles_and_markers_are_as_they_start() {
     );
 }
 
+/// Scripts ask objects and controls for their class in several ways (AE 26.2.1's answers), and
+/// calculate with values that are lists.
+#[test]
+fn objects_say_what_class_they_are_of() {
+    let out = Fx::new().ok(r#"
+        var c = app.project.items.addComp("C", 100, 100, 1, 2, 25), l = c.layers.addSolid([1, 1, 1], "S", 10, 10, 1);
+        var transform = l.property("ADBE Transform Group"), w = new Window("palette", "W"), list = w.add("dropdownlist", undefined, ["a"]);
+        var all = [c, l, c.layers.addText("t"), l.source, l.source.mainSource, app.project.rootFolder, c.layers, app.project.items,
+            app.project.renderQueue, app.project.renderQueue.items, app.project, app, app.settings, app.preferences, system, transform,
+            transform.property(1), new KeyframeEase(0, 33), new Shape(), new File("/x"), w, w.add("group"), w.add("panel"),
+            w.add("tabbedpanel").add("tab"), w.add("statictext"), w.add("iconbutton"), list, list.items[0], w.graphics, w.layout, w.maximumSize];
+        var names = [], other = [];
+        for (var i = 0; i < all.length; i++) {
+            var name = all[i].reflect.name;
+            names.push(name);
+            if (name !== all[i].__class__ || Object.prototype.toString.call(all[i]) !== "[object " + name + "]" || typeof all[i] !== "object") other.push(name);
+        }
+        [names.join(" "), other.join(" "), c.layers instanceof LayerCollection, app.project.items instanceof ItemCollection,
+            l instanceof PropertyBase, w.children[1] instanceof Group, w.children[3] instanceof Panel,
+            transform.property("ADBE Scale").value / 100, transform.property("ADBE Position").value + [10, 0]]
+    "#);
+    assert_eq!(
+        out,
+        norm(json!([
+            "CompItem AVLayer TextLayer FootageItem SolidSource FolderItem LayerCollection ItemCollection \
+             RenderQueue RQItemCollection Project Application Settings Preferences System PropertyGroup \
+             Property KeyframeEase Shape File Window Group Panel Panel StaticText IconButton DropDownList \
+             ListItem ScriptUIGraphics AutoLayoutManager Dimension",
+            "",
+            true,
+            true,
+            false,
+            true,
+            true,
+            [1, 1, 1],
+            [60, 50, 0]
+        ]))
+    );
+}
+
+/// A group has its members under their names written together too: groups without the "s" of
+/// their plural, those of a list without their number (AE 26.2.1).
+#[test]
+fn members_are_there_under_their_names_written_together() {
+    let out = Fx::new().ok(r#"
+        var c = app.project.items.addComp("C", 100, 100, 1, 2, 25), l = c.layers.addShape();
+        var root = l.property("ADBE Root Vectors Group"), g = root.addProperty("ADBE Vector Group");
+        var v = g.property("ADBE Vectors Group");
+        v.addProperty("ADBE Vector Shape - Rect");
+        v.addProperty("ADBE Vector Graphic - Stroke").property("ADBE Vector Stroke Width").setValue(7);
+        var e = l.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");
+        e.property(1).setValue(12);
+        g.transform.rotation.setValue(30);
+        [root["Group 1"].name, g.content.matchName, v.stroke.strokeWidth.value, v.rectanglePath.size.value,
+            g.transform.anchorPoint.value, g.property("ADBE Vector Transform Group").property("ADBE Vector Rotation").value,
+            e.blurriness.value, l.property("ADBE Effect Parade").gaussianBlur.name, l.transform.xPosition.matchName,
+            typeof g.contents, typeof v.stroke1, typeof v.fill, typeof g.transform.nothing, typeof root.toJSON2]
+    "#);
+    assert_eq!(
+        out,
+        norm(json!([
+            "Group 1",
+            "ADBE Vectors Group",
+            7,
+            [100, 100],
+            [0, 0],
+            30,
+            12,
+            "Gaussian Blur",
+            "ADBE Position_0",
+            "undefined",
+            "undefined",
+            "undefined",
+            "undefined",
+            "undefined"
+        ]))
+    );
+}
+
+/// Scripts ask whether what they hold is still there (AE 26.2.1 has two functions for it, which
+/// answer other questions of what is no object of its own).
+#[test]
+fn objects_know_whether_they_are_still_there() {
+    let out = Fx::new().ok(r#"
+        var c = app.project.items.addComp("C", 100, 100, 1, 2, 25), l = c.layers.addSolid([1, 1, 1], "S", 10, 10, 1);
+        var e = l.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2"), p = e.property(1), t = l.property("ADBE Transform Group");
+        var all = [app, c, l, e, p, t, t.property(1)], r = [];
+        function ask() { var a = ""; for (var i = 0; i < all.length; i++) a += (isValid(all[i]) ? "1" : "0") + (Object.isValid(all[i]) ? "1" : "0") + " "; r.push(a); }
+        ask(); e.remove(); ask(); l.remove(); ask(); c.remove(); ask();
+        r.concat([isValid({}), isValid([]), isValid(5), isValid("x"), isValid(null), isValid(undefined)],
+            [Object.isValid({}), Object.isValid(5), Object.isValid(null)])
+    "#);
+    assert_eq!(
+        out,
+        norm(json!([
+            "11 11 11 11 11 11 11 ",
+            "11 11 11 00 00 11 11 ",
+            "11 11 00 00 00 00 00 ",
+            "11 00 00 00 00 00 00 ",
+            false,
+            false,
+            true,
+            true,
+            false,
+            false,
+            true,
+            false,
+            false
+        ]))
+    );
+}
+
+/// What the marker at a time says: the last one by then, before all of them the first, and
+/// without any an empty one (AE 26.2.1).
+#[test]
+fn markers_have_a_value_at_every_time() {
+    let out = Fx::new().ok(r#"
+        var c = app.project.items.addComp("C", 100, 100, 1, 4, 25), m = c.layers.addSolid([1, 1, 1], "S", 10, 10, 1).property("ADBE Marker");
+        function said(t) { return m.valueAtTime(t, true).comment; }
+        var r = [said(0), m.value.comment, c.markerProperty.value.comment, m.value.duration];
+        m.setValueAtTime(1, new MarkerValue("one"));
+        m.setValueAtTime(2, new MarkerValue("two"));
+        c.time = 1.52;
+        r.concat([said(0), said(.96), said(1), said(1.52), said(2), said(3), m.value.comment])
+    "#);
+    assert_eq!(
+        out,
+        norm(json!([
+            "", "", "", 0, "one", "one", "one", "one", "two", "two", "one"
+        ]))
+    );
+}
+
+/// The sizes of a control are read by name and by number, however they were set; the largest is
+/// the screen's less 50 (AE 26.2.1).
+#[test]
+fn sizes_of_controls_have_two_names() {
+    let out = Fx::new().ok(r#"
+        var g = new Window("palette", "W").add("group"), r = [g.minimumSize[1], g.maximumSize.width > 500];
+        g.maximumSize.height = 1;
+        r.push(g.maximumSize[1]);
+        g.maximumSize = [5, 6];
+        r.push(g.maximumSize.width, g.maximumSize.height, String(g.maximumSize));
+        g.maximumSize.height = g.minimumSize.height = g.preferredSize.height = 3;
+        var ok = g.add("button", undefined, "OK", {name: "ok"});
+        g.window.update();
+        r.concat([g.maximumSize[0], g.maximumSize[1], g.minimumSize[1], g.preferredSize[1], g.window.findElement("ok") === ok, g.window.findElement("no")])
+    "#);
+    assert_eq!(
+        out,
+        norm(json!([0, true, 1, 5, 6, "5,6", 5, 3, 3, 3, true, null]))
+    );
+}
+
 /// A layer that is not 3D has no depth (AE 26.2.1): an expression's third number is dropped, a
 /// script's too, and it is not there when the layer becomes 3D. A layer has its item's label.
 #[test]
@@ -1686,6 +1840,57 @@ fn apply_preset_goes_onto_the_selected_layers_or_a_new_solid() {
         json!({}),
     );
     assert!(missing.error.is_some());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Scripts bring controls of their own (Duik, pseudo effects): they ask whether these can be
+/// added, apply a preset that has them once, on a layer they take away again, and add them by
+/// name from then on (AE 26.2.1).
+#[test]
+fn what_a_preset_has_brought_is_added_by_name() {
+    let dir = std::env::temp_dir().join(format!("bae-script-pseudo-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Rig.baepreset");
+    let mut fx = Fx::new();
+    let mut rig = (*fx.defs.get("ADBE%20Gaussian%20Blur%202").unwrap()).clone();
+    rig.match_name = "Pseudo/test rig v1".into();
+    rig.name = "Rig".into();
+    let preset = json!({
+        "format": "bae-animation-preset",
+        "version": 1,
+        "effects": [{"match_name": rig.match_name, "definition": rig, "values": {"param:0001": Value::Float(7.0)}}],
+    });
+    std::fs::write(&file, serde_json::to_vec(&preset).unwrap()).unwrap();
+    let out = fx.ok(&format!(
+        r#"
+        var name = "Pseudo/test rig v1", c = app.project.items.addComp("C", 100, 100, 1, 1, 25);
+        var effects = c.layers.addSolid([1, 1, 1], "S", 10, 10, 1).property("ADBE Effect Parade"), r = [];
+        function can() {{ r.push(effects.canAddProperty(name)); }}
+        can();
+        var temp = app.project.items.addComp("T", 10, 10, 1, 1, 25), n = temp.layers.addNull();
+        n.selected = true;
+        n.applyPreset(new File({path:?}));
+        temp.remove();
+        can();
+        var rig = effects.addProperty(name);
+        r.concat([rig.matchName, rig.numProperties > 0, rig.property(1).value, effects.canAddProperty("no such effect"),
+            effects.canAddProperty(""), effects.canAddProperty("ADBE Gaussian Blur 2")])
+    "#,
+        path = file.to_string_lossy()
+    ));
+    assert_eq!(
+        out,
+        norm(json!([
+            false,
+            true,
+            "Pseudo/test rig v1",
+            true,
+            0,
+            false,
+            false,
+            true
+        ]))
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 

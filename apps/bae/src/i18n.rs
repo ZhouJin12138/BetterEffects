@@ -11,6 +11,7 @@ use bae_ui::i18n::{self, Lang};
 pub const LANG_ENV: &str = "BAE_LANG";
 
 const ZH: &[(&str, &str)] = &[
+    ("Script from outside: {script}", "外面交来的脚本：{script}"),
     ("Import from After Effects", "从 After Effects 导入"),
     ("Settings of:", "从:"),
     (
