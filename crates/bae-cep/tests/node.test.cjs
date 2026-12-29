@@ -26,6 +26,9 @@ function page(platform, root, web = {}) {
       if (this.url.endsWith("/net/lookup")) result = { data: [{ address: "127.0.0.1", family: 4 }] };
       if (this.url.includes("/files/")) result = web.files(this.url.split("/").pop(), args);
       if (this.url.includes("/fd/")) result = web.fdRequest(this.url.split("/").pop(), args);
+      const text = web.reads && web.reads[args.path];
+      if (text !== undefined && this.url.endsWith("/fs/stat")) result = { err: 0, data: { isFile: true } };
+      if (text !== undefined && this.url.endsWith("/fs/readFile")) result = { err: 0, data: text };
       if (args.path === chunk) {
         if (this.url.endsWith("/fs/stat")) result = { err: 0, data: { isFile: true } };
         if (this.url.endsWith("/fs/readFile")) {
@@ -520,6 +523,34 @@ test("module resolution decodes file URLs and stops at the share root", () => {
   assert.deepEqual(Array.from(nested.resolve.paths("sample")), [
     root + "\\listener\\node_modules", root + "\\node_modules", "\\\\files\\共享\\node_modules",
   ]);
+});
+
+// Panels keep their code encrypted, and give it to the module class themselves.
+test("loaders make modules of their own", () => {
+  const root = "/插件", there = { [root + "/a.secret"]: "cba", [root + "/lib/b.js"]: "exports.here = __dirname;", [root + "/c.json"]: "{", [root + "/d.node"]: "x" };
+  const load = page("darwin", root, {
+    program: undefined,
+    files: undefined,
+    reads: there,
+  });
+  const Module = load("module");
+  assert.equal(typeof Module, "function");
+  assert.equal(Module.Module, Module);
+  const made = new Module("made", null);
+  made.filename = root + "/made.js";
+  made.paths = Module._nodeModulePaths(root);
+  made._compile("module.exports = [require('path').join('a', 'b'), require('./lib/b').here, __filename, typeof require.extensions]", made.filename);
+  assert.deepEqual(Array.from(made.exports), ["a/b", root + "/lib", root + "/made.js", "object"]);
+  Module._extensions[".secret"] = (module, filename) => { module.exports = there[filename].split("").reverse().join(""); };
+  assert.equal(load(root + "/a"), "abc");
+  assert.equal(load.resolve("./a", { paths: [root] }), root + "/a.secret");
+  assert.throws(() => load(root + "/c"), /c\.json: /);
+  assert.throws(() => load(root + "/d"), { code: "ERR_DLOPEN_FAILED" });
+  const { Script } = load("vm"), one = new Script("1+2", { produceCachedData: true });
+  assert.equal(one.runInThisContext(), 3);
+  assert.equal(new Script("1+2", { cachedData: one.cachedData }).cachedDataRejected, false);
+  // Compiled by V8 elsewhere (bytenode): said, not run as nothing.
+  assert.equal(new Script("", { cachedData: new Uint8Array(9) }).cachedDataRejected, true);
 });
 
 // What a page calls and BAE has not is named, once, in BAE's log: the error alone may be kept
