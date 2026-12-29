@@ -1336,15 +1336,15 @@ impl Effect for Neighbours {
 #[test]
 fn frames_started_ahead_get_the_layers_they_read() {
     let Some(gpu) = gpu() else { return };
-    let second = |n: u32| Time::from_seconds(f64::from(n));
+    // (Times of its own: renderers of one GPU share what they keep.)
+    let second = |n: u32| Time::from_seconds(f64::from(n) + 0.25);
     let mut r = renderer(Arc::clone(&gpu));
     let (reads, drawn) = (Arc::default(), Arc::default());
     let neighbours = Neighbours(def("test.starts"), Arc::clone(&reads));
     r.effects_mut().register(Arc::new(neighbours));
     let counts = Counts(def("test.counts"), Arc::clone(&drawn));
     r.effects_mut().register(Arc::new(counts));
-    // (Times of its own: renderers of one GPU share what they keep.)
-    for n in 30..36 {
+    for n in 1..7 {
         let mut coming = Coming {
             changes: true,
             matte: false,

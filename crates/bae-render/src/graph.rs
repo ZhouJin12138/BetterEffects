@@ -799,6 +799,8 @@ pub struct EffectFrame {
     pub layer_pixel_aspect: f64,
     /// See [`crate::EffectParams::layer_duration`].
     pub layer_duration: Time,
+    /// See [`crate::EffectParams::layer_ends`].
+    pub layer_ends: bool,
     /// The layer is 3D.
     pub layer_3d: bool,
     /// The effect that gets a solid's one colour all over, the hash of its path: the
@@ -1149,6 +1151,7 @@ impl EffectFrame {
             self.layer_draft,
             self.layer_pixel_aspect.to_bits(),
             self.layer_duration,
+            self.layer_ends,
             self.layer_3d,
             self.layer_kind,
             self.comp_background.map(f32::to_bits),
@@ -1220,6 +1223,7 @@ impl EffectFrame {
             layer_draft: self.layer_draft,
             layer_pixel_aspect: self.layer_pixel_aspect,
             layer_duration: self.layer_duration,
+            layer_ends: self.layer_ends,
             layer_3d: self.layer_3d,
             layer_solid: self.first_of_solid == Some(hash_of(&instance.path)),
             input_opaque: self.input_opaque,
@@ -4418,6 +4422,7 @@ impl Builder<'_, '_> {
             layer_draft: layer.draft(),
             layer_pixel_aspect: layer.pixel_aspect,
             layer_duration: layer.duration,
+            layer_ends: layer.ends,
             layer_3d: layer.matrix_3d.is_some(),
             first_of_solid: effects
                 .first()
@@ -5869,6 +5874,7 @@ impl Builder<'_, '_> {
             layer_draft: layer.draft(),
             layer_pixel_aspect: layer.pixel_aspect,
             layer_duration: layer.duration,
+            layer_ends: layer.ends,
             layer_3d: layer.matrix_3d.is_some(),
             first_of_solid: None,
             input_opaque: false,
@@ -6254,6 +6260,7 @@ impl Builder<'_, '_> {
             layer_draft: layer.draft(),
             layer_pixel_aspect: layer.pixel_aspect,
             layer_duration: layer.duration,
+            layer_ends: layer.ends,
             layer_3d: layer.matrix_3d.is_some(),
             first_of_solid: None,
             input_opaque: false,
