@@ -646,7 +646,15 @@ impl Printer {
                 }
             }
             Node::Value(lit) => self.lit(lit),
-            Node::Unsupported(what) => {
+            Node::Unsupported(_)
+            | Node::Xml(_)
+            | Node::Space(..)
+            | Node::Below(..)
+            | Node::Filter(..) => {
+                let what = match node {
+                    Node::Unsupported(what) => what,
+                    _ => "E4X (XML literals and operators) is not supported",
+                };
                 let s = js_literal(what);
                 self.w(&format!(
                     "(function () {{ throw new SyntaxError({s}); }})()"

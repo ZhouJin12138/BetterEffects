@@ -367,8 +367,8 @@
     if (this._mode === null || this._mode === "r") {this.error = NOT_OPEN; return false;}
     return put(this, Array.prototype.join.call(arguments,"") + (isBinary(this) ? feed(this) : "\n"));
   };
-  // PlugPlug is implemented by the host. Never load a native library from
-  // a script path. Unsupported external objects remain explicit errors.
+  // The libraries After Effects brings along are implemented by the host. Never load a
+  // native library from a script path. Unsupported external objects remain explicit errors.
   function CSXSEvent() {
     this.type = "";
     this.data = "";
@@ -377,10 +377,15 @@
     host("dispatchEvent", {type:String(this.type), data:String(this.data)});
   };
   function ExternalObject(specifier) {
-    if (!/^lib:PlugPlugExternalObject(?:\.dll)?$/i.test(specifier))
-      throw new Error("Unsupported external object: " + specifier);
-    g.CSXSEvent = CSXSEvent;
+    if (!(this instanceof ExternalObject)) return new ExternalObject(specifier);
+    var name = String(specifier).replace(/^lib:/i, "").replace(/^.*[\\\/]/, "").replace(/\.(dll|framework|bundle)$/i, "");
+    if (/^PlugPlugExternalObject$/i.test(name)) g.CSXSEvent = CSXSEvent;
+    else if (/^AdobeXMPScript$/i.test(name)) {
+      if (typeof g.XMPMeta === "undefined") __lib.run(__lib.host("xmpLibrary"));
+    } else throw new Error("Unsupported external object: " + specifier);
   }
+  ExternalObject.prototype.unload = ExternalObject.prototype.terminate = function () {};
+  ExternalObject.search = function () {return "";};
   g.ExternalObject = ExternalObject;
 
   // As AE's: no property comes up in `for (k in socket)`.

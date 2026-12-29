@@ -548,6 +548,8 @@ fn made(
     if let Some(found) = found {
         bytes = found;
     }
+    // What scripts keep in the project.
+    bytes = aep::with_packet(&model, bytes);
     if let Some(back) = back {
         bytes = back.with_path_names(&model, bytes);
     }

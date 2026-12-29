@@ -2056,6 +2056,7 @@ fn answer(s: &mut RunState<'_, '_, '_>, method: &str, args: &Json) -> R {
                     "time_display": args["timeDisplay"].as_str(),
                     "expression_engine": args["expressionEngine"].as_str(),
                     "gpu_acceleration": args["gpu"].as_bool(),
+                    "xmp_packet": args["xmpPacket"].as_str(),
                 }),
             )
         }
@@ -2094,6 +2095,8 @@ fn answer(s: &mut RunState<'_, '_, '_>, method: &str, args: &Json) -> R {
             let has = lists.has_audio(stage, &item, &now, &mut Default::default());
             has.map(Json::Bool)
         }
+        "xmpLibrary" => Ok(json!(crate::engine::xmp_js())),
+        "xmpPacket" => Ok(json!(bae_motion::project_settings::xmp_packet(s.stage()))),
         // `app.project.bitsPerChannel` …
         "projectSettings" => {
             let project = PrimPath::new(bae_motion::project_settings::PROJECT).expect("valid");

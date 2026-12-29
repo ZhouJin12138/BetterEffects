@@ -6,20 +6,23 @@ use std::io::Write;
 use std::path::PathBuf;
 
 /// Output file and the sources joined into it (with a newline between them).
-const SCRIPTS: &[(&str, &[&str])] = &[(
-    "host.js.deflate",
-    &[
-        "src/prelude.js",
-        "src/scriptui.js",
-        "src/project_services.js",
-        "src/property_data.js",
-        "src/fonts.js",
-        "src/text_ranges.js",
-        "src/essential.js",
-        "src/puppet.js",
-        "src/members.js",
-    ],
-)];
+const SCRIPTS: &[(&str, &[&str])] = &[
+    ("xmp.js.deflate", &["src/xmp.js"]),
+    (
+        "host.js.deflate",
+        &[
+            "src/prelude.js",
+            "src/scriptui.js",
+            "src/project_services.js",
+            "src/property_data.js",
+            "src/fonts.js",
+            "src/text_ranges.js",
+            "src/essential.js",
+            "src/puppet.js",
+            "src/members.js",
+        ],
+    ),
+];
 
 fn main() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
