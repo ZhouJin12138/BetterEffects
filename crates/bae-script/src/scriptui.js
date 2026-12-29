@@ -777,6 +777,20 @@
   };
   Control.prototype.show = function () { this.visible = true; };
   Control.prototype.hide = function () { this.visible = false; };
+  // (The window is drawn again whenever the script has changed something.)
+  Window.prototype.update = Panel.prototype.update = function () {};
+  Window.prototype.maximize = Window.prototype.minimize = function () {};
+  // The first control of that name, however deep.
+  Window.prototype.findElement = function (name) {
+    var found = null;
+    (function look(owner) {
+      owner.children.forEach(function (c) {
+        if (!found && c.name === name) found = c;
+        if (!found) look(c);
+      });
+    })(this);
+    return found;
+  };
   Tab.prototype.show = Control.prototype.show;
   // The window of that type and title the script has made, open or not (AE 26.2.1).
   Window.find = function (type, title) {

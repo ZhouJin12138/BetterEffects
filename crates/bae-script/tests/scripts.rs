@@ -466,9 +466,14 @@ fn sizes_of_controls_have_two_names() {
         g.maximumSize = [5, 6];
         r.push(g.maximumSize.width, g.maximumSize.height, String(g.maximumSize));
         g.maximumSize.height = g.minimumSize.height = g.preferredSize.height = 3;
-        r.concat([g.maximumSize[0], g.maximumSize[1], g.minimumSize[1], g.preferredSize[1]])
+        var ok = g.add("button", undefined, "OK", {name: "ok"});
+        g.window.update();
+        r.concat([g.maximumSize[0], g.maximumSize[1], g.minimumSize[1], g.preferredSize[1], g.window.findElement("ok") === ok, g.window.findElement("no")])
     "#);
-    assert_eq!(out, norm(json!([0, true, 1, 5, 6, "5,6", 5, 3, 3, 3])));
+    assert_eq!(
+        out,
+        norm(json!([0, true, 1, 5, 6, "5,6", 5, 3, 3, 3, true, null]))
+    );
 }
 
 /// A layer that is not 3D has no depth (AE 26.2.1): an expression's third number is dropped, a
