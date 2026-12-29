@@ -1484,6 +1484,13 @@ pub trait Effect: Send + Sync {
         Vec::new()
     }
 
+    /// The other layers those frames read ([`Self::layer_dependencies`] of each), asked
+    /// once [`EffectParams::history`] has their parameters. It finds them in the context
+    /// ([`EncodeContext::effect_layer`]). Default: none.
+    fn reads_ahead(&self, _params: &EffectParams<'_>) -> Vec<LayerDependency> {
+        Vec::new()
+    }
+
     /// Can a single equal-sized layer source be sampled at the output pixel
     /// centers, without a halo? See [`EffectParams::aligned_layer_roi`].
     fn accepts_aligned_layer_roi(&self) -> bool {

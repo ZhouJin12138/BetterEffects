@@ -6704,7 +6704,7 @@ impl Builder<'_, '_> {
             effect.uses_comp_layers() && effect.layer_detail() >= LayerDetail::Facts;
         let starts = effect.starts_ahead(&with_scene);
         let read = layers.len();
-        let mut next = Vec::new();
+        let (mut next, mut started) = (Vec::new(), Vec::new());
         let depends = self.time_dependent;
         for (time, dep) in starts {
             let node = match self.input_then(comp, layer, &instance.path, time, scale, depth)? {
@@ -6714,7 +6714,7 @@ impl Builder<'_, '_> {
                     .map(|(node, _)| node),
             };
             if let Some(node) = node {
-                layers.push((dep, node));
+                started.push((dep, node));
                 next.push(time);
             }
         }
@@ -6780,6 +6780,24 @@ impl Builder<'_, '_> {
                     history_at.push(at);
                 }
             }
+        }
+        if !started.is_empty() {
+            let then = EffectParams {
+                history: &history,
+                history_at: &history_at,
+                ..with_scene
+            };
+            for dep in effect.reads_ahead(&then) {
+                if layers.iter().any(|(there, _)| *there == dep) {
+                    continue;
+                }
+                let by = Some(&layer.path);
+                if let Some((node, _)) = self.layer_input(comp, &dep, by, None, scale, depth)? {
+                    layers.push((dep, node));
+                }
+            }
+            self.time_dependent = depends;
+            layers.append(&mut started);
         }
         let moments = self.moments(comp, layer, &*effect, &params, &mut h)?;
         let masks_move = !paths.is_empty()

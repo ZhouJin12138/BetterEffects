@@ -1219,7 +1219,9 @@ fn register(
         .contains(&name)
         .then(|| crate::effect::Own::of(registries, &id))
         .flatten();
+    let before_own = std::env::var_os(crate::BEFORE_OWN_ENV).is_some_and(|v| v == "1");
     if own.is_none()
+        && !before_own
         && registries
             .definitions
             .get(&id)

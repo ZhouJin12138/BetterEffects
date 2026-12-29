@@ -482,6 +482,15 @@ impl EncodeContext<'_> {
             .map(|(_, image)| image)
     }
 
+    /// The layer that a frame of [`crate::Effect::starts_ahead`] gets as its input. (That
+    /// frame's neighbour may read the same one as another layer, planned as all of it.)
+    pub fn started_layer(&self, dependency: &LayerDependency) -> Option<&GpuImage> {
+        self.effect_inputs
+            .iter()
+            .rfind(|(d, _)| d == dependency)
+            .map(|(_, image)| image)
+    }
+
     /// The image of exactly `dependency` when the effect may overwrite it: the
     /// frame drew it for this effect alone (no other node reads it, no cache
     /// keeps it, it is not the frame's output) into a texture of its own. The

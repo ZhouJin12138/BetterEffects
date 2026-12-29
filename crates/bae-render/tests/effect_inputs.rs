@@ -1256,6 +1256,113 @@ fn what_the_next_frames_read_is_drawn_once() {
     }
 }
 
+/// Reads the layer before it a second earlier and later, as a plug-in that follows what
+/// moves, and starts on the frames that come next. Notes what each of those reads.
+struct Neighbours(EffectDef, Arc<std::sync::Mutex<Vec<WillRead>>>);
+
+/// A frame to come, a layer it reads, that one's content, and whether it was the same in the
+/// frame's own turn.
+type WillRead = (Time, LayerDependency, u64, Option<bool>);
+
+impl Effect for Neighbours {
+    fn def(&self) -> &EffectDef {
+        &self.0
+    }
+
+    fn traces_inputs(&self) -> bool {
+        true
+    }
+
+    fn layer_dependencies(&self, params: &EffectParams<'_>) -> Vec<LayerDependency> {
+        let (layer, effect) = (p("/comps/main/layers/b"), &params.effect.path);
+        let second = Time::from_seconds(1.0);
+        [params.comp_time - second, params.comp_time + second]
+            .map(|t| LayerDependency::before_effect(layer.clone(), t, effect.clone()))
+            .into()
+    }
+
+    fn starts_ahead(&self, params: &EffectParams<'_>) -> Vec<(Time, LayerDependency)> {
+        let (layer, effect) = (p("/comps/main/layers/b"), &params.effect.path);
+        let before = |t: &Time| LayerDependency::before_effect(layer.clone(), *t, effect.clone());
+        params.ahead.iter().map(|t| (*t, before(t))).collect()
+    }
+
+    fn reads_ahead(&self, params: &EffectParams<'_>) -> Vec<LayerDependency> {
+        let ahead = params.ahead.iter();
+        ahead
+            .flat_map(|t| {
+                assert!(params.history.iter().any(|(at, _)| at == t));
+                let then = EffectParams {
+                    comp_time: *t,
+                    ..*params
+                };
+                self.layer_dependencies(&then)
+            })
+            .collect()
+    }
+
+    fn render(
+        &self,
+        ctx: &mut EncodeContext<'_>,
+        params: &EffectParams<'_>,
+        input: &GpuImage,
+        _output_roi: IRect,
+    ) -> Result<GpuImage, RenderError> {
+        let content = |dep: &LayerDependency| {
+            let image = ctx.effect_layer(dep).expect("it was asked for");
+            image.content_key().expect("its content is known")
+        };
+        let mut all = self.1.lock().unwrap();
+        for (_, dep, was, same) in all.iter_mut().filter(|r| r.0 == params.comp_time) {
+            *same = Some(content(dep) == *was);
+        }
+        for (time, before) in self.starts_ahead(params) {
+            assert!(ctx.started_layer(&before).is_some());
+            let then = EffectParams {
+                comp_time: time,
+                ..*params
+            };
+            for dep in self.layer_dependencies(&then) {
+                let is = content(&dep);
+                all.push((time, dep, is, None));
+            }
+        }
+        Ok(input.clone())
+    }
+}
+
+/// The frames an effect starts on get the other layers they read, the same as in their own
+/// turn, and each is drawn once though several frames read it.
+#[test]
+fn frames_started_ahead_get_the_layers_they_read() {
+    let Some(gpu) = gpu() else { return };
+    let second = |n: u32| Time::from_seconds(f64::from(n));
+    let mut r = renderer(Arc::clone(&gpu));
+    let (reads, drawn) = (Arc::default(), Arc::default());
+    let neighbours = Neighbours(def("test.starts"), Arc::clone(&reads));
+    r.effects_mut().register(Arc::new(neighbours));
+    let counts = Counts(def("test.counts"), Arc::clone(&drawn));
+    r.effects_mut().register(Arc::new(counts));
+    // (Times of its own: renderers of one GPU share what they keep.)
+    for n in 30..36 {
+        let mut coming = Coming {
+            changes: true,
+            matte: false,
+            read: false,
+            count: true,
+            next: vec![second(n + 1), second(n + 2)],
+        };
+        let comp = coming.at(second(n));
+        pixel(&mut r, &comp, Some(&mut coming));
+    }
+    let reads = reads.lock().unwrap();
+    let had_their_turn = reads.iter().filter_map(|r| r.3);
+    assert_eq!(had_their_turn.collect::<Vec<_>>(), [true; 2 * (5 + 4)]);
+    // From the second before the first frame to the one after the last that was started.
+    let drawn = drawn.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(drawn, 1 + 6 + 2 + 1);
+}
+
 /// Shows a part of its input: as wide as parameter 1 says, as tall as the time does.
 struct Crop(EffectDef, Arc<std::sync::atomic::AtomicUsize>);
 
