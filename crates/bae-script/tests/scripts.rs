@@ -1804,6 +1804,57 @@ fn apply_preset_goes_onto_the_selected_layers_or_a_new_solid() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Scripts bring controls of their own (Duik, pseudo effects): they ask whether these can be
+/// added, apply a preset that has them once, on a layer they take away again, and add them by
+/// name from then on (AE 26.2.1).
+#[test]
+fn what_a_preset_has_brought_is_added_by_name() {
+    let dir = std::env::temp_dir().join(format!("bae-script-pseudo-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Rig.baepreset");
+    let mut fx = Fx::new();
+    let mut rig = (*fx.defs.get("ADBE%20Gaussian%20Blur%202").unwrap()).clone();
+    rig.match_name = "Pseudo/test rig v1".into();
+    rig.name = "Rig".into();
+    let preset = json!({
+        "format": "bae-animation-preset",
+        "version": 1,
+        "effects": [{"match_name": rig.match_name, "definition": rig, "values": {"param:0001": Value::Float(7.0)}}],
+    });
+    std::fs::write(&file, serde_json::to_vec(&preset).unwrap()).unwrap();
+    let out = fx.ok(&format!(
+        r#"
+        var name = "Pseudo/test rig v1", c = app.project.items.addComp("C", 100, 100, 1, 1, 25);
+        var effects = c.layers.addSolid([1, 1, 1], "S", 10, 10, 1).property("ADBE Effect Parade"), r = [];
+        function can() {{ r.push(effects.canAddProperty(name)); }}
+        can();
+        var temp = app.project.items.addComp("T", 10, 10, 1, 1, 25), n = temp.layers.addNull();
+        n.selected = true;
+        n.applyPreset(new File({path:?}));
+        temp.remove();
+        can();
+        var rig = effects.addProperty(name);
+        r.concat([rig.matchName, rig.numProperties > 0, rig.property(1).value, effects.canAddProperty("no such effect"),
+            effects.canAddProperty(""), effects.canAddProperty("ADBE Gaussian Blur 2")])
+    "#,
+        path = file.to_string_lossy()
+    ));
+    assert_eq!(
+        out,
+        norm(json!([
+            false,
+            true,
+            "Pseudo/test rig v1",
+            true,
+            0,
+            false,
+            false,
+            true
+        ]))
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// AE's Layer Styles group as FMT drives it: a preset turns Drop Shadow on
 /// (scripts cannot add a style), then each value and switch is set.
 #[test]

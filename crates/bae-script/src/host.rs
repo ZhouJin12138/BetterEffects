@@ -6,7 +6,8 @@
 //! Times are seconds of comp time, as in AE; keyframe times are converted with
 //! `bae_motion::query::{to_key_time, to_comp_time}`.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use bae_interop_ae::mapping::Conv;
 use bae_model::effect::param_attr;
@@ -79,6 +80,9 @@ pub(crate) struct Versions {
     /// Of the lists ([`crate::lists::Lists::version`]).
     pub lists: u32,
 }
+
+/// [`RunState::pseudo_effect`]: by matchName, those that presets have brought.
+static PSEUDO_EFFECTS: Mutex<BTreeMap<String, bae_model::EffectDef>> = Mutex::new(BTreeMap::new());
 
 impl RunState<'_, '_, '_> {
     pub fn versions(&self) -> Versions {
@@ -752,6 +756,28 @@ impl RunState<'_, '_, '_> {
         (self.env.effects)(word("match_name")?).or_else(|| {
             let own = word(bae_model::effect::DEFINITION_ATTR)?;
             serde_json::from_str(own).ok().map(Arc::new)
+        })
+    }
+
+    /// The definition of a pseudo effect a preset has brought since BAE runs, or that the
+    /// project has on a layer: scripts add it by its matchName from then on (AE 26.2.1).
+    fn pseudo_effect(&self, name: &str) -> Option<bae_model::EffectDef> {
+        if !bae_model::effect::is_pseudo(name) {
+            return None;
+        }
+        let known = PSEUDO_EFFECTS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(definition) = known.get(name) {
+            return Some(definition.clone());
+        }
+        drop(known);
+        let stage = self.stage();
+        let brought = stage.prims_with(bae_model::effect::DEFINITION_ATTR);
+        brought.iter().find_map(|p| {
+            let v = stage.prim(p)?;
+            let word = |attr: &str| v.value(attr).and_then(Value::as_str);
+            let own = word("match_name") == Some(name);
+            let definition = own.then(|| word(bae_model::effect::DEFINITION_ATTR))??;
+            serde_json::from_str(definition).ok()
         })
     }
 
@@ -2615,9 +2641,26 @@ fn answer(s: &mut RunState<'_, '_, '_>, method: &str, args: &Json) -> R {
             "layer.reorder",
             json!({ "layers": [path(args, "path")?], "index": arg(args, "index")?.as_u64().unwrap_or(0) }),
         ),
+        "knowsEffect" => {
+            let name = string(args, "matchName")?;
+            Ok(json!((s.env.effects)(&name).is_some() || s.pseudo_effect(&name).is_some()))
+        }
         "applyEffect" => {
             let name = string(args, "matchName")?;
-            let def = (s.env.effects)(&name).ok_or_else(|| format!("unknown effect `{name}`"))?;
+            let Some(def) = (s.env.effects)(&name) else {
+                let definition = s
+                    .pseudo_effect(&name)
+                    .ok_or_else(|| format!("unknown effect `{name}`"))?;
+                let layer = path(args, "layer")?;
+                let comp = query::owning_comp(s.stage(), &layer);
+                let time = comp.map_or(Time::ZERO, |comp| s.comp_time(&comp));
+                let effect = json!({ "match_name": name, "definition": definition });
+                let out = s.invoke(
+                    "effect.apply_preset",
+                    json!({ "layers": [layer], "effects": [effect], "time": time }),
+                )?;
+                return Ok(out["effects"].get(0).cloned().unwrap_or(Json::Null));
+            };
             let out = s.invoke(
                 "effect.apply",
                 json!({ "layers": [path(args, "layer")?], "match_name": def.match_name }),
@@ -2632,6 +2675,12 @@ fn answer(s: &mut RunState<'_, '_, '_>, method: &str, args: &Json) -> R {
             let bytes = std::fs::read(&file).map_err(|e| format!("{file}: {e}"))?;
             let preset = bae_motion::preset::read_preset(&bytes, s.env.effects)
                 .map_err(|e| format!("{file}: {e}"))?;
+            for effect in &preset.effects {
+                if let Some(definition) = &effect.definition {
+                    let mut known = PSEUDO_EFFECTS.lock().unwrap_or_else(|e| e.into_inner());
+                    known.insert(effect.match_name.clone(), definition.clone());
+                }
+            }
             let comp = match args.get("layer") {
                 None => path(args, "comp")?,
                 Some(_) => {
