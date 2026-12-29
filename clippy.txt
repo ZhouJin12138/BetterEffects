@@ -1,0 +1,38 @@
+warning: fields `other` and `group` are never read
+   --> crates/bae-ui-motion/src/quick_apply.rs:164:5
+    |
+160 | struct Entry {
+    |        ----- fields in this struct
+...
+164 |     other: Option<String>,
+    |     ^^^^^
+165 |     /// The category, folder or menu it is in, as shown.
+166 |     group: String,
+    |     ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: this parameter is a mutable reference but is not used mutably
+   --> crates/bae-ui-motion/src/frames/window.rs:256:17
+    |
+256 | fn contents(ui: &mut Ui, rect: Rect, open: &mut Open, look: &Look) -> Option<Done> {
+    |                 ^----^^
+    |                  |
+    |                  help: consider removing this `mut`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_pass_by_ref_mut
+    = note: requested on the command line with `-W clippy::needless-pass-by-ref-mut`
+
+warning: this parameter is a mutable reference but is not used mutably
+   --> crates/bae-ui-motion/src/quick_apply/window.rs:400:9
+    |
+400 |     ui: &mut Ui,
+    |         ^----^^
+    |          |
+    |          help: consider removing this `mut`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_pass_by_ref_mut
+
+warning: `bae-ui-motion` (lib) generated 3 warnings
+warning: `bae-ui-motion` (lib test) generated 3 warnings (3 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 24.40s

@@ -1,0 +1,5 @@
+[25 s] clippy 0
+      2 warning: this parameter is a mutable reference but is not used mutably
+      1 warning: fields `other` and `group` are never read
+      1 warning: `bae-ui-motion` (lib) generated 3 warnings
+      1 warning: `bae-ui-motion` (lib test) generated 3 warnings (3 duplicates)
