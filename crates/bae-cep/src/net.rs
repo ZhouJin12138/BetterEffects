@@ -1,4 +1,4 @@
-//! Local TCP for CEP's Node bridge. One socket table per Node-enabled
+//! TCP for CEP's Node bridge. One socket table per Node-enabled
 //! WebView. Its workers hold weak references so closing the panel closes
 //! its endpoints, including when the page never calls destroy().
 use std::collections::HashMap;
@@ -107,22 +107,32 @@ impl Network {
             let Some(port) = args["port"].as_u64().and_then(|n| u16::try_from(n).ok()) else {
                 return error("ERR_SOCKET_BAD_PORT");
             };
-            // Panel integrations talk to companion apps on this computer.
-            // Never turn an omitted address into a public listener.
-            let ip = match args["host"].as_str() {
-                None | Some("localhost") => IpAddr::from([127, 0, 0, 1]),
+            // What is asked for, as with Node. A server without an address is this
+            // computer's own (Node's is everybody's, which nearly none means).
+            let places: Vec<SocketAddr> = match args["host"].as_str() {
+                None | Some("localhost" | "") => vec![SocketAddr::from(([127, 0, 0, 1], port))],
                 Some(host) => match host.parse::<IpAddr>() {
-                    Ok(ip) if ip.is_loopback() => ip,
-                    _ => return error("EACCES"),
+                    Ok(ip) => vec![SocketAddr::new(ip, port)],
+                    Err(_) => (host, port)
+                        .to_socket_addrs()
+                        .into_iter()
+                        .flatten()
+                        .collect(),
                 },
             };
-            let addr = SocketAddr::new(ip, port);
-            if op == "connect" {
-                return TcpStream::connect_timeout(&addr, Duration::from_secs(5))
-                    .and_then(|stream| self.socket(stream))
-                    .unwrap_or_else(io_error);
+            let mut said = error("ENOTFOUND");
+            for place in places {
+                let done = match op {
+                    "connect" => TcpStream::connect_timeout(&place, Duration::from_secs(5))
+                        .and_then(|stream| self.socket(stream)),
+                    _ => self.listen(place),
+                };
+                match done {
+                    Ok(done) => return done,
+                    Err(e) => said = io_error(e),
+                }
             }
-            return self.listen(addr).unwrap_or_else(io_error);
+            return said;
         }
         if op == "reset" {
             self.sockets.lock().unwrap().clear();
@@ -234,11 +244,13 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let net = Network::new(move |event| tx.send(event).unwrap());
         let receive = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(
-            net.call("listen", &json!({"port":0,"host":"0.0.0.0"}))["err"],
-            "EACCES"
-        );
+        let open = net.call("listen", &json!({"port":0,"host":"0.0.0.0"}));
+        assert_eq!(open["local"]["address"], "0.0.0.0");
+        net.call("close", &open);
+        let nowhere = json!({"port":80,"host":"nobody.invalid"});
+        assert_eq!(net.call("connect", &nowhere)["err"], "ENOTFOUND");
         let server = net.call("listen", &json!({"port":0}));
+        assert_eq!(server["local"]["address"], "127.0.0.1");
         let client = net.call("connect", &json!({"port":server["local"]["port"]}));
         let connection = receive();
         assert_eq!(connection["id"], server["id"]);
