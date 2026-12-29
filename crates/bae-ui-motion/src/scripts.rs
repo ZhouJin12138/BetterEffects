@@ -643,8 +643,12 @@ impl ActionHandler for ScriptActions {
                 }
             }
             RUN_INSTALLED => {
-                if let Some(path) = inv.params.get("path").and_then(|p| p.as_str()) {
+                let text = |key: &str| inv.params.get(key).and_then(|p| p.as_str());
+                if let Some(path) = text("path") {
                     self.run_file(cx, Path::new(path));
+                } else if let Some(source) = text("source") {
+                    // (Another program gave it: `bae -s`.)
+                    run_source(cx, source, "", None);
                 }
             }
             INSTALL_SCRIPT_FILE => {

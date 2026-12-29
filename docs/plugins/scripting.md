@@ -192,6 +192,9 @@ p.setValue(d);                                     // 到这里才写进工程
 
 和 AE 一样：
 
+- 别的程序（自己写的本机服务、命令行、AI）可以像交给 AE 那样把脚本交给开着的 BAE；没开着就先打开：
+  - `bae -r 脚本.jsx`、`bae -s "脚本内容"`，和 `AfterFX.exe -r`、`-s` 一样（`-ro`、`-so` 也认）。和“文件 ▸ 脚本 ▸ 运行脚本文件...”一样地运行，不把 BAE 拉到最前面。
+  - Mac 上还有 `osascript -e 'tell application "BAE" to DoScriptFile "/路径/脚本.jsx"'` 和 `DoScript "…"`，等脚本跑完，把最后一句的结果交回去；出错时交回错误。把原来写给 `Adobe After Effects` 的名字换成 `BAE` 就行。
 - 脚本可以读任何文件（`File.open("r")`、`read`、`readln`、`Folder.getFiles()`、`exists`、`length`、`modified`）。单次读取上限为 16 MiB。
 - `File` 和 `Folder` 照 AE 26.2.1 的行为做（逐项量过）：读到的换行都是 `\n`，写出去按 `lineFeed` 换（`encoding` 是 `BINARY` 时一个字节都不动）；`open("e")` 能边读边改，写到哪里只盖掉那几个字节，别的一个不动，认不出的字节也原样留着；`tell()`、`seek()` 按字节算，`seek(n, 2)` 是从末尾往前；没打开就读写、文件夹不存在、名字被占用这类情况不抛错，返回 `false` 或空，原因在 `error` 里。`rename()` 不会盖掉已有的文件。`execute()` 用系统的程序打开文件或文件夹，`createAlias()`、`resolve()` 是 Mac 的替身，`readonly` 能改，`File.saveDialog()`、`saveDlg()`、`openDialog(提示, 类型, 能不能多选)` 都有。`encoding` 认得 UTF-8、UTF-16、GBK、Shift_JIS、Windows-1252 等。和 AE 不同的两处：Mac 上新文件默认写 `\n`（AE 默认写 `\r`，很多程序读不对）；文件里有编码不认识的字节时，那几个字变成 `�`，别的照读（AE 整段读成空的）。
 - 写文件、建文件夹、删除、改名、复制、改只读、做替身、`execute()`、`system.callSystem()` 和联网（连出去、自己开服务）要先在「首选项 ▸ 脚本和表达式」里勾选“允许脚本写入文件和访问网络”，默认不勾选。没勾选时 `open("w")` 仍返回 `true`，第一次写入抛出 AE 的错误“权限被拒绝（是否启用了“首选项”>“脚本和表达式”>“允许脚本写入文件和访问网络”？）”；脚本没有捕获时弹出“在行 N 无法执行脚本。权限被拒绝……”。`app.preferences.getPrefAsLong("Main Pref Section v2", "Pref_SCRIPTING_FILE_NETWORK_SECURITY")` 读到的就是这个选项，脚本改不了它。

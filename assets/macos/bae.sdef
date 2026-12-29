@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="BAE">
+  <suite name="Scripts" code="misc" description="Run scripts for After Effects in BAE.">
+    <command name="DoScript" code="miscdosc" description="Run a script given as text.">
+      <direct-parameter type="text" description="The script."/>
+      <result type="text" description="What its last statement comes to."/>
+    </command>
+    <command name="DoScriptFile" code="miscfile" description="Run a script file.">
+      <direct-parameter description="The file, or its path.">
+        <type type="file"/>
+        <type type="text"/>
+      </direct-parameter>
+      <result type="text" description="What its last statement comes to."/>
+    </command>
+  </suite>
+</dictionary>
