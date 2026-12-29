@@ -1428,10 +1428,11 @@ fn a_source_has_a_beginning_and_an_end() {
         }
     }
     let Some(gpu) = gpu() else { return };
-    for (plug_in, ends, gets) in [
-        (true, true, [false, true, true, true, false, false]),
-        (true, false, [true; 6]),
-        (false, true, [true; 6]),
+    // (Each at a time of its own: renderers of one GPU share what they keep.)
+    for (at, plug_in, ends, gets) in [
+        (2.0, true, true, [false, true, true, true, false, false]),
+        (2.1, true, false, [true; 6]),
+        (2.2, false, true, [true; 6]),
     ] {
         let mut r = renderer(Arc::clone(&gpu));
         let seen = Arc::default();
@@ -1441,7 +1442,7 @@ fn a_source_has_a_beginning_and_an_end() {
             Arc::clone(&seen),
         )));
         let mut frames = From1To3(ends);
-        let comp = frames.at(Time::from_seconds(2.0));
+        let comp = frames.at(Time::from_seconds(at));
         pixel(&mut r, &comp, Some(&mut frames));
         assert_eq!(*seen.lock().unwrap(), gets, "{plug_in} {ends}");
     }

@@ -627,6 +627,7 @@ pub(crate) fn execute(
                     .flatten()
             })
         });
+        let was_kept = cached.is_some();
         // A part's masks, one after the other in its steps, are drawn together.
         if matches!(node.kind, NodeKind::Mask(_)) && ctx.mask_outs[index].is_none() {
             let nodes = steps[position..].iter().map(|step| step.node);
@@ -1266,6 +1267,21 @@ pub(crate) fn execute(
                             matches!(&reader.kind, NodeKind::Composite(rc)
                             if ctx.copies_whole(reader, rc, &rc.ops[0], &image))
                         })));
+            late[index] |= incomplete | ctx.incomplete;
+            incomplete |= earlier;
+            // One still to change has no identity. One that was kept has the one it was drawn with:
+            // what it was made of is not drawn again, and says nothing here.
+            if (graph.traced || graph.time_dependent && intermediates.stats().budget > 0)
+                && !late[index]
+                && !(was_kept && image.content_key.is_some())
+            {
+                use std::hash::{Hash, Hasher};
+                let mut identity = rustc_hash::FxHasher::default();
+                node.key.hash(&mut identity);
+                node.kind
+                    .for_each_input(|id| content[id.index()].hash(&mut identity));
+                image.content_key = Some(identity.finish());
+            }
             let mut kept = surface_key.is_some();
             if let Some(key) = surface_key {
                 surfaces.push((key, node.key, image.clone()));
@@ -1303,19 +1319,6 @@ pub(crate) fn execute(
                     fresh_bytes -= old.byte_size();
                 }
                 l.cache.make_room(fresh_bytes);
-            }
-            late[index] |= incomplete | ctx.incomplete;
-            incomplete |= earlier;
-            // One still to change has no identity.
-            if (graph.traced || graph.time_dependent && intermediates.stats().budget > 0)
-                && !late[index]
-            {
-                use std::hash::{Hash, Hasher};
-                let mut identity = rustc_hash::FxHasher::default();
-                node.key.hash(&mut identity);
-                node.kind
-                    .for_each_input(|id| content[id.index()].hash(&mut identity));
-                image.content_key = Some(identity.finish());
             }
             own[index] = candidate && !kept;
             content[index] = image.content_key;
