@@ -28,6 +28,25 @@ fn page_url(loaded: &Loaded) -> String {
     crate::cep::page_url(&loaded.bundle.folder, page) + &loaded.extension.main_suffix
 }
 
+/// A configuration for a page that reads other sites ([`bae_cep::manifest::Extension`]).
+#[cfg(target_os = "macos")]
+fn reading_other_sites<T: objc2::Message>() -> objc2::rc::Retained<T> {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send, sel};
+    // SAFETY: a new WKWebViewConfiguration, which is what the only caller takes; whether it
+    // has the switch is asked first.
+    unsafe {
+        let configuration: Retained<AnyObject> = msg_send![class!(WKWebViewConfiguration), new];
+        let switch = sel!(_setAllowUniversalAccessFromFileURLs:);
+        let has: bool = msg_send![&*configuration, respondsToSelector: switch];
+        if has {
+            let _: () = msg_send![&*configuration, _setAllowUniversalAccessFromFileURLs: true];
+        }
+        Retained::cast_unchecked(configuration)
+    }
+}
+
 /// Opens the page of `loaded` in `webview`.
 fn open_page(webview: &wry::WebView, loaded: &Loaded) -> wry::Result<()> {
     let url = page_url(loaded);
@@ -384,6 +403,14 @@ impl CepViews {
         let [x, y, w, h] = bounds.unwrap_or_default();
         cep_cut::before_the_first();
         let builder = wry::WebViewBuilder::new();
+        #[cfg(target_os = "macos")]
+        let builder = {
+            use wry::WebViewBuilderExtMacos as _;
+            match loaded.extension.reads_other_sites() {
+                true => builder.with_webview_configuration(reading_other_sites()),
+                false => builder,
+            }
+        };
         #[cfg(windows)]
         let builder = {
             use wry::WebViewBuilderExtWindows as _;

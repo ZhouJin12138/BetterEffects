@@ -87,6 +87,12 @@ impl Extension {
             .iter()
             .any(|a| a == "--allow-file-access-from-files" || a == "--allow-file-access")
     }
+
+    /// Whether the page reads what other sites and the servers of this computer answer
+    /// without their leave (no `Access-Control-Allow-Origin`): `--disable-web-security`.
+    pub fn reads_other_sites(&self) -> bool {
+        self.cef_args.iter().any(|a| a == "--disable-web-security")
+    }
 }
 
 /// A manifest that cannot be used.
