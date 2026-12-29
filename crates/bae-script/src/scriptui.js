@@ -40,17 +40,17 @@
   }
 
   // ---- graphics: the colors of a control ---------------------------------------
-  function Graphics() {
+  function ScriptUIGraphics() {
     this.backgroundColor = null;
     this.foregroundColor = null;
     this.disabledBackgroundColor = null;
     this.disabledForegroundColor = null;
     this.font = null;
   }
-  Graphics.prototype.BrushType = { SOLID_COLOR: 0, THEME_COLOR: 1 };
-  Graphics.prototype.PenType = { SOLID_COLOR: 0, THEME_COLOR: 1 };
-  Graphics.prototype.newBrush = function (type, color) { return { type: type, color: color }; };
-  Graphics.prototype.newPen = function (type, color, lineWidth) {
+  ScriptUIGraphics.prototype.BrushType = { SOLID_COLOR: 0, THEME_COLOR: 1 };
+  ScriptUIGraphics.prototype.PenType = { SOLID_COLOR: 0, THEME_COLOR: 1 };
+  ScriptUIGraphics.prototype.newBrush = function (type, color) { return { type: type, color: color }; };
+  ScriptUIGraphics.prototype.newPen = function (type, color, lineWidth) {
     return { type: type, color: color, lineWidth: lineWidth };
   };
   // A solid brush or pen's color as [r, g, b, a] (0–1).
@@ -95,7 +95,7 @@
     var win = /^(dialog|palette|window)$/.test(this.type);
     this.spacing = win ? 15 : 10;
     this.margins = this.type === "group" ? 0 : win ? 15 : this.type !== "panel" ? 0 : parent ? [15, 10, 15, 10] : 5;
-    this.layout = new LayoutManager(this);
+    this.layout = new AutoLayoutManager(this);
     this.preferredSize = [-1, -1];
     this.minimumSize = [0, 0];
     this.maximumSize = [LARGEST[0], LARGEST[1]];
@@ -122,7 +122,7 @@
     set: function (v) { this.image = v; }
   });
   Object.defineProperty(Control.prototype, "graphics", {
-    get: function () { return this._graphics || (this._graphics = new Graphics()); }
+    get: function () { return this._graphics || (this._graphics = new ScriptUIGraphics()); }
   });
   Control.prototype.addEventListener = function (type, handler) {
     var listeners = this._listeners || (this._listeners = {});
@@ -368,12 +368,12 @@
   // AE places a container's children only when asked: layout.layout(), or a
   // window's first show(). 1 is the automatic layout, which leaves alone a
   // container whose bounds the script set; 2 recalculates every container.
-  function LayoutManager(container) { this._container = container; }
-  LayoutManager.prototype.layout = function (recalculate) {
+  function AutoLayoutManager(container) { this._container = container; }
+  AutoLayoutManager.prototype.layout = function (recalculate) {
     this._container._layout = Math.max(this._container._layout || 0, recalculate ? 2 : 1);
     arrange(this._container, recalculate ? 2 : 1);
   };
-  LayoutManager.prototype.resize = function () { this.layout(false); };
+  AutoLayoutManager.prototype.resize = function () { this.layout(false); };
 
   // ---- sizes ----
   // The window lays itself out when it is shown. A script that asks where something is, or how
@@ -598,8 +598,8 @@
   expose(ListItem, "ListItem");
   expose(Panel, "Panel");
   expose(Window, "Window");
-  expose(Graphics, "ScriptUIGraphics");
-  expose(LayoutManager, "AutoLayoutManager");
+  expose(ScriptUIGraphics, "ScriptUIGraphics");
+  expose(AutoLayoutManager, "AutoLayoutManager");
   expose(ScriptUIImage, "ScriptUIImage");
   expose(Dimension, "Dimension");
   function expose(Class, name) {
@@ -628,7 +628,7 @@
     return w > 0 || h > 0 ? [w > 0 ? w : 0, h > 0 ? h : 0] : null;
   }
   var CONTAINERS = /^(dialog|palette|window|panel|tabbedpanel|tab|group)$/;
-  // `mode` is the layout that reached this node (see LayoutManager). Without
+  // `mode` is the layout that reached this node (see AutoLayoutManager). Without
   // one, children sit at their bounds and those without bounds are not shown.
   function snapshot(node, nodes, mode) {
     nodes[node.id] = node;
