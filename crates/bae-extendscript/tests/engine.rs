@@ -731,6 +731,81 @@ fn operator_overloading() {
     }
 }
 
+/// Lists in calculations, with what After Effects 26.2.1 gives (its `Array` has the operators
+/// `+`, `-`, `*` and `/`). Only a text stays a text here, where AE stops or takes it as a number.
+#[test]
+fn list_arithmetic() {
+    for (src, ae) in [
+        ("[100, 50] / 100", "[1, 0.5]"),
+        ("[1, 2] * 2", "[2, 4]"),
+        ("2 * [1, 2]", "[2, 4]"),
+        ("[1, 2] + [3, 4]", "[4, 6]"),
+        ("[1, 2, 3] + [1, 2]", "[2, 4, 3]"),
+        ("[1, 2] + [1, 2, 3]", "[2, 4, 3]"),
+        ("[1, 2] + 1", "[2, 2]"),
+        ("1 + [1, 2]", "[2, 2]"),
+        ("[1, 2] - [3, 5]", "[-2, -3]"),
+        ("5 - [1, 2]", "[4, -2]"),
+        ("[1, 2] - 1", "[0, 2]"),
+        ("-[1, 2]", "[-1, -2]"),
+        ("+[1, 2]", "[1, 2]"),
+        ("[5] * [1, 2]", "[5, 10]"),
+        ("[4, 2] / [2]", "[2, 1]"),
+        ("[5] * 2", "10"),
+        ("[5] + 1", "6"),
+        ("+[5]", "5"),
+        ("[true] + [1]", "2"),
+        ("['1', '2'] + [3, 4]", "[4, 6]"),
+        ("[1, 2] * '3'", "[3, 6]"),
+        ("[1, 2] + null", "[1, 2]"),
+        ("[1, 2] + [[1], 2]", "[2, 4]"),
+        ("[1e308, 1] * 10", "[Infinity, 10]"),
+        (
+            "(function () { var a = [1, 2]; a += [3, 4]; a *= 2; return a })()",
+            "[8, 12]",
+        ),
+        ("[1, 2] % 2", "NaN"),
+        ("[1, 2] == [1, 2]", "false"),
+        ("[1, 2] < [1, 3]", "true"),
+        ("[1, 2] | 0", "0"),
+        // Texts.
+        ("'at ' + [1, 2]", "\"at 1,2\""),
+        ("[1, 2] + ''", "\"1,2\""),
+        ("['a'] + ['b']", "\"ab\""),
+        (
+            "(function () { var all = []; for (var k in [7]) all.push(k); return all })()",
+            "[\"0\"]",
+        ),
+    ] {
+        let source =
+            format!("return ({src}).toSource().replace(/^\\(new \\w+\\((.*)\\)\\)$/, '$1')");
+        assert_eq!(run(&source), ae, "{src}");
+    }
+    for (src, ae) in [
+        (
+            "[1, 2] * [3, 4]",
+            "Bad argument: one argument to mul() must be a scalar",
+        ),
+        (
+            "[4, 6] / [2, 3]",
+            "Bad argument: second argument to div() must be a scalar",
+        ),
+        ("[1, 2] / 0", "invalid numeric result (divide by zero?)"),
+        ("[1, 2] * NaN", "invalid numeric result (divide by zero?)"),
+        (
+            "[1, 2] - undefined",
+            "Undefined value used in expression (could be an out of range array subscript?)",
+        ),
+        (
+            "[1, 2] * {}",
+            "Object of type Object found where a Number, Array, or Property is needed",
+        ),
+    ] {
+        let message = error(&format!("return {src}")).message;
+        assert!(message.ends_with(ae), "{src}: {message}");
+    }
+}
+
 #[test]
 fn mozilla_extensions() {
     for (src, result) in [
@@ -772,7 +847,7 @@ fn mozilla_extensions() {
         ),
         (
             "return [Math.reflect.methods.length > 10, (function g() {}).reflect.name, ({}).reflect.properties.length]",
-            "true,g,0",
+            "true,Function,0",
         ),
         (
             "var k = []; for (var p in {a: 1}) k.push(p); return k.join()",
@@ -980,6 +1055,27 @@ fn host_code() {
     assert_eq!(
         e.display(&v),
         "1 ; 2 ; 30 ; 2 ; true ; 2 ; 2 ; true ; {\"a\":[1,\"b\",null,0.30000000000000004]} ; 1|2.5|é ; 4,6 ; true ; false ; 1 ; item1 ; 2 ; true ; p,q ; object ; number"
+    );
+    // Classes the host names: an object says so, one that can be called is no function (AE 26.2.1).
+    e.run_host(
+        "(function (g) {
+            function CompItem() {}
+            __lib.named(CompItem.prototype, 'CompItem');
+            g.comp = new CompItem();
+            g.group = Object.setPrototypeOf(function () { return 'member'; }, CompItem.prototype);
+        })(globalThis);",
+        "host.js",
+    )
+    .unwrap();
+    let v = e
+        .run(
+            "[comp.reflect.name, comp.__class__, Object.prototype.toString.call(comp), String(comp), typeof group, group(), group.reflect.name, ({}).reflect.name].join()",
+            "user.jsx",
+        )
+        .unwrap();
+    assert_eq!(
+        e.display(&v),
+        "CompItem,CompItem,[object CompItem],[object CompItem],object,member,CompItem,Object"
     );
     // Scripts still see AE's surface.
     let v = e

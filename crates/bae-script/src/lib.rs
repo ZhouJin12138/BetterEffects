@@ -528,6 +528,10 @@ pub struct RunScriptParams {
     #[serde(default)]
     #[schemars(skip)]
     pub by_user: bool,
+    /// Another program gave it: what its step is called, whatever the script calls it.
+    #[serde(default)]
+    #[schemars(skip)]
+    pub outside: Option<String>,
 }
 
 /// `script.run`: runs a script as one undo step. The report (log, alerts, the
@@ -565,6 +569,12 @@ impl RunScript {
     /// Reports go to `console` (the UI's).
     pub fn with_console(mut self, console: ScriptConsole) -> Self {
         self.console = console;
+        self
+    }
+
+    /// Scripts have this desktop's files, network and settings.
+    pub fn with_application(mut self, application: Arc<dyn ScriptApplication>) -> Self {
+        self.application = Some(application);
         self
     }
 
@@ -635,6 +645,10 @@ impl bae_model::Command for RunScript {
         state.effect_defs = Some(self.defs.clone());
         state.file = p.file;
         state.by_user = p.by_user;
+        if let Some(name) = p.outside {
+            state.tx.set_undo_label(name);
+            state.undo.named = true;
+        }
         let result = if let Some(session) = &p.session {
             self.sessions.run(&mut state, session, p.source)
         } else if let Some(windows) = self

@@ -20,7 +20,8 @@ mod awake;
 pub mod background;
 pub mod cli;
 pub mod clipboard;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
+#[cfg_attr(target_os = "macos", path = "code_page_mac.rs")]
 pub mod code_page;
 pub mod console;
 pub mod crash;

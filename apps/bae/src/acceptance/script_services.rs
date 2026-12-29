@@ -1155,7 +1155,7 @@ fn windows_script_text_encodings_and_line_feeds() {
         save("中文 3.txt", "UTF-8", "Macintosh");
         var f = new File("bom.txt");
         if (!f.open("r")) throw Error(f.error);
-        check(f.read(), "中文\r\n");
+        check(f.read(), "中文\n");
         f.close();
         "#,
     );

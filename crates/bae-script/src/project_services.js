@@ -36,6 +36,7 @@
       return host("absolute", {path:s.replace(/\//g,"\\")});
     }
     s = decode(s);
+    s = s.replace(/(.)\/+$/, "$1");
     return /^(?:[A-Za-z]:[\\/]|[\\/])/.test(s) && !/(^|[\\/])\.\.?([\\/]|$)/.test(s) ? s : host("absolute", {path:s});
   }
   function fullName(p) {
@@ -55,65 +56,95 @@
     self.error = v && v.error ? v.error : "";
     return v;
   }
+  // `File` and `Folder` do what those of After Effects 26.2.1 do, measured on a
+  // Mac. Two things are BAE's own: a new file's lines end in "\n" there (AE's in
+  // "\r", which few programs read), and characters that a file's encoding does
+  // not have come as "\uFFFD" (AE gives no text at all).
+  var NOT_THERE = "File or folder does not exist", NOT_OPEN = "File is not open", IO = "I/O error";
+  function hide(object, values) {
+    for (var name in values)
+      Object.defineProperty(object, name, {value:values[name], writable:true, configurable:true, enumerable:false});
+  }
+  function isFolder(path) {return host("exists",{path:path,folder:true});}
   function File(path) {
-    if (!(this instanceof File)) return new File(path);
+    if (!(this instanceof File)) {
+      var file = new File(path);
+      return isFolder(file.fsName) ? new Folder(path) : file;
+    }
     this.fsName = absolute(path === undefined ? "" : path);
-    this._encoding = null;
-    this.lineFeed = File.fs === "Windows" ? "Windows" : "Unix";
     this.error = "";
-    this._mode = null;
-    this._pos = 0;
+    // While it is open: its text as it is in the file from `_bom` on (null: not
+    // read, and the place is the end), and the place in it.
+    hide(this, {_encoding:null, _feed:File.fs === "Windows" ? "Windows" : "unix", _mode:null, _text:null, _pos:0, _bom:0});
   }
   // Reading a preset by its absolute path also works outside the desktop.
   // Ask for the ANSI code page only when a script needs text I/O.
   var defaultEncoding = null;
   function systemEncoding() {
     if (defaultEncoding === null)
-      defaultEncoding = File.fs === "Windows" ? host("fileEncoding") : "UTF-8";
+      defaultEncoding = File.fs === "Windows" ? host("fileEncoding") : "";
     return defaultEncoding;
   }
-  Object.defineProperty(File.prototype, "encoding", {
-    get:function () {return this._encoding === null ? systemEncoding() : this._encoding;},
-    set:function (name) {this._encoding = String(name);}
-  });
   function Folder(path) {
-    if (!(this instanceof Folder)) return new Folder(path);
+    if (!(this instanceof Folder)) {
+      var folder = new Folder(path);
+      return host("exists",{path:folder.fsName,folder:false}) ? new File(path) : folder;
+    }
     this.fsName = absolute(path === undefined ? "" : path);
     this.error = "";
+  }
+  function pathOf(it) {return it instanceof File || it instanceof Folder ? it.fsName : absolute(it);}
+  function at(path) {return isFolder(path) ? new Folder(path) : new File(path);}
+  // What went wrong is in `error`, as with AE.
+  function done(self, op, args) {
+    var value = fileOp(self, op, args), good = value !== false && !(value && value.error);
+    if (!good) self.error = host("exists",{path:self.fsName}) ? IO : NOT_THERE;
+    return good;
   }
   [File, Folder].forEach(function (ctor) {
     var proto = ctor.prototype;
     proto.toString = function () {return this.absoluteURI;};
+    proto.toSource = function () {return "new " + (ctor === File ? "File" : "Folder") + " (" + '"' + this.absoluteURI + '")';};
     Object.defineProperties(proto, {
       fullName: {get:function () {return fullName(this.fsName);}},
       absoluteURI: {get:function () {return File.fs === "Windows" ? this.fullName : encode(this.fullName);}},
+      relativeURI: {get:function () {return this.getRelativeURI();}},
       name: {get:function () {return encode(this.displayName);}},
       displayName: {get:function () {return this.fsName.replace(/\\/g,"/").split("/").pop();}},
       path: {get:function () {var p = this.parent;return p ? p.absoluteURI : "";}},
       parent: {get:function () {var p = host("parent",{path:this.fsName}); return p ? new Folder(p) : null;}},
-      exists: {get:function () {return host("exists",{path:this.fsName,folder:ctor === Folder});}},
+      exists: {get:function () {return host("exists",{path:this.fsName});}},
       hidden: {get:function () {return this.displayName.charAt(0) === ".";}},
-      readonly: {get:function () {var i = host("info",{path:this.fsName});return !!(i && i.readonly);}},
+      readonly: {
+        get:function () {var i = host("info",{path:this.fsName});return !!(i && i.readonly);},
+        set:function (on) {done(this,"setReadonly",{on:!!on});}
+      },
       modified: {get:function () {var i = host("info",{path:this.fsName});return i && i.modified !== null ? new Date(i.modified) : null;}},
       created: {get:function () {var i = host("info",{path:this.fsName});return i && i.created !== null ? new Date(i.created) : null;}},
-      alias: {get:function () {return false;}}
+      alias: {get:function () {return host("alias",{path:this.fsName}) !== null;}}
     });
-    proto.remove = function () {return fileOp(this,"remove");};
+    proto.remove = function () {return done(this,"remove");};
     proto.rename = function (name) {
       var v = fileOp(this,"rename",{to:String(name)});
-      if (typeof v !== "string") return false;
+      if (typeof v !== "string") {
+        this.error = this.exists ? IO : NOT_THERE;
+        return false;
+      }
       this.fsName = v; return true;
     };
-    proto.resolve = function () {return null;};
-    proto.getRelativeURI = function () {return this.absoluteURI;};
+    proto.resolve = function () {var p = host("alias",{path:this.fsName});return p === null ? null : at(p);};
+    proto.changePath = function (path) {this.fsName = absolute(join(this.fsName, String(path)));return true;};
+    proto.getRelativeURI = function (base) {
+      base = (base === undefined ? Folder.current : new Folder(base instanceof Folder ? base.fsName : base)).absoluteURI;
+      var own = this.absoluteURI;
+      return own.indexOf(base + "/") === 0 ? own.slice(base.length + 1) : own;
+    };
+    // In the program the system has for it (a folder: in Finder or Explorer).
+    proto.execute = function () {return done(this,"execute");};
+    proto.saveDlg = function (title, filter) {return saveDialog(title, filter, this);};
     ctor.encode = function (s) {return encodeURIComponent(String(s));};
     ctor.decode = function (s) {return decode(String(s)).replace(/%2F/gi,"/");};
-    ctor.isEncodingAvailable = function (name) {
-      name = String(name).toUpperCase();
-      return /^(UTF-?8|BINARY|ASCII|ISO-8859-1|LATIN1)$/.test(name) ||
-        File.fs === "Windows" && (/^(GBK|CP936|GB2312|WINDOWS-936|GB-2312-80|ISO-IR-58|CHINESE)$/.test(name) ||
-          name === systemEncoding());
-    };
+    ctor.isEncodingAvailable = function (name) {return host("hasEncoding",{encoding:String(name)});};
   });
   var fs = null;
   [File, Folder].forEach(function (ctor) {
@@ -122,25 +153,55 @@
       return fs;
     }});
   });
-  ["desktop","myDocuments","userData","temp","trash","appData","commonFiles","system","startup","appPackage"].forEach(function (name) {
+  ["desktop","myDocuments","userData","temp","trash","appData","commonFiles","commonFiles32","system","startup","appPackage"].forEach(function (name) {
     Object.defineProperty(Folder, name, {get:function () {var p = host("knownFolder",{name:name});return p ? new Folder(p) : null;}});
   });
   Object.defineProperty(Folder,"current",{
     get:function () {return new Folder(host("current"));},
-    set:function (f) {host("setCurrent",{path:f instanceof Folder ? f.fsName : absolute(f)});}
+    set:function (f) {host("setCurrent",{path:pathOf(f)});}
   });
-  Object.defineProperty(File.prototype,"length",{get:function () {
-    var i = host("info",{path:this.fsName});return i ? i.length : 0;
-  }});
+  // "Label:*.jsx;*.js,All files:*.*" (Windows); a Mac's scripts may give a
+  // function, which the system's panel has no use for.
+  function filters(filter) {
+    if (typeof filter !== "string") return [];
+    var list = [], all = false;
+    filter.split(",").forEach(function (one) {
+      var colon = one.lastIndexOf(":"), names = [];
+      one.slice(colon + 1).split(";").forEach(function (pattern) {
+        var name = /^\s*\*?\.([^.\s*?]+)\s*$/.exec(pattern);
+        if (name) names.push(name[1]); else all = all || /\*/.test(pattern);
+      });
+      if (names.length) list.push([colon > 0 ? one.slice(0, colon) : names.join(", "), names]);
+    });
+    return all ? [] : list;
+  }
+  function openDialog(title, filter, several, from) {
+    var p = desktop("pickFile",{title:title,filters:filters(filter),multiple:several === true,folder:from});
+    if (several === true) return p && p.length ? p.map(function (one) {return new File(one);}) : null;
+    return p ? new File(p) : null;
+  }
+  function saveDialog(title, filter, from) {
+    var p = desktop("saveFile",{title:title,filters:filters(filter),folder:from && from.parent ? from.parent.fsName : undefined,
+      name:from ? from.displayName : ""});
+    return p ? new File(p) : null;
+  }
   Folder.selectDialog = function (title) {var p = desktop("folder",{title:title});return p ? new Folder(p) : null;};
-  File.openDialog = function (title) {var p = desktop("pickFile",{title:title});return p ? new File(p) : null;};
+  File.openDialog = function (title, filter, several) {return openDialog(title, filter, several);};
+  File.saveDialog = function (title, filter) {return saveDialog(title, filter);};
   Folder.prototype.selectDlg = function (title) {return Folder.selectDialog(title);};
-  File.prototype.openDlg = function (title) {return File.openDialog(title);};
-  Folder.prototype.create = function () {return fileOp(this,"mkdir");};
-  File.prototype.copy = function (target) {
-    var to = target instanceof File ? target.fsName : absolute(target);
-    return typeof fileOp(this,"copy",{to:to}) === "string";
+  File.prototype.openDlg = function (title, filter, several) {
+    var folder = this.parent;
+    return openDialog(title, filter, several, folder ? folder.fsName : undefined);
   };
+  Folder.prototype.openDlg = function (title, filter, several) {return openDialog(title, filter, several, this.fsName);};
+  Folder.prototype.create = function () {return done(this,"mkdir");};
+  File.prototype.copy = function (target) {
+    var good = typeof fileOp(this,"copy",{to:pathOf(target)}) === "string";
+    if (!good) this.error = this.exists ? IO : NOT_THERE;
+    return good;
+  };
+  File.prototype.createAlias = function (target) {return done(this,"createAlias",{to:pathOf(target)});};
+  File.prototype.print = function () {return false;};
   Folder.prototype.getFiles = function (filter) {
     var files = host("list",{path:this.fsName}).map(function (r) {
       return r.folder ? new Folder(join(this.fsName,r.name)) : new File(join(this.fsName,r.name));
@@ -153,49 +214,153 @@
     var matcher = new RegExp("^" + pattern + "$","i");
     return files.filter(function (f) {return matcher.test(f.displayName);});
   };
+
+  Object.defineProperties(File.prototype, {
+    encoding: {
+      get:function () {return this._encoding === null ? systemEncoding() : this._encoding;},
+      set:function (name) {this._encoding = String(name);}
+    },
+    lineFeed: {
+      get:function () {return this._feed;},
+      set:function (name) {
+        name = String(name).toLowerCase();
+        this._feed = name.charAt(0) === "w" ? "windows" : name.charAt(0) === "m" ? "macintosh" : "unix";
+      }
+    },
+    length: {get:function () {var i = host("info",{path:this.fsName});return i ? i.length : -1;}},
+    eof: {get:function () {return this._mode === null || this._text === null || this._pos >= this._text.length;}}
+  });
+  hide(File.prototype, {type:"????", creator:"????"});
+  function isBinary(file) {return /^binary$/i.test(file.encoding);}
+  // How many bytes `text` takes in the file.
+  function bytes(file, text) {
+    var name = file.encoding.toUpperCase();
+    if (/^(UTF-?16|UCS-?2)/.test(name)) return text.length * 2;
+    if (name === "BINARY" || !/[^\x00-\x7f]/.test(text)) return text.length;
+    var unicode = name === "" || /^UTF-?8$/.test(name), n = text.length;
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charCodeAt(i);
+      // (Half of a pair: two of the four bytes. Of the others Chinese has two.)
+      if (c > 0x7f) n += !unicode ? c > 0xff ? 1 : 0 : c > 0x7ff && (c < 0xd800 || c > 0xdfff) ? 2 : 1;
+    }
+    return n;
+  }
+  function load(file) {
+    if (file._text !== null) return;
+    var value = host("open",{path:file.fsName,mode:"r",encoding:file.encoding});
+    file._text = value === null ? "" : value.text;
+    file._bom = value === null ? 0 : value.bom;
+    file._pos = file._text.length;
+  }
+  // Where in the text `n` bytes from the place `from` are.
+  function further(file, from, n) {
+    var text = file._text;
+    if (isBinary(file) || !/[^\x00-\x7f]/.test(text)) return from + n;
+    while (n > 0 && from < text.length) n -= bytes(file, text.charAt(from++));
+    return from;
+  }
+  function lines(file, text) {return isBinary(file) ? text : text.replace(/\r\n?/g,"\n");}
   File.prototype.open = function (mode) {
     this.close();
-    mode = String(mode || "r").toLowerCase();
-    if (mode === "e") mode = "a";
-    if (!/^[rwa]$/.test(mode)) throw new Error("unknown file mode");
-    var value = host("open",{path:this.fsName,mode:mode,encoding:String(this.encoding)});
-    if (value === null) {this.error = "File or folder does not exist"; return false;}
+    mode = mode === undefined ? "r" : String(mode).toLowerCase();
     this.error = "";
-    this._mode = mode;
-    if (mode === "r" && typeof value === "object") {
-      this.encoding = value.encoding;
-      value = value.text;
+    if (!/^[rwae]$/.test(mode)) {this.error = "Bad argument list"; return false;}
+    var value = null, name = this.encoding;
+    if (mode === "r" || mode === "e") value = host("open",{path:this.fsName,mode:"r",encoding:name});
+    if (value === null && mode === "r") {this.error = this.exists ? IO : NOT_THERE; return false;}
+    if (mode !== "r") {
+      try { host("open",{path:this.fsName,mode:mode === "w" ? "w" : "a"}); } catch (e) { this.error = IO; return false; }
     }
-    this._text = mode === "r" ? value : "";
-    this._pos = 0;
+    if (name === "") this._encoding = value === null ? "UTF-8" : value.encoding;
+    else if (value !== null && value.encoding !== name) this._encoding = value.encoding;
+    hide(this, {_mode:mode, _text:value === null ? null : value.text, _pos:0, _bom:value === null ? 0 : value.bom});
     return true;
   };
-  File.prototype.close = function () { var was = this._mode !== null; this._mode = null; this._text = ""; return was; };
+  File.prototype.close = function () {this._mode = null; this._text = null; return true;};
+  function reads(file) {
+    if (file._mode === null) {file.error = NOT_OPEN; return false;}
+    load(file);
+    if (file._pos < file._text.length) return true;
+    if (file._mode !== "r") file.error = "Attempt to read past EOF";
+    return false;
+  }
+  function moved(file, end) {
+    var text = file._text.slice(file._pos, end);
+    file._pos = end;
+    return text;
+  }
   File.prototype.read = function (n) {
-    if (this._mode !== "r") throw new Error("file is not open for reading");
-    var text = this._text.slice(this._pos,n === undefined ? undefined : this._pos + Math.max(0,n));
-    this._pos += text.length; return text;
+    if (!reads(this)) return "";
+    var text = this._text, end = text.length;
+    if (n !== undefined) {
+      n = Math.max(0, Math.floor(Number(n)) || 0);
+      end = this._pos;
+      // (The two characters that end a line are one.)
+      for (var got = 0; got < n && end < text.length; got = lines(this, text.slice(this._pos, end)).length) {
+        end = Math.min(text.length, end + n - got);
+        if (!isBinary(this) && text.charAt(end - 1) === "\r" && text.charAt(end) === "\n") end++;
+      }
+    }
+    return lines(this, moved(this, end));
   };
   File.prototype.readch = function () {return this.read(1);};
   File.prototype.readln = function () {
-    if (this._mode !== "r") throw new Error("file is not open for reading");
-    var m = /^[^\r\n]*(?:\r\n|\r|\n)?/.exec(this._text.slice(this._pos))[0];
-    this._pos += m.length;return m.replace(/[\r\n]+$/,"");
+    if (!reads(this)) return "";
+    var text = this._text, end = text.indexOf("\n", this._pos), line;
+    if (end < 0) end = text.length;
+    var early = text.slice(this._pos, end).indexOf("\r");
+    if (early >= 0) end = this._pos + early;
+    line = moved(this, end);
+    if (end < text.length) moved(this, end + (text.charAt(end) === "\r" && text.charAt(end + 1) === "\n" ? 2 : 1));
+    return line;
   };
+  // In bytes, as `tell()`. From the end (2) backwards.
   File.prototype.seek = function (pos, mode) {
-    if (this._mode !== "r") return false;
-    var base = mode === 1 ? this._pos : mode === 2 ? this._text.length : 0;
-    this._pos = Math.max(0, Math.min(this._text.length, base + Number(pos)));
+    if (this._mode === null) {this.error = NOT_OPEN; return false;}
+    var size = this.length;
+    pos = Math.floor(Number(pos)) || 0;
+    pos = mode === 1 ? this.tell() + pos : mode === 2 ? size - pos : pos;
+    if (pos < 0 || pos > size) return false;
+    load(this);
+    this._pos = further(this, 0, pos - this._bom);
     return true;
   };
-  File.prototype.tell = function () {return this._pos;};
-  Object.defineProperty(File.prototype,"eof",{get:function () {return this._mode !== "r" || this._pos >= this._text.length;}});
-  File.prototype.write = function () {
-    if (this._mode !== "w" && this._mode !== "a") throw new Error("file is not open for writing");
-    return host("append",{path:this.fsName,text:Array.prototype.join.call(arguments,""),encoding:String(this.encoding)});
+  File.prototype.tell = function () {
+    if (this._mode === null) return -1;
+    // (What is written is in the file at once.)
+    return this._text === null ? this.length : this._bom + bytes(this, this._text.slice(0, this._pos));
   };
+  File.prototype.write = function () {
+    if (this._mode === null || this._mode === "r") {this.error = NOT_OPEN; return false;}
+    return put(this, Array.prototype.join.call(arguments,""));
+  };
+  function feed(file) {
+    var kind = file._feed.charAt(0).toLowerCase();
+    return kind === "w" ? "\r\n" : kind === "m" ? "\r" : "\n";
+  }
+  function put(file, text) {
+    if (!isBinary(file)) text = text.replace(/\r\n?|\n/g, feed(file));
+    var held = file._text;
+    if (held === null || file._pos >= held.length) {
+      host("append",{path:file.fsName,text:text,encoding:file.encoding});
+      if (held !== null) {
+        file._text = held + text;
+        file._pos = file._text.length;
+      }
+      return true;
+    }
+    // Over what is there.
+    held = held.slice(further(file, file._pos, bytes(file, text)));
+    text = file._text.slice(0, file._pos) + text;
+    host("open",{path:file.fsName,mode:"w"});
+    host("append",{path:file.fsName,text:(file._bom ? "\ufeff" : "") + text + held,encoding:file.encoding});
+    file._text = text + held;
+    file._pos = text.length;
+    return true;
+  }
   File.prototype.writeln = function () {
-    return this.write(Array.prototype.join.call(arguments,""),this.lineFeed === "Windows" ? "\r\n" : this.lineFeed === "Macintosh" ? "\r" : "\n");
+    if (this._mode === null || this._mode === "r") {this.error = NOT_OPEN; return false;}
+    return put(this, Array.prototype.join.call(arguments,"") + (isBinary(this) ? feed(this) : "\n"));
   };
   // PlugPlug is implemented by the host. Never load a native library from
   // a script path. Unsupported external objects remain explicit errors.
@@ -213,19 +378,17 @@
   }
   g.ExternalObject = ExternalObject;
 
+  // As AE's: no property comes up in `for (k in socket)`.
   function Socket() {
-    this.connected = false;
-    this.eof = false;
-    this.timeout = 10;
-    this.encoding = "ASCII";
-    this.error = "";
+    if (!(this instanceof Socket)) return new Socket();
+    hide(this, {connected:false, eof:true, error:"", host:"", timeout:10, encoding:"ASCII", _id:null});
   }
   // In a run with windows only what is done at once is done here: for the
   // rest the script waits as it does for a save, and the windows go on.
   function socketCall(client, op, args) {
-    if (op !== "socketOpen") args.id = client._id;
-    args.timeout = Math.floor(client.timeout * 1000);
-    args.binary = /^(binary|ascii)$/i.test(client.encoding);
+    args.id = client._id;
+    args.timeout = Math.max(0, Math.floor(client.timeout * 1000)) || 0;
+    args.encoding = String(client.encoding);
     args.now = g.__interactive === true;
     client.error = "";
     try {
@@ -234,37 +397,67 @@
         args.now = false;
         // It is in the client's hands already.
         delete args.text;
+        if (result.sent !== undefined) args.sent = result.sent;
         if (result.id) args.id = result.id;
         result = desktop(op, args);
       }
       return result;
     } catch (e) { client.error = e.message; return null; }
   }
-  Socket.prototype.open = function (address, encoding) {
-    if (this.connected) this.close();
-    this.encoding = encoding || "ASCII";
-    this.eof = false;
-    this._id = socketCall(this, "socketOpen", {address:String(address)});
-    this.connected = this._id !== null;
-    return this.connected;
-  };
-  Socket.prototype.close = function () {
-    if (!this.connected) return false;
-    this.connected = false;
-    return socketCall(this, "socketClose", {}) === true;
-  };
-  Socket.prototype.write = function (text) {
-    return socketCall(this, "socketWrite", {text:String(text)}) === true;
-  };
-  Socket.prototype.writeln = function (text) { return this.write(String(text) + "\n"); };
-  function socketRead(client, limit, line) {
-    var result = socketCall(client, "socketRead", {limit:limit === undefined ? 1048576 : Number(limit), line:line});
-    if (!result) return "";
-    client.eof = result.eof;
-    return line ? result.text.replace(/\r?\n$/, "") : result.text;
+  function socketIs(client, result, encoding) {
+    hide(client, {_id:result.id, host:result.host, connected:true, eof:false});
+    if (encoding !== undefined) client.encoding = String(encoding);
+    return true;
   }
-  Socket.prototype.read = function (limit) { return socketRead(this, limit, false); };
-  Socket.prototype.readln = function (limit) { return socketRead(this, limit, true); };
+  hide(Socket.prototype, {
+    open:function (address, encoding) {
+      this.close();
+      if (encoding !== undefined) this.encoding = String(encoding);
+      this.host = String(address);
+      var result = socketCall(this, "socketOpen", {address:this.host});
+      return result ? socketIs(this, result) : false;
+    },
+    // A server for the programs of this computer; who comes is the next `poll()`.
+    listen:function (port, encoding) {
+      this.close();
+      var result = socketCall(this, "socketListen", {port:Number(port)});
+      return result ? socketIs(this, result, encoding) : false;
+    },
+    poll:function () {
+      var result = this._id === null ? null : socketCall(this, "socketPoll", {});
+      if (!result) return null;
+      var client = new Socket();
+      client.timeout = this.timeout;
+      socketIs(client, result, this.encoding);
+      return client;
+    },
+    close:function () {
+      if (this._id !== null) socketCall(this, "socketClose", {});
+      hide(this, {_id:null, host:"", connected:false, eof:true, error:""});
+      return true;
+    },
+    write:function () {
+      if (!this.connected) {
+        this.error = "File is not open";
+        return 0;
+      }
+      return socketCall(this, "socketWrite", {text:Array.prototype.join.call(arguments, "")}) || 0;
+    },
+    writeln:function () { return this.write(Array.prototype.join.call(arguments, "") + "\n"); },
+    read:function (limit) { return socketRead(this, limit === undefined ? null : Number(limit), false); },
+    readln:function () { return socketRead(this, null, true); }
+  });
+  function socketRead(client, limit, line) {
+    if (!client.connected) {
+      client.error = "File is not open";
+      return "";
+    }
+    var result = socketCall(client, "socketRead", {limit:limit, line:line});
+    if (!result) return "";
+    if (result.late) client.error = "I/O Timeout";
+    if (result.eof) hide(client, {connected:false, eof:true});
+    return result.text;
+  }
   g.Socket = Socket;
 
   // system.callSystem: runs a shell command and returns its output; needs the
@@ -312,6 +505,9 @@
     });
   });
   g.File = File; g.Folder = Folder; g.ImportOptions = ImportOptions;
+  __lib.named(File.prototype, "File");
+  __lib.named(Folder.prototype, "Folder");
+  __lib.named(ImportOptions.prototype, "ImportOptions");
   // The native engine reads OS paths. A File stringifies as an escaped
   // URI, while relative strings use the engine's script search path.
   if (typeof __hostValue === "function") {
@@ -501,11 +697,21 @@
     var lacks = desktop("save", args);
     if (lacks) $.writeln(lacks);
   };
+  function Settings() {}
+  function Preferences() {}
+  function System() {}
+  [Settings, Preferences, System].forEach(function (Class, i) {
+    var name = ["Settings", "Preferences", "System"][i];
+    g[name] = Class;
+    __lib.named(Class.prototype, name);
+  });
+  Object.setPrototypeOf(g.system, System.prototype);
   g.app.settings = {
     haveSetting:function(s,k) {return host("setting",{section:String(s),key:String(k)}) !== null;},
     getSetting:function(s,k) {var v=host("setting",{section:String(s),key:String(k)});if(v === null) throw Error("unknown setting");return v;},
     saveSetting:function(s,k,v) {host("saveSetting",{section:String(s),key:String(k),value:String(v)});}
   };
+  Object.setPrototypeOf(g.app.settings, Settings.prototype);
   // app.preferences: what scripts check in After Effects' preferences. "Allow
   // Scripts to Write Files and Access Network" reads BAE's own preference, and
   // a script cannot change it. Other preferences a script saves are kept with
@@ -538,6 +744,7 @@
     reload:function() {},
     saveToDisk:function() {}
   };
+  Object.setPrototypeOf(g.app.preferences, Preferences.prototype);
   // What After Effects says of itself, and what BAE looks after by itself.
   var facts = {
     appName:"After Effects", areToolTipsEnabled:true, buildNumber:2, isAnalyticsEnabled:false, isBeta:false,
@@ -633,6 +840,9 @@
     if (!data) throw Error("render queue item was removed");return data;
   }
   function RenderQueue() {}
+  function RQItemCollection() {}
+  function OMCollection() {}
+  function of(Class, object) { return Object.setPrototypeOf(object, Class.prototype); }
 
   // Render Settings and Output Module Settings by AE's names: an
   // enumeration's words and numbers, or what else a value is (AE 26.2.1's
@@ -833,8 +1043,8 @@
     },
     get outputModules() {
       var item = this;
-      return __lib.indexed({add:function () {return item.outputModule(host("queueAddOutput",{id:item._id}));},
-        get length() {return item.numOutputModules;}}, function (i) {return item.outputModule(i);});
+      return __lib.indexed(of(OMCollection, {add:function () {return item.outputModule(host("queueAddOutput",{id:item._id}));},
+        get length() {return item.numOutputModules;}}), function (i) {return item.outputModule(i);});
     },
     duplicate:function () {return queueItem(host("queueDuplicate",{id:this._id}));},
     saveAsTemplate:function (name) {host("queueSaveTemplate",{id:this._id,name:String(name)});},
@@ -868,6 +1078,13 @@
   g.RenderQueue = RenderQueue;
   g.RenderQueueItem = RenderQueueItem;
   g.OutputModule = OutputModule;
+  g.RQItemCollection = RQItemCollection;
+  g.OMCollection = OMCollection;
+  __lib.named(RenderQueue.prototype, "RenderQueue");
+  __lib.named(RenderQueueItem.prototype, "RenderQueueItem");
+  __lib.named(OutputModule.prototype, "OutputModule");
+  __lib.named(RQItemCollection.prototype, "RQItemCollection");
+  __lib.named(OMCollection.prototype, "OMCollection");
   // By item: what a script has called when its status changes.
   var watchers = {};
   function queueItem(id) { return new RenderQueueItem(id); }
@@ -892,8 +1109,8 @@
     get numItems() {return host("queueItems").length;},
     item:function (i) {var r=host("queueItems")[i-1];return r ? queueItem(r.id) : null;},
     get items() {
-      return __lib.indexed({add:function (comp) {return queueItem(host("queueAdd",{comp:comp._p}));},
-        get length() {return queue.numItems;}},function (i) {return queue.item(i);});
+      return __lib.indexed(of(RQItemCollection, {add:function (comp) {return queueItem(host("queueAdd",{comp:comp._p}));},
+        get length() {return queue.numItems;}}),function (i) {return queue.item(i);});
     }
   };
   Object.setPrototypeOf(queue, RenderQueue.prototype);

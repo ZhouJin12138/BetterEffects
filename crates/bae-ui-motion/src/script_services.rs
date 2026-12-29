@@ -5,6 +5,7 @@ mod footage_tests;
 mod sockets;
 #[cfg(test)]
 pub(crate) mod test_app;
+mod text;
 pub use actions::{Requests, keep_project};
 use bae_model::ColdSort as _;
 use std::collections::BTreeMap;
@@ -145,75 +146,6 @@ fn known_folder(name: &str) -> Option<PathBuf> {
     })
 }
 
-/// `File.encoding = "BINARY"`: a character is one byte (0–255), as AE reads
-/// and writes such files.
-fn binary(args: &Value) -> bool {
-    args["encoding"]
-        .as_str()
-        .is_some_and(|e| e.eq_ignore_ascii_case("BINARY"))
-}
-
-#[cfg(windows)]
-fn code_page(args: &Value) -> u32 {
-    let Some(name) = args["encoding"].as_str() else {
-        return bae_platform::code_page::ansi();
-    };
-    match name.to_ascii_uppercase().as_str() {
-        "GBK" | "CP936" | "GB2312" | "WINDOWS-936" | "GB-2312-80" | "ISO-IR-58" | "CHINESE" => 936,
-        "UTF-8" | "UTF8" => 65001,
-        "ASCII" => 20127,
-        "ISO-8859-1" | "LATIN1" => 28591,
-        _ => bae_platform::code_page::ansi(),
-    }
-}
-
-fn read_text(bytes: &[u8], args: &Value) -> Result<Value> {
-    if binary(args) {
-        return Ok(json!(
-            bytes.iter().map(|&b| char::from(b)).collect::<String>()
-        ));
-    }
-    #[cfg(windows)]
-    {
-        let page = code_page(args);
-        if page == 65001 {
-            return Ok(json!(
-                String::from_utf8_lossy(bytes).trim_start_matches('\u{feff}')
-            ));
-        }
-        if let Some(utf8) = bytes.strip_prefix(b"\xEF\xBB\xBF") {
-            return Ok(json!({"encoding":"UTF-8","text":String::from_utf8_lossy(utf8)}));
-        }
-        // ExtendScript probes the first 2 KiB. A multi-byte character
-        // can straddle the boundary of that sample.
-        let sample = &bytes[..bytes.len().min(2048)];
-        if !sample.is_ascii()
-            && !std::str::from_utf8(sample)
-                .is_err_and(|e| e.error_len().is_some() || bytes.len() == sample.len())
-        {
-            return Ok(json!({"encoding":"UTF-8","text":String::from_utf8_lossy(bytes)}));
-        }
-        let text = bae_platform::code_page::decode(page, bytes).map_err(|e| e.to_string())?;
-        Ok(json!(text))
-    }
-    #[cfg(not(windows))]
-    Ok(json!(
-        String::from_utf8_lossy(bytes).trim_start_matches('\u{feff}')
-    ))
-}
-
-fn encode_text(text: &str, args: &Value) -> Result<Vec<u8>> {
-    if binary(args) {
-        return Ok(text.encode_utf16().map(|c| c as u8).collect());
-    }
-    #[cfg(windows)]
-    {
-        bae_platform::code_page::encode(code_page(args), text).map_err(|e| e.to_string())
-    }
-    #[cfg(not(windows))]
-    Ok(text.as_bytes().to_vec())
-}
-
 fn system_time_ms(t: std::io::Result<std::time::SystemTime>) -> Value {
     t.ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
@@ -221,7 +153,8 @@ fn system_time_ms(t: std::io::Result<std::time::SystemTime>) -> Value {
 }
 
 /// Runs `command` with the system shell and returns what it printed, as
-/// ExtendScript's `system.callSystem`.
+/// ExtendScript's `system.callSystem`: on a Mac first what it said of its
+/// errors (AE 26.2.1).
 fn call_system(command: &str) -> Result<Value> {
     let mut cmd = if cfg!(windows) {
         let mut c = std::process::Command::new("cmd");
@@ -238,7 +171,9 @@ fn call_system(command: &str) -> Result<Value> {
         .stdin(std::process::Stdio::null())
         .output()
         .map_err(|e| e.to_string())?;
-    Ok(json!(String::from_utf8_lossy(&out.stdout)))
+    let errors: &[u8] = if cfg!(windows) { &[] } else { &out.stderr };
+    let said = [errors, &out.stdout].concat();
+    Ok(json!(String::from_utf8_lossy(&said)))
 }
 
 /// Length and time of a file, if it is there.
@@ -815,10 +750,10 @@ impl Desktop {
             "parent" => Ok(json!(self.path(args)?.parent())),
             "exists" => {
                 let path = self.path(args)?;
-                Ok(json!(if args["folder"] == true {
-                    path.is_dir()
-                } else {
-                    path.is_file()
+                Ok(json!(match args["folder"].as_bool() {
+                    Some(true) => path.is_dir(),
+                    Some(false) => path.is_file(),
+                    None => path.exists(),
                 }))
             }
             "info" => {
@@ -836,7 +771,8 @@ impl Desktop {
             "list" => {
                 let dir = self.path(args)?;
                 let mut list = Vec::new();
-                for entry in std::fs::read_dir(&dir).map_err(io)?.flatten() {
+                // (A folder that is not there has nothing in it.)
+                for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
                     let name = entry.file_name();
                     // Follows links, as the folder and file objects do.
                     if let Ok(meta) = std::fs::metadata(dir.join(&name)) {
@@ -865,7 +801,7 @@ impl Desktop {
                         if bytes.len() > READ_LIMIT {
                             return Err("script text file exceeds 16 MiB".into());
                         }
-                        read_text(&bytes, args)
+                        Ok(text::read(&bytes, args))
                     }
                     // Like AE, opening succeeds without the preference; the
                     // first write is refused.
@@ -884,7 +820,7 @@ impl Desktop {
             "append" => {
                 self.check_write()?;
                 let text = args["text"].as_str().ok_or("expected text")?;
-                let bytes = encode_text(text, args)?;
+                let bytes = text::bytes(text, args)?;
                 std::fs::OpenOptions::new()
                     .create(true)
                     .append(true)
@@ -918,6 +854,11 @@ impl Desktop {
                     self.resolve(to)
                 };
                 let done = if op == "rename" {
+                    // (The same file when only the case of its name changes.)
+                    let same = |a: &Path, b: &Path| a.canonicalize().ok() == b.canonicalize().ok();
+                    if to.exists() && !same(&from, &to) {
+                        return Ok(json!({"error": "I/O error"}));
+                    }
                     std::fs::rename(&from, &to)
                 } else {
                     std::fs::copy(&from, &to).map(|_| ())
@@ -927,6 +868,43 @@ impl Desktop {
                     Err(e) => json!({"error": e.to_string()}),
                 })
             }
+            "setReadonly" => {
+                self.check_write()?;
+                let path = self.path(args)?;
+                let set = std::fs::metadata(&path).and_then(|now| {
+                    let mut now = now.permissions();
+                    now.set_readonly(args["on"] == true);
+                    std::fs::set_permissions(&path, now)
+                });
+                Ok(json!(set.is_ok()))
+            }
+            // What a link names. (Windows' shortcuts are files of their own kind.)
+            "alias" => {
+                let path = self.path(args)?;
+                Ok(json!(std::fs::read_link(&path).ok().map(|to| {
+                    lexical(&path.parent().unwrap_or(&path).join(to))
+                })))
+            }
+            "createAlias" => {
+                self.check_write()?;
+                let to = self.resolve(args["to"].as_str().ok_or("expected a target")?);
+                #[cfg(unix)]
+                let done = std::os::unix::fs::symlink(&to, self.path(args)?).is_ok();
+                #[cfg(not(unix))]
+                let done = to.as_os_str().is_empty();
+                Ok(json!(done))
+            }
+            "execute" => {
+                self.check_write()?;
+                let path = self.path(args)?;
+                if path.exists() {
+                    bae_platform::open(&path);
+                }
+                Ok(json!(path.exists()))
+            }
+            "hasEncoding" => Ok(json!(text::has(
+                args["encoding"].as_str().unwrap_or_default()
+            ))),
             "callSystem" => {
                 self.check_write()?;
                 call_system(args["command"].as_str().ok_or("expected a command")?)
@@ -1033,7 +1011,8 @@ impl bae_script::ScriptApplication for Desktop {
         args: &Value,
     ) -> Result<Value> {
         match op {
-            "socketOpen" | "socketRead" | "socketWrite" | "socketClose" => {
+            "socketOpen" | "socketListen" | "socketPoll" | "socketRead" | "socketWrite"
+            | "socketClose" => {
                 if op != "socketClose" {
                     self.check_write()?;
                 }
@@ -1129,23 +1108,13 @@ impl bae_script::ScriptApplication for Desktop {
             },
             // From a session (`desktopDialog`); interactive runs show them
             // through their windows (`actions::Actions::perform`).
-            "folder" | "pickFile" => {
+            "folder" | "pickFile" | "saveFile" => {
                 let picker = self.0.picker.lock().unwrap().clone();
-                let picker = picker.ok_or("file dialogs are unavailable")?;
-                let title = args["title"].as_str();
-                Ok(if op == "folder" {
-                    json!(
-                        picker
-                            .0
-                            .pick_folder(title.unwrap_or(bae_ui::tr("Select a folder")))
-                    )
-                } else {
-                    let request = bae_ui::files::OpenRequest {
-                        title: title.unwrap_or(bae_ui::tr("Open")).into(),
-                        ..Default::default()
-                    };
-                    json!(picker.0.open(&request).into_iter().next())
-                })
+                Ok(pick(
+                    &picker.ok_or("file dialogs are unavailable")?,
+                    op,
+                    args,
+                ))
             }
             "menuId" => {
                 let name = args["name"].as_str().ok_or("expected menu title")?;
@@ -1205,6 +1174,47 @@ impl bae_script::ScriptApplication for Desktop {
                 Ok(json!(file))
             }
             _ => self.file(op, args),
+        }
+    }
+}
+
+/// The system's panel a script asks for (`Folder.selectDialog`,
+/// `File.openDialog`, `File.saveDialog`), and what was chosen; null: nothing.
+fn pick(picker: &bae_ui::files::SharedFilePicker, op: &str, args: &Value) -> Value {
+    use bae_ui::tr;
+    let title = |own: &str| args["title"].as_str().unwrap_or(own).to_owned();
+    let filters = args["filters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            let names = f[1]
+                .as_array()?
+                .iter()
+                .filter_map(|n| Some(n.as_str()?.to_owned()));
+            Some((f[0].as_str()?.to_owned(), names.collect()))
+        });
+    let filters = filters.collect();
+    match op {
+        "folder" => json!(picker.0.pick_folder(&title(tr("Select a folder")))),
+        "saveFile" => json!(picker.0.save(&bae_ui::files::SaveRequest {
+            title: title(tr("Save As")),
+            filters,
+            directory: args["folder"].as_str().map(PathBuf::from),
+            file_name: args["name"].as_str().unwrap_or_default().to_owned(),
+        })),
+        _ => {
+            let several = args["multiple"] == true;
+            let chosen = picker.0.open(&bae_ui::files::OpenRequest {
+                title: title(tr("Open")),
+                filters,
+                multiple: several,
+                folders: false,
+            });
+            match several {
+                true => json!(chosen),
+                false => json!(chosen.first()),
+            }
         }
     }
 }
@@ -1336,6 +1346,282 @@ mod file_tests {
         std::fs::write(&file, "\u{e9}").unwrap();
         assert_eq!(read("UTF-8"), json!("\u{e9}"));
         assert_eq!(read("BINARY"), json!("\u{c3}\u{a9}"));
+    }
+
+    /// What a script run with `desktop` comes to.
+    fn says(desktop: Desktop, source: &str) -> String {
+        let defs = Arc::new(bae_app::Registry::<bae_model::EffectDef>::new());
+        let mut commands = bae_script::standard_commands(defs.clone());
+        let run = bae_script::RunScript::standalone(defs).with_application(Arc::new(desktop));
+        commands.register(run).unwrap();
+        let author = bae_model::AuthorId::new("user:test").unwrap();
+        let (mut stage, params) = (Stage::new(), json!({"source": source}));
+        let out = commands.execute(&mut stage, &author, bae_script::RUN_SCRIPT, params);
+        let report = out.unwrap().output;
+        assert_eq!(report["error"], Value::Null, "{report}");
+        report["result"].as_str().unwrap().to_owned()
+    }
+
+    /// `File` and `Folder` as AE 26.2.1 has them: what is there, what goes
+    /// wrong without an error, places in bytes, line ends.
+    #[test]
+    fn a_scripts_files_are_as_in_ae() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().canonicalize().unwrap();
+        let source = r#"
+        var D = new Folder("@@"), F = new File("@@/a b.txt"), said = [];
+        function say() { said.push(Array.prototype.join.call(arguments, " / ").replace(/\r/g, "\\r").replace(/\n/g, "\\n")); }
+        function bytes(file) {
+            var raw = new File(file.fsName); raw.encoding = "BINARY"; raw.open("r");
+            var text = raw.read(); raw.close();
+            return text;
+        }
+        F.encoding = "UTF-8"; F.lineFeed = "Unix";
+        say(F.exists, F.length, F.eof, F.lineFeed, F.type, F.alias, F.readonly, F.tell(), F.seek(0), F.close());
+        say("[" + F.read() + "]", F.error, "[" + F.readln() + "]", F.write("x"), F.error);
+        say(F.open("r"), F.error, F.open("z"), F.error);
+        say(new File(D.fsName).open("r"), new File("@@/no/x").open("w"), new Folder("@@/no").getFiles().length);
+        say(F.open("w"), F.write("one\n", "two\r\n"), F.writeln("dr\u00fc"), F.writeln("a", "b"), F.tell(), F.close(), F.length);
+        F.open("r");
+        say(F.read(2), F.readch(), F.readch(), F.seek(2), F.read(3), F.tell(), F.seek(3, 2), F.tell(), F.read(), F.eof);
+        say(F.seek(1, 1), F.seek(-3, 1), F.tell(), F.seek(99), F.seek(-1), F.tell(), F.seek(8), F.readln(), F.tell(), F.close());
+        F.open("e");
+        say(F.seek(4), F.write("TWO"), F.tell(), F.read(4), F.seek(0, 2), F.write("end"), F.tell(), F.close(), bytes(F));
+        say(F.open("a"), F.tell(), F.write("!"), F.tell(), F.seek(0), F.read(3), F.close());
+        F.open("w"); F.write("abc");
+        say(F.seek(1), F.read(), F.error, F.write("d"), F.close(), bytes(F));
+        var feeds = ["windows", "Macintosh", "unix"];
+        for (var i = 0; i < 3; i++) {
+            F.lineFeed = feeds[i]; F.open("w"); F.write("a\nb\r\nc\rd"); F.writeln("e"); F.close();
+            say(F.lineFeed, bytes(F));
+            F.open("r"); feeds[i] = F.read(); F.close();
+        }
+        say(feeds[0] === feeds[1] && feeds[1] === feeds[2], feeds[0]);
+        F.open("r");
+        var lines = [];
+        while (!F.eof) lines.push(F.readln());
+        say(lines.join(","), F.close());
+        F.encoding = "BINARY"; F.open("w"); F.write("a\nb\r\nc\r\u00ff"); F.close();
+        say(F.length); F.open("r"); say(F.read()); F.close();
+        F.encoding = "UTF-16"; F.open("w"); F.write("a\u00fc\n"); F.close();
+        var G = new File(F.fsName); G.open("r"); say(F.length, G.encoding, G.read(), G.tell()); G.close();
+        var C = new File("@@/c.txt");
+        say(F.copy(C), C.exists, F.copy("@@/no/x.txt"), F.error, C.rename("a b.txt"), C.error, C.name, C.rename("d.txt"), C.name, C.exists);
+        say(new File("@@/zz").rename("y"), new File("@@/zz").remove(), D.remove(), D.error);
+        say(new Folder("@@/sub").create(), D.getFiles().join(",").replace(/[^,]*\//g, ""), D.getFiles("?.txt").length, D.getFiles(function (f) { return f instanceof Folder; }).length);
+        say(new File("@@/sub").exists, File("@@/sub") instanceof Folder, Folder(C.fsName) instanceof File, new Folder(C.fsName).exists);
+        say(C.getRelativeURI(D), F.getRelativeURI("@@/sub") === F.absoluteURI, C.toSource() === 'new File ("' + C.absoluteURI + '")', new File("@@/sub/").fsName === new File("@@/sub").fsName);
+        var P = new File("@@/x"); P.changePath("../y"); say(P.name, P.parent.fsName === D.fsName);
+        C.readonly = true; say(C.readonly, C.open("w"), C.error); C.readonly = false; say(C.readonly, C.remove(), C.exists);
+        said.join("\n");
+        "#;
+        // (JavaScript's own way to write a Windows path.)
+        let folder = folder
+            .to_string_lossy()
+            .replace(r"\\?\", "")
+            .replace('\\', "/");
+        let (d, _prefs) = desktop(true);
+        let said = says(d, &source.replace("@@", &folder));
+        let said: Vec<&str> = said.lines().collect();
+        assert_eq!(
+            said,
+            [
+                "false / -1 / true / unix / ???? / false / false / -1 / false / true",
+                "[] / File is not open / [] / false / File is not open",
+                "false / File or folder does not exist / false / Bad argument list",
+                "false / false / 0",
+                "true / true / true / true / 16 / true / 16",
+                r"on / e / \n / true / e\nt / 5 / true / 13 / ab\n / true",
+                "false / true / 13 / false / false / 13 / true / drü / 13 / true",
+                r"true / true / 7 / \ndrü / true / true / 19 / true / one\nTWO\ndrÃ¼\nab\nend",
+                "true / 19 / true / 20 / true / one / true",
+                "true / bc /  / true / true / abcd",
+                r"windows / a\r\nb\r\nc\r\nde\r\n",
+                r"macintosh / a\rb\rc\rde\r",
+                r"unix / a\nb\nc\nde\n",
+                r"true / a\nb\nc\nde\n",
+                "a,b,c,de / true",
+                "8",
+                r"a\nb\r\nc\rÿ",
+                r"6 / UCS-2LE / aü\n / 6",
+                "true / true / false / I/O error / false / I/O error / c.txt / true / d.txt / true",
+                "false / false / false / I/O error",
+                "true / a%20b.txt,d.txt,sub / 1 / 1",
+                "true / true / true / true",
+                "d.txt / true / true / true",
+                "y / true",
+                "true / false / I/O error",
+                "false / true / false",
+            ]
+        );
+    }
+
+    /// A script and another program: what AE 26.2.1 gave for the same bytes.
+    #[test]
+    fn a_script_talks_to_another_program_as_in_ae() {
+        const PAGE: &str = "HTTP/1.0 200 OK\r\nA: b\r\n\r\ngrü 你好\nline2\r\nline3\rend";
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        // Gives the page to each that asks, and says what it was asked.
+        let server = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for stream in listener.incoming() {
+                let (mut stream, mut request) = (stream.unwrap(), [0; 64]);
+                let n = stream.read(&mut request).unwrap();
+                stream.write_all(PAGE.as_bytes()).unwrap();
+                asked.push(request[..n].to_vec());
+                if request.starts_with(b"end") {
+                    break;
+                }
+            }
+            asked
+        });
+        let source = r#"
+        var said = [];
+        function esc(s) { return s.replace(/\r/g, "\\r").replace(/\n/g, "\\n"); }
+        function ask(encoding, what) {
+            var s = new Socket();
+            s.timeout = 5;
+            if (!s.open("@@", encoding)) throw Error(s.error);
+            s.sent = s.write(what || "get\r\n");
+            return s;
+        }
+        function all(s) {
+            var t = s.read(9999), after = [s.eof, s.connected, s.read(), s.close(), s.host].join(",");
+            said.push(t.length + " " + esc(t) + " " + after);
+        }
+        var fresh = new Socket(), keys = 0;
+        for (var k in fresh) keys++;
+        said.push([keys, fresh.connected, fresh.eof, fresh.timeout, fresh.encoding, fresh.error, fresh.host,
+            fresh.read(), fresh.write("x"), fresh.error, fresh.close(), Socket() instanceof Socket].join(","));
+        all(ask("UTF-8"));
+        all(ask("BINARY"));
+        var s = ask("UTF-8"), lines = [];
+        $.sleep(200);
+        for (var i = 0; i < 4; i++) lines.push("[" + esc(s.readln()) + "]" + (s.eof ? "e" : ""));
+        said.push(lines.join(""));
+        s = ask("UTF-8"); lines = [];
+        for (i = 0; i < 4; i++) lines.push("[" + esc(s.read(9)) + "]");
+        said.push(lines.join(""));
+        s = ask("UTF-8", "end\r\n"); s.read();
+        said.push([s.sent, s.host === "@@", s.open("127.0.0.1:1"), s.connected, s.host, s.error].join(","));
+        said.join("\n");
+        "#;
+        let (d, _prefs) = desktop(true);
+        let said = says(d, &source.replace("@@", &address));
+        let said: Vec<&str> = said.lines().collect();
+        assert_eq!(
+            said,
+            [
+                "0,false,true,10,ASCII,,,,0,File is not open,true,true",
+                r"43 HTTP/1.0 200 OK\nA: b\n\ngrü 你好\nline2\nline3end true,false,,true,",
+                r"53 HTTP/1.0 200 OK\r\nA: b\r\n\r\ngrÃ¼ ä½\u{a0}å¥½\nline2\r\nline3\rend true,false,,true,",
+                r"[HTTP/1.0 200 OK][A: b][\ngrü 你好\nline2\nline3end]e[]e",
+                r"[HTTP/1.0 ][200 OK\nA:][ b\n\ngrü 你][好\nline2\nl]",
+                "4,true,false,false,127.0.0.1:1,Cannot connect to 127.0.0.1:1",
+            ]
+        );
+        let asked = server.join().unwrap();
+        assert_eq!(
+            asked,
+            [&b"get\n"[..], b"get\r\n", b"get\n", b"get\n", b"end\n"]
+        );
+    }
+
+    /// With "Allow Scripts to Write Files and Access Network" off (as it is until somebody turns
+    /// it on) nothing a script does reaches a file or the network: every way to do it, one by one.
+    #[test]
+    fn the_switch_stops_every_way_to_write_and_to_the_network() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().canonicalize().unwrap();
+        std::fs::write(folder.join("a.txt"), "kept").unwrap();
+        std::fs::write(folder.join("b.txt"), "other").unwrap();
+        std::fs::create_dir(folder.join("empty")).unwrap();
+        // A link to a file (Windows lets only some users make one).
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(folder.join("a.txt"), folder.join("link")).is_ok();
+        #[cfg(windows)]
+        let linked =
+            std::os::windows::fs::symlink_file(folder.join("a.txt"), folder.join("link")).is_ok();
+        #[cfg(not(any(unix, windows)))]
+        let linked = false;
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let source = r#"
+        var said = [], A = new File("@@/a.txt");
+        function no(what, f) {
+            var said1;
+            try { said1 = f(); } catch (e) { said1 = e.message; }
+            said.push(what + ": " + said1);
+        }
+        function write(mode, path) {
+            return function () { var f = new File(path); if (!f.open(mode)) return f.error; f.write("x"); f.close(); };
+        }
+        no("a new file", write("w", "@@/new.txt"));
+        no("over a file", write("w", "@@/a.txt"));
+        no("at the end of a file", write("a", "@@/a.txt"));
+        no("in a file", write("e", "@@/a.txt"));
+        no("through a link", write("w", "@@/link"));
+        no("at the end, through a link", write("a", "@@/link"));
+        no("a line", function () { var f = new File("@@/new.txt"); f.open("w"); f.writeln("x"); });
+        no("a new name", function () { return A.rename("c.txt"); });
+        no("the name of another file", function () { return A.rename("b.txt"); });
+        no("a copy", function () { return A.copy("@@/c.txt"); });
+        no("a copy over another file", function () { return A.copy("@@/b.txt"); });
+        no("a file taken away", function () { return A.remove(); });
+        no("a link taken away", function () { return new File("@@/link").remove(); });
+        no("read only", function () { A.readonly = true; });
+        no("a link made", function () { return new File("@@/made").createAlias(A.fsName); });
+        no("opened with the system", function () { return A.execute(); });
+        no("a new folder", function () { return new Folder("@@/sub").create(); });
+        no("a folder taken away", function () { return new Folder("@@/empty").remove(); });
+        no("a folder's new name", function () { return new Folder("@@/empty").rename("full"); });
+        no("a folder opened with the system", function () { return new Folder("@@/empty").execute(); });
+        no("a command", function () { return system.callSystem("echo x > \"@@/new.txt\""); });
+        no("a connection", function () { var s = new Socket(); return s.open("@server") + s.error; });
+        no("a connection by name", function () { var s = new Socket(); return s.open("localhost:@port") + s.error; });
+        no("a server", function () { var s = new Socket(); return s.listen(0) + s.error; });
+        A.open("r");
+        said.push("read: " + A.read());
+        said.join("\n");
+        "#;
+        let named = folder
+            .to_string_lossy()
+            .replace(r"\\?\", "")
+            .replace('\\', "/");
+        let address = server.local_addr().unwrap();
+        let source = source
+            .replace("@server", &address.to_string())
+            .replace("@port", &address.port().to_string())
+            .replace("@@", &named);
+        let (d, _prefs) = desktop(false);
+        let said = says(d, &source);
+        let refused: Vec<_> = said.lines().filter(|s| *s != "read: kept").collect();
+        assert_eq!((refused.len(), said.lines().count()), (24, 25), "{said}");
+        for way in refused {
+            assert!(way.contains("Permission denied"), "{way}");
+        }
+        // Nothing of it happened.
+        let mut there: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name != "link")
+            .collect();
+        there.sort();
+        assert_eq!(there, ["a.txt", "b.txt", "empty"]);
+        assert_eq!(folder.join("link").symlink_metadata().is_ok(), linked);
+        let text = |name| std::fs::read_to_string(folder.join(name)).unwrap();
+        assert_eq!(
+            (text("a.txt"), text("b.txt")),
+            ("kept".into(), "other".into())
+        );
+        let about = std::fs::metadata(folder.join("a.txt")).unwrap();
+        assert!(!about.permissions().readonly());
+        assert_eq!(
+            server.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "nobody came"
+        );
     }
 
     #[test]

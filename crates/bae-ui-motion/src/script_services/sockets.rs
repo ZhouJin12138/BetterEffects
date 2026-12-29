@@ -1,7 +1,8 @@
-//! ExtendScript Socket clients for local companion applications.
+//! ExtendScript's `Socket`: clients, and servers for the programs of this
+//! computer. What is read and written, and when, as in AE 26.2.1.
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{ErrorKind, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -15,6 +16,8 @@ use super::Result;
 const MOST: usize = 64;
 /// A connection to this computer that is accepted or refused is so at once.
 const CONNECT_NOW: Duration = Duration::from_millis(20);
+/// The longest `Socket.timeout`: an answer that is worked out may take minutes.
+const LONGEST: u64 = 3_600_000;
 /// How long a call waits before it looks whether its client was closed: on
 /// Windows closing one does not wake the thread that waits on it.
 const LOOK: Duration = Duration::from_millis(100);
@@ -26,6 +29,8 @@ pub(super) struct Clients(Arc<Mutex<Table>>);
 struct Table {
     next: u64,
     open: BTreeMap<u64, Arc<Client>>,
+    /// The ports scripts listen on.
+    servers: BTreeMap<u64, (u64, TcpListener)>,
     /// The scopes that close their clients when they end.
     scopes: BTreeSet<u64>,
 }
@@ -64,6 +69,144 @@ impl Wait {
     }
 }
 
+/// `Socket.encoding`: which bytes are which characters.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Encoding {
+    /// A character is a byte. The only one that keeps `\r`: with the others a
+    /// script sees and sends lines that end in `\n`.
+    Binary,
+    /// As [`Encoding::Binary`], for Western European text.
+    Latin,
+    Ascii,
+    Utf8,
+    /// Low byte first.
+    Utf16,
+    #[cfg(any(windows, target_os = "macos"))]
+    Page(u32),
+}
+
+impl Encoding {
+    fn of(args: &Value) -> Self {
+        let name = args["encoding"].as_str().unwrap_or("ASCII");
+        match name.to_ascii_uppercase().as_str() {
+            "BINARY" => Self::Binary,
+            "ASCII" | "US-ASCII" => Self::Ascii,
+            "UTF-8" | "UTF8" => Self::Utf8,
+            "UTF-16" | "UTF16" | "UTF-16LE" | "UCS-2" => Self::Utf16,
+            "ISO-8859-1" | "LATIN1" | "WINDOWS-1252" | "CP1252" => Self::Latin,
+            #[cfg(any(windows, target_os = "macos"))]
+            name => bae_platform::code_page::named(name).map_or(Self::Utf8, Self::Page),
+            #[cfg(not(any(windows, target_os = "macos")))]
+            _ => Self::Utf8,
+        }
+    }
+
+    /// The first character of `bytes` and how many it takes. `None`: the rest
+    /// of it is still to come (`ended`: is not).
+    fn next(self, bytes: &[u8], ended: bool) -> Option<(usize, char)> {
+        const NONE: char = char::REPLACEMENT_CHARACTER;
+        let first = *bytes.first()?;
+        let missing = |n: usize| ended.then_some((n.min(bytes.len()), NONE));
+        match self {
+            Self::Binary | Self::Latin => Some((1, first.into())),
+            Self::Ascii if first.is_ascii() => Some((1, first.into())),
+            Self::Ascii => Some((1, NONE)),
+            Self::Utf8 => {
+                let head = &bytes[..bytes.len().min(4)];
+                let (whole, wrong) = match std::str::from_utf8(head) {
+                    Ok(text) => (text, None),
+                    Err(e) => {
+                        let text = std::str::from_utf8(&head[..e.valid_up_to()]);
+                        (text.unwrap_or_default(), Some(e.error_len()))
+                    }
+                };
+                match (whole.chars().next(), wrong) {
+                    (Some(c), _) => Some((c.len_utf8(), c)),
+                    (None, Some(Some(n))) => Some((n, NONE)),
+                    (None, _) => missing(head.len()),
+                }
+            }
+            Self::Utf16 => {
+                let unit =
+                    |at: usize| Some(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?]));
+                let Some(high) = unit(0) else {
+                    return missing(2);
+                };
+                if !(0xD800..0xDC00).contains(&high) {
+                    return Some((2, char::from_u32(high.into()).unwrap_or(NONE)));
+                }
+                let Some(low) = unit(2) else {
+                    return missing(4);
+                };
+                match char::decode_utf16([high, low]).next() {
+                    Some(Ok(c)) => Some((4, c)),
+                    _ => Some((2, NONE)),
+                }
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            Self::Page(page) => {
+                if first.is_ascii() {
+                    return Some((1, first.into()));
+                }
+                // Chinese, Japanese and Korean: two bytes are a character.
+                // (Windows makes something of the first alone; a Mac does not.)
+                let two = matches!(page, 932 | 936 | 949 | 950);
+                let sizes = if cfg!(windows) {
+                    1 + usize::from(two)..=1 + usize::from(two)
+                } else {
+                    1..=2
+                };
+                for n in sizes {
+                    let Some(one) = bytes.get(..n) else {
+                        return missing(n);
+                    };
+                    let text = bae_platform::code_page::decode(page, one);
+                    if let Some(c) = text.ok().and_then(|text| text.chars().next()) {
+                        return Some((n, c));
+                    }
+                }
+                Some((1, NONE))
+            }
+        }
+    }
+
+    fn bytes(self, text: &str) -> Vec<u8> {
+        if self == Self::Binary {
+            return text.encode_utf16().map(|c| c as u8).collect();
+        }
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let up_to = |last: u32| {
+            let byte = |c: char| if u32::from(c) <= last { c as u8 } else { b'?' };
+            text.chars().map(byte).collect()
+        };
+        match self {
+            Self::Binary | Self::Utf8 => text.into_bytes(),
+            Self::Ascii => up_to(0x7f),
+            Self::Latin => up_to(0xff),
+            Self::Utf16 => text.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+            #[cfg(any(windows, target_os = "macos"))]
+            Self::Page(page) => {
+                bae_platform::code_page::encode(page, &text).unwrap_or_else(|_| up_to(0x7f))
+            }
+        }
+    }
+}
+
+/// Where `address` (`name:port`) may be. `None`: it has to be asked for.
+fn known(address: &str) -> Option<Vec<SocketAddr>> {
+    if let Ok(one) = address.parse() {
+        return Some(vec![one]);
+    }
+    let (name, port) = address.rsplit_once(':')?;
+    let port: u16 = port.parse().ok()?;
+    let here = [
+        (Ipv4Addr::LOCALHOST, port).into(),
+        (Ipv6Addr::LOCALHOST, port).into(),
+    ];
+    name.eq_ignore_ascii_case("localhost")
+        .then(|| here.to_vec())
+}
+
 fn text(error: std::io::Error) -> String {
     error.to_string()
 }
@@ -78,37 +221,35 @@ impl Clients {
     /// has to. `scope`: the script; its clients are closed when it ends.
     pub fn call(&self, scope: Option<&RunScope>, op: &str, args: &Value) -> Result<Value> {
         let millis = args["timeout"].as_u64().ok_or("invalid timeout")?;
-        let timeout = Duration::from_millis(millis.clamp(1, 30000));
+        let timeout = Duration::from_millis(millis.clamp(1, LONGEST));
         let now = args["now"] == true;
         let wait = match now {
             true => Wait::No,
             false => Wait::Until(Instant::now() + timeout),
         };
-        if op == "socketOpen" {
-            let timeout = if now {
-                timeout.min(CONNECT_NOW)
-            } else {
-                timeout
-            };
-            return self.open(scope, args, timeout, now);
+        match op {
+            "socketOpen" => return self.open(scope, args, wait),
+            "socketListen" => return self.listen(scope.ok_or("no script")?, args),
+            _ => {}
         }
         let id = args["id"].as_u64().ok_or("missing socket")?;
-        if op == "socketClose" {
-            return Ok(self.close(id).into());
+        match op {
+            "socketClose" => return Ok(self.close(id).into()),
+            "socketPoll" => return self.poll(id),
+            _ => {}
         }
         let client = self.client(id).ok_or("socket is closed")?;
-        let binary = args["binary"] == true;
         let done = if op == "socketWrite" {
-            let data = match args["text"].as_str() {
-                None => Vec::new(),
-                Some(text) if binary => text.chars().map(|c| c as u8).collect(),
-                Some(text) => text.as_bytes().to_vec(),
-            };
-            client.write(&data, wait)?.then_some(Value::Bool(true))
+            // (Without a text: what an earlier call left to send.)
+            let text = args["text"].as_str().unwrap_or_default();
+            let data = Encoding::of(args).bytes(text);
+            let sent = args["sent"].as_u64().unwrap_or(data.len() as u64);
+            match client.write(&data, wait)? {
+                true => Some(sent.into()),
+                false => return Ok(json!({"waits": true, "sent": sent})),
+            }
         } else {
-            let limit = args["limit"].as_u64().ok_or("invalid read length")?;
-            let limit = limit.min(1024 * 1024) as usize;
-            client.read(limit, args["line"] == true, binary, wait)?
+            client.read(args, wait)?
         };
         Ok(done.unwrap_or_else(|| json!({"waits": true})))
     }
@@ -118,56 +259,84 @@ impl Clients {
     }
 
     /// Connects a new client, or the one `args.id` that is still to be.
-    fn open(
-        &self,
-        scope: Option<&RunScope>,
-        args: &Value,
-        timeout: Duration,
-        now: bool,
-    ) -> Result<Value> {
+    fn open(&self, scope: Option<&RunScope>, args: &Value, wait: Wait) -> Result<Value> {
         let address = args["address"].as_str().ok_or("missing address")?;
-        let address: SocketAddr = address
-            .replacen("localhost:", "127.0.0.1:", 1)
-            .parse()
-            .map_err(|_| "expected a local address and port")?;
-        if !address.ip().is_loopback() {
-            return Err("only loopback connections are supported".into());
-        }
+        let cannot = || format!("Cannot connect to {address}");
         let id = match args["id"].as_u64() {
             Some(id) => id,
-            None => self.add(scope.ok_or("no script")?)?,
+            None => self.add(scope.ok_or("no script")?, None)?,
         };
         let client = self.client(id).ok_or("socket is closed")?;
-        match TcpStream::connect_timeout(&address, timeout) {
-            Ok(stream) => {
-                let _ = client.stream.set(stream);
-                Ok(id.into())
+        let waits = || json!({"waits": true, "id": id});
+        let places = match (known(address), wait) {
+            (Some(places), _) => places,
+            // The name server is far away.
+            (None, Wait::No) => return Ok(waits()),
+            (None, _) => address.to_socket_addrs().into_iter().flatten().collect(),
+        };
+        for place in places {
+            let time = match wait {
+                Wait::No => CONNECT_NOW,
+                Wait::Until(until) => until.saturating_duration_since(Instant::now()),
+            };
+            if time.is_zero() || client.is_closed() {
+                break;
             }
-            Err(error) if now && is_timeout(&error) => Ok(json!({"waits": true, "id": id})),
-            Err(error) => {
-                self.close(id);
-                Err(text(error))
+            match TcpStream::connect_timeout(&place, time) {
+                Ok(stream) => {
+                    let host = stream.peer_addr().unwrap_or(place).to_string();
+                    let _ = client.stream.set(stream);
+                    return Ok(json!({"id": id, "host": host}));
+                }
+                Err(error) if matches!(wait, Wait::No) && is_timeout(&error) => return Ok(waits()),
+                Err(_) => {}
             }
         }
+        self.close(id);
+        Err(cannot())
     }
 
-    fn add(&self, scope: &RunScope) -> Result<u64> {
+    /// Listens on a port of this computer, for its own programs only.
+    fn listen(&self, scope: &RunScope, args: &Value) -> Result<Value> {
+        let port = args["port"]
+            .as_u64()
+            .and_then(|port| u16::try_from(port).ok());
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port.ok_or("I/O error")?));
+        let listener = listener.map_err(|_| "I/O error")?;
+        listener.set_nonblocking(true).map_err(text)?;
+        let host = listener.local_addr().map_err(text)?.to_string();
+        Ok(json!({"id": self.add(scope, Some(listener))?, "host": host}))
+    }
+
+    /// The next program that came to the server `id`; null: none.
+    fn poll(&self, id: u64) -> Result<Value> {
         let mut table = self.0.lock().unwrap();
-        if table.open.len() >= MOST {
+        let (scope, listener) = table.servers.get(&id).ok_or("socket is closed")?;
+        let (scope, (stream, peer)) = match listener.accept() {
+            Ok(came) => (*scope, came),
+            Err(e) if is_timeout(&e) => return Ok(Value::Null),
+            Err(e) => return Err(text(e)),
+        };
+        table.next += 1;
+        let id = table.next;
+        table
+            .open
+            .insert(id, Arc::new(Client::new(scope, Some(stream))));
+        Ok(json!({"id": id, "host": peer.to_string()}))
+    }
+
+    fn add(&self, scope: &RunScope, server: Option<TcpListener>) -> Result<u64> {
+        let mut table = self.0.lock().unwrap();
+        if table.open.len() + table.servers.len() >= MOST {
             return Err("too many open sockets".into());
         }
         table.next += 1;
         let id = table.next;
         let scope_id = scope.id();
-        table.open.insert(
-            id,
-            Arc::new(Client {
-                scope: scope_id,
-                stream: OnceLock::new(),
-                io: Mutex::default(),
-                closed: AtomicBool::new(false),
-            }),
-        );
+        match server {
+            Some(listener) => drop(table.servers.insert(id, (scope_id, listener))),
+            None => drop(table.open.insert(id, Arc::new(Client::new(scope_id, None)))),
+        }
         if table.scopes.insert(scope_id) {
             let clients = Arc::downgrade(&self.0);
             scope.on_end(move || {
@@ -180,13 +349,15 @@ impl Clients {
     }
 
     fn close(&self, id: u64) -> bool {
-        let client = self.0.lock().unwrap().open.remove(&id);
-        client.is_some_and(|client| client.shut_down())
+        let mut table = self.0.lock().unwrap();
+        let client = table.open.remove(&id);
+        table.servers.remove(&id).is_some() || client.is_some_and(|client| client.shut_down())
     }
 
     fn end(&self, scope: u64) {
         let mut table = self.0.lock().unwrap();
         table.scopes.remove(&scope);
+        table.servers.retain(|_, (of, _)| *of != scope);
         table.open.retain(|_, client| {
             let stays = client.scope != scope;
             if !stays {
@@ -198,6 +369,15 @@ impl Clients {
 }
 
 impl Client {
+    fn new(scope: u64, stream: Option<TcpStream>) -> Self {
+        Client {
+            scope,
+            stream: stream.map(OnceLock::from).unwrap_or_default(),
+            io: Mutex::default(),
+            closed: AtomicBool::new(false),
+        }
+    }
+
     /// Also ends a call that waits on another thread.
     fn shut_down(&self) -> bool {
         self.closed.store(true, Ordering::Release);
@@ -257,58 +437,67 @@ impl Client {
         Ok(true)
     }
 
-    /// What was received, at most `limit` bytes, up to the end of a `line`.
-    /// `None`: nothing yet. What is not returned, for a timeout too, comes with
-    /// the next call.
-    fn read(&self, limit: usize, line: bool, binary: bool, wait: Wait) -> Result<Option<Value>> {
+    /// `Socket.read` and `readln`, as in AE: `limit` characters, or without one
+    /// what there is; a `line` without its end. In place of an empty line come
+    /// its end and what there is after it: a script that reads an answer by
+    /// lines has the body with the line that ends the header. When the time is
+    /// up, what has come by then (`late`). `None`: it would have to wait.
+    fn read(&self, args: &Value, wait: Wait) -> Result<Option<Value>> {
+        let encoding = Encoding::of(args);
+        let line = args["line"] == true;
+        let limit = args["limit"].as_f64().filter(|_| !line);
+        let most = limit.map_or(usize::MAX, |n| n.max(0.0) as usize);
         let stream = self.stream()?;
         let mut io = self.io.lock().unwrap();
-        let mut chunk = [0; 16 * 1024];
-        loop {
-            let have = io.input.len().min(limit);
-            let end = io.input[..have].iter().position(|b| *b == b'\n');
-            let mut take = match line {
-                true => end.map(|at| at + 1).or((have == limit).then_some(have)),
-                false => (have > 0 || limit == 0).then_some(have),
-            };
-            if io.ended {
-                take = take.or(Some(have));
-            }
-            if let Some(mut n) = take {
-                if !binary && let Err(e) = std::str::from_utf8(&io.input[..n]) {
-                    if e.error_len().is_some() || io.ended || line {
-                        io.input.drain(..n);
-                        return Err(e.to_string());
-                    }
-                    // The rest of the last character is still to come, or is
-                    // beyond the limit: one is always read.
-                    n = e.valid_up_to();
-                    if n == 0 && have == limit {
-                        n = (have + 1..=io.input.len().min(have + 3))
-                            .find(|n| std::str::from_utf8(&io.input[..*n]).is_ok())
-                            .unwrap_or(0);
-                    }
+        let mut chunk = vec![0; 64 << 10];
+        let (mut text, mut count, mut at) = (String::new(), 0, 0);
+        let (mut done, mut late) = (false, false);
+        while !done {
+            while count < most
+                && let Some((n, c)) = encoding.next(&io.input[at..], io.ended)
+            {
+                at += n;
+                if c == '\r' && (line || encoding != Encoding::Binary) {
+                    continue;
                 }
-                if n > 0 || io.ended || limit == 0 {
-                    let data: Vec<u8> = io.input.drain(..n).collect();
-                    let eof = limit > 0 && n == 0;
-                    let text = match binary {
-                        true => data.into_iter().map(char::from).collect(),
-                        false => String::from_utf8(data).map_err(|e| e.to_string())?,
-                    };
-                    return Ok(Some(json!({"text": text, "eof": eof})));
+                if line && c == '\n' && count > 0 && !text.starts_with('\n') {
+                    done = true;
+                    break;
                 }
+                text.push(c);
+                count += 1;
             }
-            match Self::receive(stream, &mut chunk, wait) {
+            done |= count >= most || io.ended;
+            done |= count > 0
+                && if line {
+                    text.starts_with('\n')
+                } else {
+                    limit.is_none()
+                };
+            // Everything is read: whether that was the end shows at once.
+            let look = done && at == io.input.len() && !io.ended;
+            if done && !look {
+                break;
+            }
+            match Self::receive(stream, &mut chunk, if look { Wait::No } else { wait }) {
                 Ok(0) => io.ended = true,
-                Err(_) if self.is_closed() => io.ended = true,
                 Ok(n) => io.input.extend_from_slice(&chunk[..n]),
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) if is_timeout(&e) && matches!(wait, Wait::No) => return Ok(None),
-                Err(e) if is_timeout(&e) && !wait.is_over() => {}
-                Err(e) => return Err(text(e)),
+                Err(e) if is_timeout(&e) && !self.is_closed() => {
+                    if !look && matches!(wait, Wait::No) {
+                        return Ok(None);
+                    }
+                    late = !look && wait.is_over();
+                    done |= late;
+                }
+                // Closed here, or broken off by the other side.
+                Err(_) => io.ended = true,
             }
         }
+        io.input.drain(..at);
+        let eof = io.ended && io.input.is_empty();
+        let late = late && (line || limit.is_some());
+        Ok(Some(json!({"text": text, "eof": eof, "late": late})))
     }
 }
 
@@ -332,7 +521,7 @@ mod tests {
                 clients: Clients::default(),
                 scope: RunScope::default(),
                 listener,
-                args: json!({"address": address, "timeout": 2000, "limit": 64}),
+                args: json!({"address": address, "timeout": 2000, "encoding": "UTF-8"}),
             }
         }
 
@@ -347,7 +536,9 @@ mod tests {
         /// Connects; the script's calls are to this client from now on.
         fn connect(&mut self) -> TcpStream {
             self.args["id"] = Value::Null;
-            self.args["id"] = self.call("socketOpen", json!({})).unwrap();
+            let opened = self.call("socketOpen", json!({})).unwrap();
+            assert_eq!(opened["host"], self.args["address"]);
+            self.args["id"] = opened["id"].clone();
             self.listener.accept().unwrap().0
         }
 
@@ -362,41 +553,141 @@ mod tests {
         let mut peer = script.connect();
         peer.write_all(b"ok\r\n\x80\xff").unwrap();
         let read = |more| script.call("socketRead", more);
-        assert_eq!(read(json!({"line": true})).unwrap()["text"], "ok\r\n");
-        assert_eq!(read(json!({"binary": true})).unwrap()["text"], "\u{0080}ÿ");
-        script.call("socketWrite", json!({"text": "test"})).unwrap();
+        assert_eq!(read(json!({"line": true})).unwrap()["text"], "ok");
+        let bytes = read(json!({"encoding": "BINARY"})).unwrap();
+        assert_eq!(bytes["text"], "\u{0080}ÿ");
+        assert_eq!(
+            script.call("socketWrite", json!({"text": "test"})).unwrap(),
+            4
+        );
         let mut bytes = [0; 4];
         peer.read_exact(&mut bytes).unwrap();
         assert_eq!(&bytes, b"test");
         assert_eq!(script.call("socketClose", json!({})).unwrap(), true);
         assert!(read(json!({})).is_err());
-        let elsewhere = json!({"address": "192.0.2.1:80", "id": null});
-        assert!(script.call("socketOpen", elsewhere).is_err());
     }
 
-    /// A line that is not all there when the time is up is not lost, nor is
-    /// half of a character.
+    /// What the bytes of each encoding are, and which lines go over the wire
+    /// (AE 26.2.1; `\r` only as it is with `BINARY`).
     #[test]
-    fn what_came_before_a_timeout_is_read_later() {
+    fn text_and_bytes_are_as_in_ae() {
+        let bytes =
+            |encoding: &str, text: &str| Encoding::of(&json!({"encoding": encoding})).bytes(text);
+        let text = "a\r\nb\nc\rdü你";
+        assert_eq!(bytes("UTF-8", text), "a\nb\nc\ndü你".as_bytes());
+        assert_eq!(bytes("BINARY", text), b"a\r\nb\nc\rd\xfc\x60");
+        assert_eq!(bytes("ASCII", text), b"a\nb\nc\nd??");
+        assert_eq!(bytes("windows-1252", text), b"a\nb\nc\nd\xfc?");
+        assert_eq!(bytes("UTF-16", "aü你"), b"a\0\xfc\0\x60\x4f");
+        let read = |encoding: &str, bytes: &[u8]| {
+            let encoding = Encoding::of(&json!({"encoding": encoding}));
+            let (mut at, mut text) = (0, String::new());
+            while let Some((n, c)) = encoding.next(&bytes[at..], true) {
+                at += n;
+                text.push(c);
+            }
+            text
+        };
+        assert_eq!(
+            read("UTF-8", b"\xc3\xbc\xffa\xe4\xbd"),
+            "ü\u{fffd}a\u{fffd}"
+        );
+        assert_eq!(read("ASCII", b"g\xc3\xbc"), "g\u{fffd}\u{fffd}");
+        assert_eq!(read("BINARY", b"g\xc3\xbc"), "gÃ¼");
+        assert_eq!(read("UTF-16", b"a\0\x60\x4f\x3d\xd8\x00\xde"), "a你😀");
+        // Half of a character is waited for.
+        let half = |encoding: &str, bytes: &[u8]| {
+            Encoding::of(&json!({"encoding": encoding})).next(bytes, false)
+        };
+        assert_eq!(half("UTF-8", b"\xe4\xbd"), None);
+        assert_eq!(half("UTF-16", b"\x3d\xd8"), None);
+    }
+
+    /// A program of this computer comes to a script's server.
+    #[test]
+    fn a_script_listens_and_answers() {
+        let mut script = Script::new();
+        let served = script.call("socketListen", json!({"port": 0})).unwrap();
+        let server = json!({"id": served["id"]});
+        assert_eq!(
+            script.call("socketPoll", server.clone()).unwrap(),
+            Value::Null
+        );
+        let address = served["host"].as_str().unwrap();
+        assert!(address.starts_with("127.0.0.1:"));
+        let mut peer = TcpStream::connect(address).unwrap();
+        peer.write_all(b"GET /\r\n\r\n").unwrap();
+        let came = loop {
+            match script.call("socketPoll", server.clone()).unwrap() {
+                Value::Null => std::thread::sleep(Duration::from_millis(1)),
+                came => break came,
+            }
+        };
+        assert_eq!(came["host"], peer.local_addr().unwrap().to_string());
+        script.args["id"] = came["id"].clone();
+        assert_eq!(
+            script.call("socketRead", json!({"line": true})).unwrap()["text"],
+            "GET /"
+        );
+        script.call("socketWrite", json!({"text": "here"})).unwrap();
+        script.call("socketClose", json!({})).unwrap();
+        let mut answer = String::new();
+        peer.read_to_string(&mut answer).unwrap();
+        assert_eq!(answer, "here");
+        // The port is free again when the script ends.
+        script.scope = RunScope::default();
+        assert!(script.call("socketPoll", server).is_err());
+        assert!(TcpStream::connect(address).is_err());
+    }
+
+    /// Names are looked for, and an address nobody answers at says so as AE does.
+    #[test]
+    fn where_nothing_is_cannot_be_connected_to() {
+        let script = Script::new();
+        let open = |address: &str| {
+            let there = json!({"address": address, "id": null, "timeout": 1000});
+            script.call("socketOpen", there).map(|_| ())
+        };
+        let port = script.listener.local_addr().unwrap().port();
+        assert_eq!(open(&format!("localhost:{port}")), Ok(()));
+        for nowhere in ["127.0.0.1:1", "nobody.invalid:80", "localhost", "", "a:b"] {
+            assert_eq!(open(nowhere), Err(format!("Cannot connect to {nowhere}")));
+        }
+        assert_eq!(script.open(), 1);
+        // What has to be asked for is asked on another thread.
+        let far = json!({"address": "nobody.invalid:80", "id": null, "now": true});
+        assert_eq!(script.call("socketOpen", far).unwrap()["waits"], true);
+    }
+
+    /// What has come when the time is up is given; half of a character is not
+    /// lost, and an empty line comes with what follows.
+    #[test]
+    fn what_came_before_a_timeout_is_given() {
         let mut script = Script::new();
         let mut peer = script.connect();
-        let read = |more| script.call("socketRead", more);
+        let read = |more| script.call("socketRead", more).unwrap();
+        let answer = |text: &str, late: bool| json!({"text": text, "eof": false, "late": late});
         peer.write_all("status: 准备".as_bytes()).unwrap();
-        assert!(read(json!({"line": true, "timeout": 60})).is_err());
-        peer.write_all("好了\nnext \u{7f8e}".as_bytes()).unwrap();
-        assert_eq!(
-            read(json!({"line": true})).unwrap()["text"],
-            "status: 准备好了\n"
-        );
-        assert_eq!(read(json!({"limit": 6})).unwrap()["text"], "next ");
+        let line = |timeout: u64| read(json!({"line": true, "timeout": timeout}));
+        assert_eq!(line(60), answer("status: 准备", true));
+        peer.write_all("好了\r\nnext \u{7f8e}".as_bytes()).unwrap();
+        assert_eq!(line(2000), answer("好了", false));
+        assert_eq!(read(json!({"limit": 5})), answer("next ", false));
         peer.write_all(b"\xe6\x9c").unwrap();
-        assert_eq!(read(json!({})).unwrap()["text"], "\u{7f8e}");
-        assert!(read(json!({"timeout": 60})).is_err());
+        assert_eq!(
+            read(json!({"limit": 2, "timeout": 60})),
+            answer("\u{7f8e}", true)
+        );
+        assert_eq!(read(json!({"timeout": 60})), answer("", false));
         peer.write_all(b"\xaf").unwrap();
-        // One character, whatever the limit.
-        assert_eq!(read(json!({"limit": 1})).unwrap()["text"], "\u{672f}");
+        assert_eq!(read(json!({"limit": 1})), answer("\u{672f}", false));
+        peer.write_all(b"\r\nthe body\nof it").unwrap();
+        assert_eq!(line(2000), answer("\nthe body\nof it", false));
+        peer.write_all(b"last").unwrap();
         drop(peer);
-        assert_eq!(read(json!({})).unwrap(), json!({"text": "", "eof": true}));
+        let last = json!({"text": "last", "eof": true, "late": false});
+        assert_eq!(read(json!({"limit": 99})), last);
+        assert_eq!(read(json!({}))["eof"], true);
     }
 
     /// `now` never waits; another thread then does. What was left to send is
@@ -421,16 +712,16 @@ mod tests {
         let mut large = "0123456789".repeat(1 << 20);
         let write = json!({"now": true, "text": large});
         let mut times = 1;
-        while now("socketWrite", write.clone()) != waits {
+        while now("socketWrite", write.clone())["waits"] != true {
             times += 1;
             assert!(times < 10, "all of it was taken");
         }
         large = large.repeat(times);
         std::thread::scope(|scope| {
-            let sending = scope.spawn(|| now("socketWrite", json!({})));
+            let sending = scope.spawn(|| now("socketWrite", json!({"sent": 7})));
             let mut got = vec![0; large.len()];
             peer.read_exact(&mut got).unwrap();
-            assert_eq!(sending.join().unwrap(), true);
+            assert_eq!(sending.join().unwrap(), 7);
             assert_eq!(got, large.as_bytes());
         });
     }

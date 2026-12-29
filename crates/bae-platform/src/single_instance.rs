@@ -9,7 +9,7 @@
 //! A later launch hands its paths to the running instance and exits
 //! ([`forward`]; the running one listens with [`SingleInstance::serve`]): a
 //! local socket `<state dir>/<name>.sock` on Unix, a named pipe for the
-//! current session on Windows. Paths travel as the OS stores them (bytes on
+//! current session on Windows. Only programs of the same user are listened to. Paths travel as the OS stores them (bytes on
 //! Unix, UTF-16 on Windows), each followed by a 0.
 
 use std::fs::{File, OpenOptions};
@@ -162,12 +162,19 @@ impl Channel {
         // Left by an instance that crashed: this one holds the lock now.
         let _ = std::fs::remove_file(&self.0);
         let listener = UnixListener::bind(&self.0)?;
+        // (Whoever else may look into the folder has nothing to say here.)
+        let own = std::os::unix::fs::PermissionsExt::from_mode(0o600);
+        std::fs::set_permissions(&self.0, own)?;
         std::thread::Builder::new()
             .name("bae-single-instance".into())
             .spawn(move || {
                 for mut stream in listener.incoming().flatten() {
                     if stop.load(Ordering::Acquire) {
                         return;
+                    }
+                    if !same_user(&stream) {
+                        tracing::warn!("another user's program tried to hand something over");
+                        continue;
                     }
                     let mut message = Vec::new();
                     if stream.read_to_end(&mut message).is_ok() {
@@ -180,6 +187,30 @@ impl Channel {
     fn send(&self, message: &[u8]) -> io::Result<()> {
         std::os::unix::net::UnixStream::connect(&self.0)?.write_all(message)
     }
+}
+
+/// Whether the program at the other end is of this process's user.
+#[cfg(unix)]
+fn same_user(stream: &std::os::unix::net::UnixStream) -> bool {
+    use std::os::fd::AsRawFd as _;
+    let fd = stream.as_raw_fd();
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    // SAFETY: a live socket; the call writes at most `size` bytes of the structure.
+    let user = unsafe {
+        let mut peer: libc::ucred = std::mem::zeroed();
+        let mut size = size_of::<libc::ucred>() as libc::socklen_t;
+        let to = (&raw mut peer).cast();
+        (libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_PEERCRED, to, &mut size) == 0)
+            .then_some(peer.uid)
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    // SAFETY: a live socket; the call writes the two numbers.
+    let user = unsafe {
+        let (mut user, mut group) = (0, 0);
+        (libc::getpeereid(fd, &mut user, &mut group) == 0).then_some(user)
+    };
+    // SAFETY: a plain question.
+    user == Some(unsafe { libc::geteuid() })
 }
 
 #[cfg(unix)]
@@ -242,8 +273,14 @@ impl Channel {
                             return;
                         }
                     };
-                    let mut message = Vec::new();
-                    if connected && File::from(current).read_to_end(&mut message).is_ok() {
+                    let (mut current, mut message) = (File::from(current), Vec::new());
+                    if connected && current.read_to_end(&mut message).is_ok() {
+                        // (Windows knows who it is once something came; nothing asks for nothing
+                        // but the window.)
+                        if !message.is_empty() && !same_user(&current) {
+                            tracing::warn!("another user's program tried to hand something over");
+                            continue;
+                        }
                         let wide: Vec<u16> = message
                             .as_chunks::<2>()
                             .0
@@ -307,6 +344,59 @@ fn create_pipe(pipe: &[u16]) -> io::Result<std::os::windows::io::OwnedHandle> {
     }
     // SAFETY: a valid handle this function owns.
     Ok(unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(handle) })
+}
+
+/// Whether the client of `pipe`, of which something was read, is of this process's user.
+#[cfg(windows)]
+fn same_user(pipe: &File) -> bool {
+    use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::Security::{
+        EqualSid, GetTokenInformation, RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    };
+    use windows_sys::Win32::System::Pipes::ImpersonateNamedPipeClient;
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetCurrentThread, OpenProcessToken, OpenThreadToken,
+    };
+    /// The user of a token, in a buffer aligned for it.
+    fn user(open: impl FnOnce(*mut HANDLE) -> bool) -> Option<Vec<u64>> {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if !open(&mut token) {
+            return None;
+        }
+        // SAFETY: the token was just opened and is closed with `token`; the second call writes
+        // no more than the first one said.
+        unsafe {
+            let token = OwnedHandle::from_raw_handle(token);
+            let (token, mut size) = (token.as_raw_handle(), 0);
+            GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut size);
+            let mut user = vec![0_u64; (size as usize).div_ceil(8)];
+            let to = user.as_mut_ptr().cast();
+            (size > 0 && GetTokenInformation(token, TokenUser, to, size, &mut size) != 0)
+                .then_some(user)
+        }
+    }
+    // SAFETY: plain calls with live handles; the thread is itself again before anything else.
+    let (mine, theirs) = unsafe {
+        let mine = user(|to| OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, to) != 0);
+        if ImpersonateNamedPipeClient(pipe.as_raw_handle()) == 0 {
+            return false;
+        }
+        let theirs = user(|to| OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, to) != 0);
+        if RevertToSelf() == 0 {
+            // (It would go on as somebody else.)
+            std::process::abort();
+        }
+        (mine, theirs)
+    };
+    let (Some(mine), Some(theirs)) = (mine, theirs) else {
+        return false;
+    };
+    // SAFETY: both hold a TOKEN_USER whose SID is in the same buffer.
+    unsafe {
+        let sid = |user: &[u64]| (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        EqualSid(sid(&mine), sid(&theirs)) != 0
+    }
 }
 
 /// Waits for a client on `pipe`; `false` when the connection failed. A

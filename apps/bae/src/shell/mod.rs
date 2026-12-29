@@ -27,6 +27,8 @@ mod dialogs;
 mod floating;
 #[cfg(any(target_os = "macos", windows))]
 mod font_changes;
+#[cfg(target_os = "macos")]
+mod handed_scripts;
 #[cfg(any(target_os = "macos", windows, test))]
 mod import_options;
 #[cfg(target_os = "macos")]
@@ -40,6 +42,7 @@ mod native_menus;
 mod numpad;
 #[cfg(target_os = "macos")]
 mod open_documents;
+mod outside_scripts;
 mod play_report;
 mod pointer_size;
 mod project_read;
@@ -80,6 +83,7 @@ use bae_gpu::{
     AdapterSelection, DeviceLostSubscription, GpuContext, GpuContextDescriptor, GpuError,
     PresentModePreference, SurfaceColorPreference, SurfaceOptions, WindowSurface, wgpu,
 };
+use bae_platform::cli::Script;
 use bae_platform::single_instance::SingleInstanceError;
 use bae_platform::{AppDirs, GlobalOptions, SettingsFile, SingleInstance, clipboard, crash};
 use winit::application::ApplicationHandler;
@@ -244,6 +248,9 @@ fn agent_selection(s: &bae_ui_motion::Session) -> bae_agent::Selection {
 /// Events delivered to the event loop from other threads.
 #[derive(Debug)]
 enum UserEvent {
+    /// A script another program waits for.
+    #[cfg(target_os = "macos")]
+    HandedScript(handed_scripts::Asked),
     /// egui asked for a repaint after `delay`.
     Repaint {
         delay: Duration,
@@ -448,14 +455,17 @@ pub fn run(mut app: App, global: &GlobalOptions, prefs: Arc<bae_prefs::PrefsStor
             Err(SingleInstanceError::AlreadyRunning { pid }) => {
                 // AE's single instance: the running one opens the projects
                 // (asking about its unsaved changes) and comes forward.
-                let forwarded = global
-                    .open
-                    .iter()
-                    .map(std::path::absolute)
-                    .collect::<std::io::Result<Vec<_>>>()
-                    .and_then(|paths| {
-                        bae_platform::single_instance::forward(&dirs.state, INSTANCE, &paths)
-                    });
+                let hand = |paths: std::io::Result<Vec<_>>| {
+                    bae_platform::single_instance::forward(&dirs.state, INSTANCE, &paths?)
+                };
+                let open = &global.open;
+                let mut forwarded = Ok(());
+                if !open.is_empty() || global.script.is_none() {
+                    forwarded = hand(open.iter().map(std::path::absolute).collect());
+                }
+                if let Some(script) = &global.script {
+                    forwarded = forwarded.and_then(|()| hand(script.handed()));
+                }
                 return match forwarded {
                     Ok(()) => ExitCode::SUCCESS,
                     Err(error) => {
@@ -543,6 +553,14 @@ pub fn run(mut app: App, global: &GlobalOptions, prefs: Arc<bae_prefs::PrefsStor
         let quit_proxy = proxy.clone();
         mac_quit::install(move || {
             let _ = quit_proxy.send_event(UserEvent::Quit);
+        });
+        let script_proxy = proxy.clone();
+        handed_scripts::install(move |asked| {
+            if let Err(EventLoopClosed(UserEvent::HandedScript(asked))) =
+                script_proxy.send_event(UserEvent::HandedScript(asked))
+            {
+                asked.answer(Err("BAE is quitting".into()));
+            }
         });
         let proxy = std::sync::Mutex::new(proxy.clone());
         open_documents::install(move |paths| {
@@ -753,6 +771,7 @@ pub fn run(mut app: App, global: &GlobalOptions, prefs: Arc<bae_prefs::PrefsStor
         startup_error,
         window_title: String::new(),
         pending: Vec::new(),
+        outside_scripts: Default::default(),
         viewer: None,
         view: None,
         floats: Default::default(),
@@ -826,6 +845,9 @@ pub fn run(mut app: App, global: &GlobalOptions, prefs: Arc<bae_prefs::PrefsStor
         cep_sessions: Default::default(),
     };
     shell.pending.extend(startup_ae.flatten());
+    if let Some(script) = global.script.clone() {
+        shell.take_outside_script(script);
+    }
     shell.workspace.updates = updates.map(|mut updates| {
         updates.plug_ins = shell.app.resource::<Arc<bae_ui_market::Service>>().cloned();
         updates
@@ -1080,6 +1102,8 @@ struct Shell {
     window_title: String,
     /// Invocations collected during the last frame, run in `about_to_wait`.
     pending: Vec<Invocation>,
+    /// Scripts other programs gave, which run when nothing else goes on.
+    outside_scripts: std::collections::VecDeque<outside_scripts::Waiting>,
     viewer: Option<ViewportTextureId>,
     view: Option<WindowView>,
     /// The floating panel windows (`floating`).
@@ -5709,7 +5733,15 @@ impl ApplicationHandler<UserEvent> for Shell {
                 }
                 self.pending.push(Invocation::new(ids::QUIT));
             }
+            #[cfg(target_os = "macos")]
+            UserEvent::HandedScript(asked) => {
+                self.take_outside_script(asked);
+            }
             UserEvent::OpenFiles(paths) => {
+                if let Some(script) = Script::of(&paths) {
+                    self.take_outside_script(script);
+                    return;
+                }
                 if let Some(view) = &self.view {
                     view.window.set_minimized(false);
                     view.window.focus_window();
@@ -5798,6 +5830,7 @@ impl ApplicationHandler<UserEvent> for Shell {
             self.run_cep_messages();
             self.run_aex_idle();
         }
+        self.run_outside_scripts();
         self.run_pending(event_loop);
         self.work_on_pastes();
         self.finish_read();

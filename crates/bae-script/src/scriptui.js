@@ -40,17 +40,17 @@
   }
 
   // ---- graphics: the colors of a control ---------------------------------------
-  function Graphics() {
+  function ScriptUIGraphics() {
     this.backgroundColor = null;
     this.foregroundColor = null;
     this.disabledBackgroundColor = null;
     this.disabledForegroundColor = null;
     this.font = null;
   }
-  Graphics.prototype.BrushType = { SOLID_COLOR: 0, THEME_COLOR: 1 };
-  Graphics.prototype.PenType = { SOLID_COLOR: 0, THEME_COLOR: 1 };
-  Graphics.prototype.newBrush = function (type, color) { return { type: type, color: color }; };
-  Graphics.prototype.newPen = function (type, color, lineWidth) {
+  ScriptUIGraphics.prototype.BrushType = { SOLID_COLOR: 0, THEME_COLOR: 1 };
+  ScriptUIGraphics.prototype.PenType = { SOLID_COLOR: 0, THEME_COLOR: 1 };
+  ScriptUIGraphics.prototype.newBrush = function (type, color) { return { type: type, color: color }; };
+  ScriptUIGraphics.prototype.newPen = function (type, color, lineWidth) {
     return { type: type, color: color, lineWidth: lineWidth };
   };
   // A solid brush or pen's color as [r, g, b, a] (0–1).
@@ -59,6 +59,25 @@
     var c = paint.color;
     return [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0, c.length > 3 ? Number(c[3]) : 1];
   }
+
+  // A width and a height, by these names and by number.
+  function Dimension(width, height) {
+    this.width = width;
+    this.height = height;
+  }
+  ["width", "height"].forEach(function (side, i) {
+    Object.defineProperty(Dimension.prototype, String(i), {
+      get: function () { return this[side]; },
+      set: function (v) { this[side] = v; }
+    });
+  });
+  Dimension.prototype.toString = function () { return this.width + "," + this.height; };
+  function dimension(v) {
+    if (v === undefined || v === null || v instanceof Dimension) return v;
+    return new Dimension(Number(v[0] !== undefined ? v[0] : v.width), Number(v[1] !== undefined ? v[1] : v.height));
+  }
+  // The largest a control gets unless the script says so: 50 less than the screen (AE 26.2.1).
+  var LARGEST = [1870, 1030];
 
   function Control(type, parent, text, options) {
     this.id = ++next;
@@ -76,9 +95,10 @@
     var win = /^(dialog|palette|window)$/.test(this.type);
     this.spacing = win ? 15 : 10;
     this.margins = this.type === "group" ? 0 : win ? 15 : this.type !== "panel" ? 0 : parent ? [15, 10, 15, 10] : 5;
-    this.layout = new LayoutManager(this);
-    this.preferredSize = {width: -1, height: -1};
-    this.minimumSize = {width: 0, height: 0};
+    this.layout = new AutoLayoutManager(this);
+    this.preferredSize = [-1, -1];
+    this.minimumSize = [0, 0];
+    this.maximumSize = [LARGEST[0], LARGEST[1]];
     this.value = this.type === "checkbox" || this.type === "radiobutton" ? false : 0;
     this.items = [];
     this.minvalue = 0;
@@ -90,12 +110,19 @@
     var items = Array.isArray(text) ? text : this.properties.items;
     if (Array.isArray(items)) items.forEach(function (s) { this.add("item", s); }, this);
   }
+  // (Set as a list or as an object, they are read by either name.)
+  ["preferredSize", "minimumSize", "maximumSize"].forEach(function (name) {
+    Object.defineProperty(Control.prototype, name, {
+      get: function () { return this["_" + name]; },
+      set: function (v) { this["_" + name] = dimension(v); }
+    });
+  });
   Object.defineProperty(Control.prototype, "icon", {
     get: function () { return this.image; },
     set: function (v) { this.image = v; }
   });
   Object.defineProperty(Control.prototype, "graphics", {
-    get: function () { return this._graphics || (this._graphics = new Graphics()); }
+    get: function () { return this._graphics || (this._graphics = new ScriptUIGraphics()); }
   });
   Control.prototype.addEventListener = function (type, handler) {
     var listeners = this._listeners || (this._listeners = {});
@@ -189,7 +216,13 @@
   function itemNumber() { return this.index; }
   function itemText() { return this.text; }
   function addItem(owner, type, text, index) {
-    var item = type === "node" ? new Control(type, owner, text) : { type: type, text: String(text), parent: owner };
+    var item = Object.create(type === "node" ? Node.prototype : ListItem.prototype);
+    if (type === "node") Control.call(item, type, owner, text);
+    else {
+      item.type = type;
+      item.text = String(text);
+      item.parent = owner;
+    }
     if (type === "node") {
       var expanded = false;
       Object.defineProperty(item, "expanded", {
@@ -318,7 +351,8 @@
     if (type === "item" || type === "node" || type === "separator") return addItem(this, type, bounds, text);
     if (!CONTROLS.test(type)) throw new Error("unknown ScriptUI control " + type);
     var picture = type === "iconbutton" || type === "image";
-    var child = type === "panel" ? new Panel(text, this, options) : new Control(type, this, picture ? "" : text, options);
+    var child = Object.create(classes[type].prototype);
+    Control.call(child, type, this, picture ? "" : text, options);
     if (picture) child.image = text;
     if (bounds) child.bounds = bounds;
     if (type === "slider" || type === "scrollbar" || type === "progressbar") {
@@ -334,12 +368,12 @@
   // AE places a container's children only when asked: layout.layout(), or a
   // window's first show(). 1 is the automatic layout, which leaves alone a
   // container whose bounds the script set; 2 recalculates every container.
-  function LayoutManager(container) { this._container = container; }
-  LayoutManager.prototype.layout = function (recalculate) {
+  function AutoLayoutManager(container) { this._container = container; }
+  AutoLayoutManager.prototype.layout = function (recalculate) {
     this._container._layout = Math.max(this._container._layout || 0, recalculate ? 2 : 1);
     arrange(this._container, recalculate ? 2 : 1);
   };
-  LayoutManager.prototype.resize = function () { this.layout(false); };
+  AutoLayoutManager.prototype.resize = function () { this.layout(false); };
 
   // ---- sizes ----
   // The window lays itself out when it is shown. A script that asks where something is, or how
@@ -527,6 +561,51 @@
   }
   Window.prototype = Object.create(Control.prototype);
   Window.prototype.constructor = Window;
+  // The class of each control, which scripts ask with `instanceof`, `reflect.name` and
+  // `Object.prototype.toString` (AE 26.2.1).
+  function Group() {}
+  function StaticText() {}
+  function EditText() {}
+  function Button() {}
+  function IconButton() {}
+  function Image() {}
+  function Checkbox() {}
+  function RadioButton() {}
+  function Slider() {}
+  function Scrollbar() {}
+  function Progressbar() {}
+  function DropDownList() {}
+  function ListBox() {}
+  function TreeView() {}
+  function ListItem() {}
+  function Tab() {}
+  function Node() {}
+  var classes = { group: Group, statictext: StaticText, edittext: EditText, button: Button, iconbutton: IconButton,
+    image: Image, checkbox: Checkbox, radiobutton: RadioButton, slider: Slider, scrollbar: Scrollbar,
+    progressbar: Progressbar, dropdownlist: DropDownList, listbox: ListBox, treeview: TreeView };
+  Object.keys(classes).forEach(function (type) {
+    var Class = classes[type];
+    Class.prototype = Object.create(Control.prototype);
+    Class.prototype.constructor = Class;
+    expose(Class, Class.prototype.constructor.name);
+  });
+  classes.panel = Panel;
+  classes.tab = classes.tabbedpanel = Tab;
+  Tab.prototype = Object.create(Panel.prototype);
+  Node.prototype = Object.create(Control.prototype);
+  Node.prototype.constructor = ListItem;
+  __lib.named(Node.prototype, "ListItem");
+  expose(ListItem, "ListItem");
+  expose(Panel, "Panel");
+  expose(Window, "Window");
+  expose(ScriptUIGraphics, "ScriptUIGraphics");
+  expose(AutoLayoutManager, "AutoLayoutManager");
+  expose(ScriptUIImage, "ScriptUIImage");
+  expose(Dimension, "Dimension");
+  function expose(Class, name) {
+    g[name] = Class;
+    __lib.named(Class.prototype, name);
+  }
   Window.prototype.center = function () {};
   Window.prototype.close = Panel.prototype.close = function (result) {
     this._result = result === undefined ? 0 : Number(result);
@@ -549,7 +628,7 @@
     return w > 0 || h > 0 ? [w > 0 ? w : 0, h > 0 ? h : 0] : null;
   }
   var CONTAINERS = /^(dialog|palette|window|panel|tabbedpanel|tab|group)$/;
-  // `mode` is the layout that reached this node (see LayoutManager). Without
+  // `mode` is the layout that reached this node (see AutoLayoutManager). Without
   // one, children sit at their bounds and those without bounds are not shown.
   function snapshot(node, nodes, mode) {
     nodes[node.id] = node;
@@ -698,12 +777,26 @@
   };
   Control.prototype.show = function () { this.visible = true; };
   Control.prototype.hide = function () { this.visible = false; };
+  // (The window is drawn again whenever the script has changed something.)
+  Window.prototype.update = Panel.prototype.update = function () {};
+  Window.prototype.maximize = Window.prototype.minimize = function () {};
+  // The first control of that name, however deep.
+  Window.prototype.findElement = function (name) {
+    var found = null;
+    (function look(owner) {
+      owner.children.forEach(function (c) {
+        if (!found && c.name === name) found = c;
+        if (!found) look(c);
+      });
+    })(this);
+    return found;
+  };
+  Tab.prototype.show = Control.prototype.show;
   // The window of that type and title the script has made, open or not (AE 26.2.1).
   Window.find = function (type, title) {
     return windows.filter(function (w) { return w.type === type && w.text === String(title); })[0] || null;
   };
-  g.Window = Window;
-  g.Panel = Panel;
+  if (!g.$.screens) g.$.screens = [{ left: 0, top: 0, right: LARGEST[0] + 50, bottom: LARGEST[1] + 50, primary: true }];
   g.ScriptUI = {
     newImage: function (normal, disabled, pressed, rollover) {
       return new ScriptUIImage(normal, disabled, pressed, rollover);

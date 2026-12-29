@@ -585,9 +585,11 @@
 
   // ---- collections (1-based, like AE) ---------------------------------------
 
+  function ItemCollection() {}
+  function LayerCollection() {}
   // Of what `list()` returns; `extra` adds methods.
-  var collection = function (list, make, extra) {
-    var base = { get length() { return size(list()); } };
+  var collection = function (Collection, list, make, extra) {
+    var base = Object.create(Collection.prototype, { length: { get: function () { return size(list()); } } });
     for (var k in extra) Object.defineProperty(base, k, Object.getOwnPropertyDescriptor(extra, k));
     return __lib.indexed(base, function (i) {
       var row = member(list(), i - 1);
@@ -695,7 +697,7 @@
     items: {
       get: function () {
         var self = this;
-        return collection(function () { return itemsOf(self._p); }, itemFromRow, {
+        return collection(ItemCollection, function () { return itemsOf(self._p); }, itemFromRow, {
           addComp: function (n, w, h, pa, d, fr) {
             return g.app.project.items.addComp(n, w, h, pa, d, fr, self._p === "/" ? null : self._p);
           },
@@ -909,14 +911,12 @@
     get nativeFrameRate() { return this._item._i().fileRate || this._item._i().frameRate; },
     get displayFrameRate() { return this._item._i().frameRate; },
   };
-  function source(base) {
-    function S() {}
-    S.prototype = derive(base.prototype, { constructor: { value: S } });
-    return S;
-  }
-  var SolidSource = source(FootageSource);
-  var FileSource = source(FootageSource);
-  var PlaceholderSource = source(FootageSource);
+  function SolidSource() {}
+  function FileSource() {}
+  function PlaceholderSource() {}
+  [SolidSource, FileSource, PlaceholderSource].forEach(function (Source) {
+    Source.prototype = derive(FootageSource.prototype, { constructor: { value: Source } });
+  });
   Object.defineProperty(SolidSource.prototype, "color", {
     configurable: true,
     get: function () { return this._item._i().color.slice(); },
@@ -1013,7 +1013,7 @@
           args.comp = comp._p;
           return mkLayer(H("addLayer", args));
         };
-        return collection(function () { return layersOf(comp._p); }, layerFromRow, {
+        return collection(LayerCollection, function () { return layersOf(comp._p); }, layerFromRow, {
           addSolid: function (color, name, w, h, pa, d) {
             return add({ kind: "solid", color: color, name: name, width: w, height: h, pixelAspect: pa, duration: d });
           },
@@ -1451,6 +1451,13 @@
       });
       return best;
     };
+    // The last marker by then, before all of them the first, without any an empty one (AE 26.2.1).
+    p.valueAtTime = function (t) {
+      var last = 1;
+      members(rows()).forEach(function (r, i) { if (r.time <= t + 1e-6) last = i + 1; });
+      return size(rows()) ? p.keyValue(last) : new MarkerValue();
+    };
+    Object.defineProperty(p, "value", {get: function () { return p.valueAtTime((owner.containingComp || owner).time); }});
     return p;
   }
 
@@ -1508,6 +1515,31 @@
     }
     return f;
   };
+
+  // `group.transform`, `stroke.strokeWidth`, `effect.blurriness`, `layer.materialOption`: a
+  // member by its name written together (AE 26.2.1); groups lose the "s" of their plural, and
+  // those of a list their number.
+  function together(name) {
+    var words = String(name).replace(/[^A-Za-z0-9]+/g, " ").split(" ").filter(function (w) { return w; });
+    return words.map(function (w, i) {
+      return (i ? w.charAt(0).toUpperCase() : w.charAt(0).toLowerCase()) + w.slice(1);
+    }).join("");
+  }
+  function calledBy(name, key, isGroup, ofList) {
+    if (name === key) return true;
+    var short = together(ofList ? name.replace(/ \d+$/, "") : name);
+    return isGroup && short === key + "s" || short === key && (ofList || !isGroup || !/s$/.test(short));
+  }
+  function shortNamed(owner, key) {
+    // (The class itself is asked too: it has no members.)
+    if (!owner._children) return undefined;
+    var ofList = owner._list !== undefined;
+    try {
+      var list = owner._children();
+      for (var i = 0; i < list.length; i++)
+        if (calledBy(String(list[i].name), key, list[i] instanceof PropertyGroup, ofList)) return list[i];
+    } catch (e) {} // One that was deleted has none.
+  }
 
   // A group whose members are those of `list()`, each made by `make`.
   function listGroup(name, matchName, parent, list, make, extra) {
@@ -1573,6 +1605,7 @@
     moveTo: function () { g.__notIndexed("moveTo"); },
     remove: function () { g.__notIndexed("remove"); },
   };
+  __lib.missing(PropertyGroup.prototype, shortNamed);
   // The eye of a shape item, a text animator or a selector.
   function eyeOf(path) { return H("sample", { path: path, attr: "enabled" }) !== false; }
   function setEye(path, v) {
@@ -1809,7 +1842,7 @@
     function effects() { return partsOf("effects", layer._p); }
     function make(e) { return effectGroup(layer, e, eg); }
     var eg = listGroup("Effects", "ADBE Effect Parade", layer, effects, make, {
-      canAddProperty: function () { return true; },
+      canAddProperty: function (matchName) { return H("knowsEffect", { matchName: String(matchName) }); },
       addProperty: function (matchName) {
         var path = H("applyEffect", { layer: layer._p, matchName: String(matchName) });
         return make(memberAt(effects(), path));
@@ -2503,6 +2536,14 @@
     toJSON: function () { return { layer: this._p, name: H("nameOf", { path: this._p }) }; },
     toString: function () { return "[object " + this.constructor.name + "]"; },
   };
+  __lib.missing(Layer.prototype, function (layer, key) {
+    if (layer._p === undefined) return undefined;
+    try {
+      var table = layer._table();
+      for (var i = 0; i < table.length; i++)
+        if (calledBy(table[i][0], key, /Options$|s$/.test(table[i][0]), false)) return table[i][2](layer);
+    } catch (e) {}
+  });
   // Transform properties directly on the layer (`layer.position`), as AE allows.
   TRANSFORM.concat([AIMED_TRANSFORM[0]]).forEach(function (d) {
     // (Open: `shortcuts` has others for two of them. A plug-in's script is strict about that.)
@@ -2755,7 +2796,7 @@
   function Application() {}
   var project = {
     get items() {
-      return collection(function () { return itemsOf(null); }, itemFromRow, {
+      return collection(ItemCollection, function () { return itemsOf(null); }, itemFromRow, {
         addComp: function (name, w, h, pa, d, fr, parent) {
           return new CompItem(H("addComp", {
             name: name, width: w, height: h, pixelAspect: pa, duration: d, frameRate: fr, parent: parent || null,
@@ -2911,6 +2952,9 @@
       return app.project.activeItem instanceof CompItem ? new Viewer(g.ViewerType.VIEWER_COMPOSITION) : null;
     },
   });
+  // AE 26 has it no more (its themes have names now) and stops there: scripts for older ones
+  // ask for the color behind a panel, and go on with this one.
+  app.themeColor = function () { return [29 / 255, 29 / 255, 29 / 255]; };
   g.app = app;
   // Whether this engine still has tasks of app.scheduleTask to run.
   g.__tasksLeft = function () { return H("tasksLeft", {}) === true; };
@@ -2999,6 +3043,44 @@
   g.Property = Property;
   g.PropertyGroup = PropertyGroup;
   g.MaskPropertyGroup = MaskPropertyGroup;
+  g.ItemCollection = ItemCollection;
+  g.LayerCollection = LayerCollection;
+  // Classes of AE that nothing here is of (as in AE: no property is a PropertyBase).
+  ["PropertyBase", "ThreeDModelLayer", "View", "ViewOptions"].forEach(function (name) {
+    if (!g[name]) g[name] = function () { throw new TypeError(name + " is not a constructor"); };
+  });
+  // What scripts are told their class is: `x.reflect.name`, `x.__class__` and
+  // `Object.prototype.toString.call(x)` (AE 26.2.1).
+  var classes = {
+    Application: Application, Project: Project, FolderItem: FolderItem, FootageItem: FootageItem, CompItem: CompItem,
+    ItemCollection: ItemCollection, LayerCollection: LayerCollection, AVLayer: AVLayer, TextLayer: TextLayer,
+    ShapeLayer: ShapeLayer, CameraLayer: CameraLayer, LightLayer: LightLayer, Property: Property,
+    PropertyGroup: PropertyGroup, MaskPropertyGroup: MaskPropertyGroup, SolidSource: SolidSource, FileSource: FileSource,
+    PlaceholderSource: PlaceholderSource, KeyframeEase: KeyframeEase, Shape: Shape, TextDocument: TextDocument,
+    MarkerValue: MarkerValue, Viewer: Viewer,
+  };
+  for (var c in classes) __lib.named(classes[c].prototype, c);
+  // Whether an object is still in the project. AE has two of them (26.2.1): `isValid` is
+  // about its own objects, and says yes to numbers and texts; `Object.isValid` says yes to
+  // any object and no to those.
+  function there(o) {
+    var part = o instanceof Property || o instanceof PropertyGroup;
+    if (!(part || o instanceof Layer || o instanceof Item)) return true;
+    var path = part && typeof o._path === "string" ? o._path : o._p;
+    if (typeof path === "string" && path !== "/" && H("nameOf", { path: path }) === null) return false;
+    return !part || !o._parent || there(o._parent);
+  }
+  function isObject(o) { return o !== null && (typeof o === "object" || typeof o === "function"); }
+  g.isValid = function (o) {
+    if (!arguments.length)
+      throw new Error("After Effects error: Unable to call \u201cisValid\u201d because the call requires 1 parameter.");
+    if (!isObject(o)) return o !== null && o !== undefined;
+    var own = /^\[object (Object|Array|Function|Error|Date|RegExp|Math|Boolean|Number|String|global)\]$/;
+    return !own.test(Object.prototype.toString.call(o)) && there(o);
+  };
+  Object.defineProperty(Object, "isValid", {
+    configurable: true, writable: true, value: function (o) { return isObject(o) && there(o); }
+  });
   // QuickJS does not provide ExtendScript's source form of an object.
   if (typeof Object.prototype.toSource === "undefined") {
     var toSource = function () { return g.uneval(Object(this)); };
