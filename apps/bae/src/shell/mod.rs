@@ -42,6 +42,7 @@ mod native_menus;
 mod numpad;
 #[cfg(target_os = "macos")]
 mod open_documents;
+mod outside_scripts;
 mod play_report;
 mod pointer_size;
 mod project_read;
@@ -770,6 +771,7 @@ pub fn run(mut app: App, global: &GlobalOptions, prefs: Arc<bae_prefs::PrefsStor
         startup_error,
         window_title: String::new(),
         pending: Vec::new(),
+        outside_scripts: Default::default(),
         viewer: None,
         view: None,
         floats: Default::default(),
@@ -843,7 +845,9 @@ pub fn run(mut app: App, global: &GlobalOptions, prefs: Arc<bae_prefs::PrefsStor
         cep_sessions: Default::default(),
     };
     shell.pending.extend(startup_ae.flatten());
-    shell.pending.extend(global.script.clone().map(script_invocation));
+    if let Some(script) = global.script.clone() {
+        shell.take_outside_script(script);
+    }
     shell.workspace.updates = updates.map(|mut updates| {
         updates.plug_ins = shell.app.resource::<Arc<bae_ui_market::Service>>().cloned();
         updates
@@ -1098,6 +1102,8 @@ struct Shell {
     window_title: String,
     /// Invocations collected during the last frame, run in `about_to_wait`.
     pending: Vec<Invocation>,
+    /// Scripts other programs gave, which run when nothing else goes on.
+    outside_scripts: std::collections::VecDeque<outside_scripts::Waiting>,
     viewer: Option<ViewportTextureId>,
     view: Option<WindowView>,
     /// The floating panel windows (`floating`).
@@ -3769,43 +3775,6 @@ impl Shell {
         }
     }
 
-    /// Runs a script another program waits for, in the main engine as After Effects does
-    /// (`DoScript`), and says what it comes to.
-    #[cfg(target_os = "macos")]
-    fn run_handed(&mut self, script: &Script) -> Result<String, String> {
-        let mut params = serde_json::json!({ "session": "main" });
-        match script {
-            Script::Source(source) => params["source"] = serde_json::json!(source),
-            Script::File(path) => {
-                let read = std::fs::read_to_string(path);
-                let source = read.map_err(|e| format!("{}: {e}", path.display()))?;
-                params["source"] = serde_json::json!(source);
-                params["file"] = serde_json::json!(path);
-                params["name"] = serde_json::json!(path.file_name().map(|n| n.to_string_lossy()));
-            }
-        }
-        let inv = Invocation::with_params(bae_script::RUN_SCRIPT, params);
-        let (outcome, output) = self.document.run_with_output(&inv);
-        if matches!(outcome, Outcome::Changed) {
-            if let Some(menu) = &mut self.menu {
-                menu.set_undo_state(self.document.undo_state());
-            }
-            self.request_redraw();
-        }
-        let report: bae_script::ScriptReport =
-            serde_json::from_value(output).map_err(|e| e.to_string())?;
-        for alert in &report.alerts {
-            self.workspace.alert(PendingAlert::new(Alert::ok(
-                AlertKind::Warning,
-                alert.as_str(),
-            )));
-        }
-        match report.error {
-            Some(error) => Err(error),
-            None => Ok(bae_cep::bridge::eval_result(Ok(&report.result))),
-        }
-    }
-
     /// Runs `code` from `loaded`'s page in ExtendScript on the open project
     /// (one undo step, like a script run) and gives the callback's string.
     #[cfg(any(target_os = "macos", windows))]
@@ -5340,15 +5309,6 @@ fn double_click_distance() -> Option<f32> {
 /// The command for projects Finder asked to open: one project at a time, like AE and
 /// like `bae <project>`, so only the first is opened. Goes through the normal
 /// `file.open_project` (unsaved-changes question, error dialog).
-/// Runs what another program gave (`bae -r file.jsx`), as File ▸ Scripts does.
-pub(crate) fn script_invocation(script: Script) -> Invocation {
-    let params = match script {
-        Script::File(path) => serde_json::json!({ "path": path }),
-        Script::Source(source) => serde_json::json!({ "source": source }),
-    };
-    Invocation::with_params(bae_ui_motion::scripts::RUN_INSTALLED, params)
-}
-
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 /// Files opened from outside (Finder, Explorer, a later launch): the first
 /// project opens, else every file is imported.
@@ -5775,13 +5735,13 @@ impl ApplicationHandler<UserEvent> for Shell {
             }
             #[cfg(target_os = "macos")]
             UserEvent::HandedScript(asked) => {
-                let came_to = self.run_handed(&asked.script);
-                asked.answer(came_to);
-            }
-            UserEvent::OpenFiles(paths) if Script::of(&paths).is_some() => {
-                self.pending.extend(Script::of(&paths).map(script_invocation));
+                self.take_outside_script(asked);
             }
             UserEvent::OpenFiles(paths) => {
+                if let Some(script) = Script::of(&paths) {
+                    self.take_outside_script(script);
+                    return;
+                }
                 if let Some(view) = &self.view {
                     view.window.set_minimized(false);
                     view.window.focus_window();
@@ -5870,6 +5830,7 @@ impl ApplicationHandler<UserEvent> for Shell {
             self.run_cep_messages();
             self.run_aex_idle();
         }
+        self.run_outside_scripts();
         self.run_pending(event_loop);
         self.work_on_pastes();
         self.finish_read();
