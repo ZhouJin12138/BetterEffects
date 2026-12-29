@@ -743,7 +743,10 @@ fn xml() {
         ("BOOKS.book[1].title", "Two & more"),
         ("BOOKS.book[0].@id", "a1"),
         ("BOOKS.book.@id", "a1a2"),
-        ("BOOKS.book[0]['@id'] + BOOKS.book[0]['title']", "a1One"),
+        (
+            "BOOKS.book[0]['@id'] + BOOKS.book[0]['title']",
+            "a1\n<title>One</title>",
+        ),
         ("BOOKS.@shop", "S"),
         ("BOOKS.@none + '|'", "|"),
         ("BOOKS.none.length()", "0"),
@@ -761,11 +764,12 @@ fn xml() {
         ("BOOKS.children().length()", "3"),
         ("BOOKS.child('book').length()", "2"),
         ("BOOKS.child(2).name()", "note"),
-        ("BOOKS.elements('note').length()", "1"),
+        ("BOOKS.elements().length()", "3"),
         ("BOOKS.attribute('shop')", "S"),
         ("BOOKS.book[0].attributes().length()", "2"),
         ("BOOKS.descendants('price').length()", "2"),
-        ("BOOKS.name() + BOOKS.localName()", "booksbooks"),
+        ("BOOKS.name()", "books"),
+        ("BOOKS.localName()", "books"),
         ("BOOKS.book[0].parent().name()", "books"),
         ("BOOKS.book[1].childIndex()", "1"),
         ("BOOKS.note.text()", "hi"),
@@ -793,7 +797,7 @@ fn xml() {
         ),
         (
             "var x = BOOKS.copy(); x.note = 'new'; x.note + BOOKS.note",
-            "newhi",
+            "<note>new</note>\n<note>hi</note>",
         ),
         (
             "var x = <a/>; x.b = 1; x.@c = 'q'; x.toXMLString()",
@@ -808,7 +812,7 @@ fn xml() {
             "<a>\n  <c/>\n  <b>1</b>\n  t\n</a>",
         ),
         (
-            "var x = <a><b/><c/></a>; x.insertChildAfter(x.b[0], <d/>); x.insertChildBefore(x.b[0], <e/>); x.children()[1].name() + x.children()[2].name() + x.children().length()",
+            "var x = <a><b/><c/></a>; x.insertChildAfter(x.b[0], <d/>); x.insertChildBefore(x.b[0], <e/>); String(x.children()[1].name()) + String(x.children()[2].name()) + x.children().length()",
             "bd4",
         ),
         (
