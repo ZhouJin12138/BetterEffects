@@ -213,19 +213,21 @@
   }
   g.ExternalObject = ExternalObject;
 
+  // As AE's: no property comes up in `for (k in socket)`.
   function Socket() {
-    this.connected = false;
-    this.eof = false;
-    this.timeout = 10;
-    this.encoding = "ASCII";
-    this.error = "";
+    if (!(this instanceof Socket)) return new Socket();
+    setSocket(this, {connected:false, eof:true, error:"", host:"", timeout:10, encoding:"ASCII", _id:null});
+  }
+  function setSocket(client, values) {
+    for (var name in values)
+      Object.defineProperty(client, name, {value:values[name], writable:true, configurable:true, enumerable:false});
   }
   // In a run with windows only what is done at once is done here: for the
   // rest the script waits as it does for a save, and the windows go on.
   function socketCall(client, op, args) {
-    if (op !== "socketOpen") args.id = client._id;
-    args.timeout = Math.floor(client.timeout * 1000);
-    args.binary = /^(binary|ascii)$/i.test(client.encoding);
+    args.id = client._id;
+    args.timeout = Math.max(0, Math.floor(client.timeout * 1000)) || 0;
+    args.encoding = String(client.encoding);
     args.now = g.__interactive === true;
     client.error = "";
     try {
@@ -234,37 +236,67 @@
         args.now = false;
         // It is in the client's hands already.
         delete args.text;
+        if (result.sent !== undefined) args.sent = result.sent;
         if (result.id) args.id = result.id;
         result = desktop(op, args);
       }
       return result;
     } catch (e) { client.error = e.message; return null; }
   }
-  Socket.prototype.open = function (address, encoding) {
-    if (this.connected) this.close();
-    this.encoding = encoding || "ASCII";
-    this.eof = false;
-    this._id = socketCall(this, "socketOpen", {address:String(address)});
-    this.connected = this._id !== null;
-    return this.connected;
-  };
-  Socket.prototype.close = function () {
-    if (!this.connected) return false;
-    this.connected = false;
-    return socketCall(this, "socketClose", {}) === true;
-  };
-  Socket.prototype.write = function (text) {
-    return socketCall(this, "socketWrite", {text:String(text)}) === true;
-  };
-  Socket.prototype.writeln = function (text) { return this.write(String(text) + "\n"); };
-  function socketRead(client, limit, line) {
-    var result = socketCall(client, "socketRead", {limit:limit === undefined ? 1048576 : Number(limit), line:line});
-    if (!result) return "";
-    client.eof = result.eof;
-    return line ? result.text.replace(/\r?\n$/, "") : result.text;
+  function socketIs(client, result, encoding) {
+    setSocket(client, {_id:result.id, host:result.host, connected:true, eof:false});
+    if (encoding !== undefined) client.encoding = String(encoding);
+    return true;
   }
-  Socket.prototype.read = function (limit) { return socketRead(this, limit, false); };
-  Socket.prototype.readln = function (limit) { return socketRead(this, limit, true); };
+  setSocket(Socket.prototype, {
+    open:function (address, encoding) {
+      this.close();
+      if (encoding !== undefined) this.encoding = String(encoding);
+      this.host = String(address);
+      var result = socketCall(this, "socketOpen", {address:this.host});
+      return result ? socketIs(this, result) : false;
+    },
+    // A server for the programs of this computer; who comes is the next `poll()`.
+    listen:function (port, encoding) {
+      this.close();
+      var result = socketCall(this, "socketListen", {port:Number(port)});
+      return result ? socketIs(this, result, encoding) : false;
+    },
+    poll:function () {
+      var result = this._id === null ? null : socketCall(this, "socketPoll", {});
+      if (!result) return null;
+      var client = new Socket();
+      client.timeout = this.timeout;
+      socketIs(client, result, this.encoding);
+      return client;
+    },
+    close:function () {
+      if (this._id !== null) socketCall(this, "socketClose", {});
+      setSocket(this, {_id:null, host:"", connected:false, eof:true, error:""});
+      return true;
+    },
+    write:function () {
+      if (!this.connected) {
+        this.error = "File is not open";
+        return 0;
+      }
+      return socketCall(this, "socketWrite", {text:Array.prototype.join.call(arguments, "")}) || 0;
+    },
+    writeln:function () { return this.write(Array.prototype.join.call(arguments, "") + "\n"); },
+    read:function (limit) { return socketRead(this, limit === undefined ? null : Number(limit), false); },
+    readln:function () { return socketRead(this, null, true); }
+  });
+  function socketRead(client, limit, line) {
+    if (!client.connected) {
+      client.error = "File is not open";
+      return "";
+    }
+    var result = socketCall(client, "socketRead", {limit:limit, line:line});
+    if (!result) return "";
+    if (result.late) client.error = "I/O Timeout";
+    if (result.eof) setSocket(client, {connected:false, eof:true});
+    return result.text;
+  }
   g.Socket = Socket;
 
   // system.callSystem: runs a shell command and returns its output; needs the
