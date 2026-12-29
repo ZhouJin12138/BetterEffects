@@ -2853,12 +2853,6 @@ impl AexEffect {
                 + (t.seconds() - params.time.as_seconds()) * params.layer_time_scale,
         );
         if param == 0 {
-            // AE has nothing of the layer before its source begins and after that is over. What
-            // was cut off at its in and out points, or is before the comp, it has (26.2.1).
-            let (at, end) = (t.seconds(), params.layer_duration.as_seconds());
-            if params.layer_ends && !(-1e-6..end - 1e-6).contains(&at) {
-                return None;
-            }
             let layer = params.effect.path.parent()?.parent()?;
             let effect = params.effect.path.clone();
             return Some(LayerDependency::before_effect(layer, time, effect));
@@ -4603,6 +4597,10 @@ impl Effect for AexEffect {
         };
         layers.extend(param_layers);
         layers
+    }
+
+    fn misses_what_is_outside_the_source(&self) -> bool {
+        true
     }
 
     /// Frames it renders ahead ([`Self::render_ahead`]) with this one.

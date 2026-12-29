@@ -799,8 +799,6 @@ pub struct EffectFrame {
     pub layer_pixel_aspect: f64,
     /// See [`crate::EffectParams::layer_duration`].
     pub layer_duration: Time,
-    /// See [`crate::EffectParams::layer_ends`].
-    pub layer_ends: bool,
     /// The layer is 3D.
     pub layer_3d: bool,
     /// The effect that gets a solid's one colour all over, the hash of its path: the
@@ -1151,7 +1149,6 @@ impl EffectFrame {
             self.layer_draft,
             self.layer_pixel_aspect.to_bits(),
             self.layer_duration,
-            self.layer_ends,
             self.layer_3d,
             self.layer_kind,
             self.comp_background.map(f32::to_bits),
@@ -1223,7 +1220,6 @@ impl EffectFrame {
             layer_draft: self.layer_draft,
             layer_pixel_aspect: self.layer_pixel_aspect,
             layer_duration: self.layer_duration,
-            layer_ends: self.layer_ends,
             layer_3d: self.layer_3d,
             layer_solid: self.first_of_solid == Some(hash_of(&instance.path)),
             input_opaque: self.input_opaque,
@@ -1512,6 +1508,18 @@ pub fn build_with(
         .filter(|(_, _, next)| !next.is_empty());
     let output = builder.composite(comp, rect, scale, 0, false)?;
     Ok(builder.finish(request, output))
+}
+
+/// Whether the source of the layer `dep` is of has not begun then, or is over.
+fn outside_its_source(comp: &RenderComp, dep: &LayerDependency) -> bool {
+    let layer = comp.layers.iter().find(|l| l.path == dep.layer);
+    let Some(l) = layer.filter(|l| l.ends && l.time_scale != 0.0) else {
+        return false;
+    };
+    let at = (dep.time.as_seconds() - l.start_time.as_seconds()) / l.time_scale;
+    // (Its last frame is over at its end; backwards that is where it begins.)
+    let near = 1e-6_f64.copysign(l.time_scale);
+    at < -1e-6 || at > l.duration.as_seconds() - near
 }
 
 /// The largest image of a layer drawn in comp space for `sampleImage`.
@@ -4422,7 +4430,6 @@ impl Builder<'_, '_> {
             layer_draft: layer.draft(),
             layer_pixel_aspect: layer.pixel_aspect,
             layer_duration: layer.duration,
-            layer_ends: layer.ends,
             layer_3d: layer.matrix_3d.is_some(),
             first_of_solid: effects
                 .first()
@@ -5874,7 +5881,6 @@ impl Builder<'_, '_> {
             layer_draft: layer.draft(),
             layer_pixel_aspect: layer.pixel_aspect,
             layer_duration: layer.duration,
-            layer_ends: layer.ends,
             layer_3d: layer.matrix_3d.is_some(),
             first_of_solid: None,
             input_opaque: false,
@@ -6260,7 +6266,6 @@ impl Builder<'_, '_> {
             layer_draft: layer.draft(),
             layer_pixel_aspect: layer.pixel_aspect,
             layer_duration: layer.duration,
-            layer_ends: layer.ends,
             layer_3d: layer.matrix_3d.is_some(),
             first_of_solid: None,
             input_opaque: false,
@@ -6632,9 +6637,14 @@ impl Builder<'_, '_> {
                     cacheable: false,
                 }));
             }
-            if let Some((mut node, cropped)) =
-                self.layer_input(comp, &dep, Some(&layer.path), region, scale, depth)?
-            {
+            let nothing =
+                effect.misses_what_is_outside_the_source() && outside_its_source(comp, &dep);
+            nothing.hash(&mut h);
+            let found = match nothing {
+                true => None,
+                false => self.layer_input(comp, &dep, Some(&layer.path), region, scale, depth)?,
+            };
+            if let Some((mut node, cropped)) = found {
                 if let Some(put_back) = effect.sees_colors_under()
                     && dep.stage == LayerStage::Source
                     && dep.time == comp.time
@@ -6755,7 +6765,9 @@ impl Builder<'_, '_> {
                 ..with_scene
             };
             for dep in effect.reads_ahead(&then) {
-                if layers.iter().any(|(there, _)| *there == dep) {
+                let nothing =
+                    effect.misses_what_is_outside_the_source() && outside_its_source(comp, &dep);
+                if nothing || layers.iter().any(|(there, _)| *there == dep) {
                     continue;
                 }
                 let by = Some(&layer.path);

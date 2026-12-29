@@ -51,7 +51,6 @@ impl Builder<'_, '_> {
             layer_draft: layer.draft(),
             layer_pixel_aspect: layer.pixel_aspect,
             layer_duration: layer.duration,
-            layer_ends: layer.ends,
             layer_3d: layer.matrix_3d.is_some(),
             first_of_solid: None,
             input_opaque: false,
