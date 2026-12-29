@@ -41,6 +41,25 @@ cU+HVbjocCNZJwXhVQIDAQAB
   const read = async from => { const parts = []; for await (const part of from) parts.push(Buffer.from(part)); return Buffer.concat(parts).toString(); };
   const lines = text => String(text).replace(/\r/g, "").trim();
 
+  const once2 = (target, name) => new Promise(resolve => target.addEventListener(name, () => resolve([name]), { once: true }));
+  // `use(address)` with a server that allows other sites nothing.
+  const served = async use => {
+    const framed = `<script>(async () => {
+      const tried = async run => { try { return await run(); } catch (error) { return "kept away"; } };
+      parent.postMessage([await tried(async () => (await fetch("http://localhost:" + location.port + "/a")).text()),
+        await tried(async () => (await fetch("http://localhost:" + location.port + "/a", { method: "PUT", headers: { "X-Own": "1" } })).text()),
+        await tried(() => typeof parent.document), await tried(() => typeof parent.require)], "*");
+    })()</script>`;
+    const server = http.createServer((req, res) => {
+      if (req.method === "OPTIONS") { res.statusCode = 501; return void res.end(); }
+      res.setHeader("Content-Type", req.url === "/events" ? "text/event-stream" : req.url === "/framed" ? "text/html" : "text/plain");
+      res.setHeader("X-Said", "yes");
+      res.end(req.url === "/events" ? "data: told\n\n" : req.url === "/framed" ? framed : req.method + " " + req.url);
+    });
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    try { return await use("http://127.0.0.1:" + server.address().port); } finally { server.close(); }
+  };
+
   const CHECKS = {
     // ---- programs
     exec: () => new Promise(resolve => cp.exec(echo("one two"), (error, out, err) => resolve([error, lines(out), err]))),
@@ -320,6 +339,30 @@ cU+HVbjocCNZJwXhVQIDAQAB
       await assert.doesNotReject(Promise.resolve());
       return [refused(() => assert.ifError(new RangeError("x"))), refused(() => assert.doesNotMatch("ab", /b/))];
     },
+    // ---- the page itself and servers that say nothing of other sites
+    "servers of this computer": () => served(async at => {
+      const plain = await fetch(at + "/a"), json = { method: "PUT", headers: { "Content-Type": "application/json", "X-Own": "1" }, body: "{}" };
+      const asked = new XMLHttpRequest();
+      asked.open("GET", at + "/b", false);
+      asked.send();
+      const events = new EventSource(at + "/events"), [event] = await Promise.race([new Promise(resolve => { events.onmessage = e => resolve([e.data]); }), once2(events, "error")]);
+      events.close();
+      return [plain.status, plain.headers.get("X-Said"), await plain.text(), await (await fetch(at + "/c", json)).text(), asked.status, asked.responseText, event];
+    }),
+    // What others show in a frame of the page reads neither those servers nor the page (After Effects lets it).
+    "a page of another site in a frame": () => served(async at => {
+      const all = [];
+      for (const sandbox of [null, "allow-scripts"]) {
+        const frame = document.createElement("iframe");
+        if (sandbox) frame.sandbox = sandbox;
+        frame.src = at + "/framed";
+        const said = new Promise(resolve => window.addEventListener("message", e => { if (e.source === frame.contentWindow) resolve(e.data); }));
+        document.documentElement.appendChild(frame);
+        all.push(await said);
+        frame.remove();
+      }
+      return all;
+    }),
     "after a wait": async () => { const { AsyncLocalStorage } = require("async_hooks"), s = new AsyncLocalStorage(); return [s.run(7, () => s.getStore()), s.getStore()]; },
   };
 
