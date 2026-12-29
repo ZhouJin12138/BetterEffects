@@ -1895,6 +1895,66 @@ fn scripts_keep_things_in_the_projects_xmp() {
     "##;
     let one = "Tool 1 Name 2 saved opened 1798560000000";
     assert_eq!(fx.ok(other), json!(format!("{one} {one}")));
+    // What After Effects 26.2.1 says to these.
+    let ae = r#"
+        var NS = "http://example.com/ae/1.0/", X = new XMPMeta(), DC = XMPConst.NS_DC, out = [];
+        function wrong(f) { try { f(); return "nothing"; } catch (e) { return String(e) + " " + e.number; } }
+        XMPMeta.registerNamespace(NS, "ae");
+        X.setProperty(NS, "a", "<&>"); X.setQualifier(NS, "a", NS, "q", "Q");
+        X.setLocalizedText(DC, "title", "", "x-default", "T"); X.setLocalizedText(DC, "title", "de", "de-DE", "D");
+        out.push(String(X.getLocalizedText(DC, "title", "fr", "fr-FR")), X.countArrayItems(DC, "title"), X.getQualifier(NS, "a", NS, "q").options);
+        out.push(wrong(function () { X.appendArrayItem(NS, "l", "one"); }), wrong(function () { X.getProperty("http://nobody/", "x"); }),
+            wrong(function () { new XMPMeta(undefined); }), new XMPMeta("no xml").serialize() === new XMPMeta().serialize());
+        out.push(X.serialize(XMPConst.SERIALIZE_OMIT_PACKET_WRAPPER | XMPConst.SERIALIZE_USE_COMPACT_FORMAT).split("\n").slice(2), X.dumpObject().split("\n").slice(3));
+        app.project.xmpPacket = "nonsense";
+        out.push(String(new XMPMeta(app.project.xmpPacket).getProperty(XMPConst.NS_XMP, "CreatorTool")));
+        out
+    "#;
+    assert_eq!(
+        fx.ok(ae),
+        json!([
+            "D",
+            2,
+            32,
+            "Error: XMP Exception: Explicit arrayOptions required to create new array 1000",
+            "Error: XMP Exception: Unregistered schema namespace URI 1000",
+            "TypeError: Bad argument 19",
+            true,
+            [
+                "  <rdf:Description rdf:about=\"\"",
+                "    xmlns:ae=\"http://example.com/ae/1.0/\"",
+                "    xmlns:dc=\"http://purl.org/dc/elements/1.1/\">",
+                "   <ae:a rdf:parseType=\"Resource\">",
+                "    <rdf:value>&lt;&amp;&gt;</rdf:value>",
+                "    <ae:q>Q</ae:q>",
+                "   </ae:a>",
+                "   <dc:title>",
+                "    <rdf:Alt>",
+                "     <rdf:li xml:lang=\"x-default\">D</rdf:li>",
+                "     <rdf:li xml:lang=\"de-DE\">D</rdf:li>",
+                "    </rdf:Alt>",
+                "   </dc:title>",
+                "  </rdf:Description>",
+                " </rdf:RDF>",
+                "</x:xmpmeta>",
+                ""
+            ],
+            [
+                "   ae:  http://example.com/ae/1.0/  (0x80000000 : schema)",
+                "      ae:a = \"<&>\"  (0x10 : hasQual)",
+                "            ? ae:q = \"Q\"  (0x20 : isQual)",
+                "",
+                "   dc:  http://purl.org/dc/elements/1.1/  (0x80000000 : schema)",
+                "      dc:title  (0x1E00 : isLangAlt isAlt isOrdered isArray)",
+                "         [1] = \"D\"  (0x50 : hasLang hasQual)",
+                "               ? xml:lang = \"x-default\"  (0x20 : isQual)",
+                "         [2] = \"D\"  (0x50 : hasLang hasQual)",
+                "               ? xml:lang = \"de-DE\"  (0x20 : isQual)",
+                ""
+            ],
+            "BetterEffects"
+        ])
+    );
     let bad = fx.script("new ExternalObject('lib:SomethingElse')", json!({}));
     assert!(bad.error.unwrap().contains("Unsupported external object"));
 }
@@ -3545,7 +3605,7 @@ fn settings_without_a_result_do_not_stop_a_script() {
             ["app", function () { return app; }, { disableRendering: true, disableScriptingProgressDialog: true,
                 exitAfterLaunchAndEval: false, exitCode: 2, reportErrorOnMissingFrame: true, saveProjectOnCrash: false }],
             ["project", function () { return app.project; }, { toolType: 9013, transparencyGridThumbnails: true,
-                xmpPacket: "<x/>", feetFramesFilmType: 2412, framesUseFeetFrames: true, footageTimecodeDisplayStartType: 2213, displayStartFrame: 1 }],
+                feetFramesFilmType: 2412, framesUseFeetFrames: true, footageTimecodeDisplayStartType: 2213, displayStartFrame: 1 }],
             ["viewer", function () { return app.activeViewer; }, { activeViewIndex: 1, maximized: true }],
             ["queue", function () { return app.project.renderQueue; }, { queueNotify: true }],
             ["group", function () { return app.project.item(1).layer(1).transform; }, { selected: true }],
@@ -3566,7 +3626,7 @@ fn settings_without_a_result_do_not_stop_a_script() {
         .iter()
         .map(|l| l.split(": ").next().unwrap())
         .collect();
-    assert_eq!(said.len(), 17, "once each: {said:?}");
+    assert_eq!(said.len(), 16, "once each: {said:?}");
     assert!(r.log[0].ends_with(
         "BAE has no such setting; the value is only kept for the script to read, the result is the same."
     ));

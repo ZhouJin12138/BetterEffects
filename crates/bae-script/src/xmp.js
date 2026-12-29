@@ -54,7 +54,7 @@
     TYPE_MANIFEST_ITEM: ["stMfs", "http://ns.adobe.com/xap/1.0/sType/ManifestItem#"]
   };
   var URI = 2, HAS_QUALIFIER = 16, IS_QUALIFIER = 32, HAS_LANG = 64, HAS_TYPE = 128, STRUCT = 256, ARRAY = 512,
-    ORDERED = 1024, ALTERNATIVE = 2048, ALT_TEXT = 4096, SCHEMA = 0x80000000;
+    ORDERED = 1024, ALTERNATIVE = 2048, ALT_TEXT = 4096, SCHEMA = 0x80000000 | 0;
   var Const = {
     STRING: "string", INTEGER: "integer", NUMBER: "number", BOOLEAN: "boolean", XMPDATE: "xmpdate",
     PROP_VALUE_IS_URI: URI, PROP_HAS_QUALIFIERS: HAS_QUALIFIER, PROP_IS_QUALIFIER: IS_QUALIFIER, PROP_HAS_LANG: HAS_LANG,
@@ -81,12 +81,13 @@
   prefixes.x = META;
   uris[META] = "x";
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
-  function XMPError(message, number) { var e = new Error(message); e.number = number; e.name = "XMPError"; return e; }
+  // (All of them have this number in After Effects.)
+  function XMPError(message) { var e = new Error("XMP Exception: " + message); e.number = 1000; return e; }
   function register(uri, prefix) {
     uri = String(uri);
     if (has(uris, uri)) return uris[uri] + ":";
     prefix = String(prefix).replace(/:$/, "");
-    if (!uri || !/^[^\s:<>&"'\/]+$/.test(prefix)) throw XMPError("Bad namespace prefix or URI", 102);
+    if (!uri || !/^[^\s:<>&"'\/]+$/.test(prefix)) throw XMPError("Bad namespace prefix or URI");
     var free = prefix;
     for (var i = 1; has(prefixes, free); i++) free = prefix + "_" + i + "_";
     uris[uri] = free;
@@ -95,7 +96,7 @@
   }
   function known(uri) {
     uri = String(uri);
-    if (!has(uris, uri)) throw XMPError("Unregistered schema namespace URI", 101);
+    if (!has(uris, uri)) throw XMPError("Unregistered schema namespace URI");
     return uris[uri];
   }
 
@@ -137,7 +138,7 @@
     function resolve(full, spaces, attribute) {
       var colon = full.indexOf(":"), prefix = colon < 0 ? "" : full.slice(0, colon);
       var uri = prefix === "" ? attribute ? "" : spaces[""] || "" : spaces[prefix];
-      if (uri === undefined) throw XMPError("XML parsing failure", 201);
+      if (uri === undefined) throw XMPError("XML parsing failure");
       return {uri: uri || "", name: colon < 0 ? full : full.slice(colon + 1), prefix: prefix};
     }
     for (var m; (m = tag.exec(source)) !== null;) {
@@ -146,7 +147,7 @@
       if (m[1] !== undefined) {
         if (open.length) open[open.length - 1].text += m[1];
       } else if (m[2] !== undefined) {
-        if (!open.length || open[open.length - 1].full !== m[2]) throw XMPError("XML parsing failure", 201);
+        if (!open.length || open[open.length - 1].full !== m[2]) throw XMPError("XML parsing failure");
         scope = open.pop().outer;
       } else if (m[3] !== undefined) {
         var outer = scope, list = [], pair, attribute = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -171,7 +172,7 @@
         if (m[5]) scope = outer; else open.push(element);
       }
     }
-    if (open.length || root === null) throw XMPError("XML parsing failure", 201);
+    if (open.length) throw XMPError("XML parsing failure");
     return root;
   }
   function attr(element, uri, name) {
@@ -233,14 +234,14 @@
   // ---- Paths: `dc:creator[1]`, `xmpDM:Tracks[1]/xmpDM:markers`, `dc:title[?xml:lang="de"]` ----
   function steps(uri, path) {
     path = String(path);
-    if (!path) throw XMPError("Empty property name", 102);
+    if (!path) throw XMPError("Empty property name");
     var list = [], re = /\/?(?:\[([^\]]+)\]|([?@]?)([^\/\[\]]+))/g, m;
     while ((m = re.exec(path)) !== null) {
       if (m[1] !== undefined) list.push({item: m[1]});
       else {
         var name = m[3], colon = name.indexOf(":");
         if (colon < 0) name = known(uri) + ":" + name;
-        else if (!has(prefixes, name.slice(0, colon))) throw XMPError("Unregistered namespace prefix", 101);
+        else if (!has(prefixes, name.slice(0, colon))) throw XMPError("Unregistered namespace prefix");
         list.push({name: name, qualifier: m[2] !== ""});
       }
     }
@@ -274,7 +275,7 @@
     for (var i = 0; i < list.length; i++) {
       var step = list[i], next, last = i === list.length - 1;
       if (step.item !== undefined) {
-        if (!node) throw XMPError("Bad path", 102);
+        if (!node) throw XMPError("Bad path");
         next = itemAt(node, step.item);
         if (!next && make && node.options & ARRAY && (step.item === "last()" || Number(step.item) === node.kids.length + 1)) node.kids.push(next = new Node("[]", ""));
       } else {
@@ -282,7 +283,7 @@
         next = find(of, step.name);
         if (!next && make) {
           if (node !== null && !step.qualifier && !(node.options & STRUCT)) {
-            if (node.options & ARRAY || node.value !== "" && node.value !== null) throw XMPError("Named children only allowed for schemas and structs", 102);
+            if (node.options & ARRAY || node.value !== "" && node.value !== null) throw XMPError("Named children only allowed for schemas and structs");
             node.options |= STRUCT;
           }
           of.push(next = new Node(step.name, ""));
@@ -307,7 +308,7 @@
   // ---- Values ----
   function XMPProperty(node, uri, path, type) {
     this.namespace = uri;
-    this.options = optionsOf(node);
+    this.options = optionsOf(node) | (/\/\?[^\/]*$/.test(path) ? IS_QUALIFIER : 0);
     this.path = path;
     this.value = typed(node, type);
     this.locale = language(node) || "";
@@ -346,15 +347,17 @@
   }
 
   function XMPMeta(packet) {
-    if (!(this instanceof XMPMeta)) return new XMPMeta(packet);
+    if (!(this instanceof XMPMeta)) return arguments.length ? new XMPMeta(packet) : new XMPMeta();
     Object.defineProperty(this, "_all", {value: [], writable: true, enumerable: false});
+    if (arguments.length && packet === undefined) { var bad = new TypeError("Bad argument"); bad.number = 19; throw bad; }
     if (packet === undefined || packet === null || packet === "") return;
     if (packet instanceof Array) {
       for (var i = 0, chars = ""; i < packet.length; i++) chars += String.fromCharCode(packet[i] & 255);
       try { packet = decodeURIComponent(escape(chars)); } catch (e) { packet = chars; }
     }
-    var root = descriptions(parse(String(packet)));
-    if (!root) return;
+    var root = parse(String(packet));
+    root = root && descriptions(root);
+    if (!root) return; // (No packet: an empty one, as in After Effects.)
     for (i = 0; i < root.kids.length; i++) {
       var found = [];
       fields(root.kids[i], found);
@@ -400,14 +403,14 @@
     deleteStructField: function (uri, path, of, name) { removed(this, uri, path + field(of, name)); },
     getQualifier: function (uri, path, of, name) { return this.getProperty(uri, path + qualifier(of, name)); },
     setQualifier: function (uri, path, of, name, value, options) {
-      if (!walk(this, uri, path)) throw XMPError("Specified property does not exist", 102);
+      if (!walk(this, uri, path)) throw XMPError("Specified property does not exist");
       this.setProperty(uri, path + qualifier(of, name), value, options);
     },
     doesQualifierExist: function (uri, path, of, name) { return this.doesPropertyExist(uri, path + qualifier(of, name)); },
     deleteQualifier: function (uri, path, of, name) { removed(this, uri, path + qualifier(of, name)); },
     countArrayItems: function (uri, path) {
       var node = walk(this, uri, path);
-      if (node && !(node.options & ARRAY)) throw XMPError("The named property is not an array", 102);
+      if (node && !(node.options & ARRAY)) throw XMPError("The named property is not an array");
       return node ? node.kids.length : 0;
     },
     getArrayItem: function (uri, path, index) { return this.getProperty(uri, item(path, index)); },
@@ -417,17 +420,17 @@
     appendArrayItem: function (uri, path, value, options, kind) {
       var array = walk(this, uri, path);
       if (!array) {
-        if (!(Number(kind) & ARRAY)) throw XMPError("Explicit arrayOptions required to create new array", 103);
+        if (!(Number(kind) & ARRAY)) throw XMPError("Explicit arrayOptions required to create new array");
         array = walk(this, uri, path, true, ARRAY);
         put(array, null, kind);
-      } else if (!(array.options & ARRAY)) throw XMPError("The named property is not an array", 102);
+      } else if (!(array.options & ARRAY)) throw XMPError("The named property is not an array");
       var made = new Node("[]", "");
       put(made, value, options);
       array.kids.push(made);
     },
     insertArrayItem: function (uri, path, index, value, options) {
       var array = walk(this, uri, path), made = new Node("[]", "");
-      if (!array || !(array.options & ARRAY)) throw XMPError("Specified array does not exist", 102);
+      if (!array || !(array.options & ARRAY)) throw XMPError("Specified array does not exist");
       put(made, value, options);
       array.kids.splice(index === -1 ? array.kids.length : Math.max(0, index - 1), 0, made);
     },
@@ -457,10 +460,23 @@
         made.about.push(new Node("xml:lang", lang));
         if (first) node.kids.unshift(made); else node.kids.push(made);
       }
-      for (i = 0; i < node.kids.length; i++) if (String(language(node.kids[i])).toLowerCase() === ask.specific.toLowerCase()) found = node.kids[i];
-      if (found) found.value = String(value);
-      else {
-        if (!node.kids.length && ask.specific !== "x-default") add("x-default");
+      var kids = node.kids, common = null, near = [], l, was;
+      for (i = 0; i < kids.length; i++) {
+        l = String(language(kids[i])).toLowerCase();
+        if (l === ask.specific.toLowerCase()) found = kids[i];
+        if (l === "x-default") common = kids[i];
+        else if (ask.generic && (l === ask.generic || l.indexOf(ask.generic + "-") === 0)) near.push(kids[i]);
+      }
+      if (!found && near.length === 1) found = near[0];
+      if (found) {
+        // The default goes with the text it was the same as, and the others with the default.
+        was = found.value;
+        for (i = 0; i < kids.length; i++)
+          if ((found === common || kids[i] === common) && kids[i].value === was) kids[i].value = String(value);
+        found.value = String(value);
+      } else {
+        if (common && kids.length === 1) common.value = String(value);
+        if (!kids.length && ask.specific !== "x-default") add("x-default");
         add(ask.specific, ask.specific === "x-default");
       }
     },
@@ -476,23 +492,27 @@
     },
     dumpObject: function () {
       var out = "Dumping XMPMeta object \"\"  (0x0)\n";
-      function line(node, name, deep) {
-        var pad = new Array(deep + 1).join("   "), kind = node.options & ARRAY ? "array" : node.options & STRUCT ? "struct" : "";
-        out += "\n" + pad + name + (kind ? "  (0x" + optionsOf(node).toString(16) + " : " + kind + ")" : " = \"" + node.value + "\"" + (optionsOf(node) ? "  (0x" + optionsOf(node).toString(16) + ")" : ""));
-        for (var i = 0; i < node.about.length; i++) line(node.about[i], "? " + node.about[i].name, deep + 1);
-        for (i = 0; i < node.kids.length; i++) line(node.kids[i], node.options & ARRAY ? "[" + (i + 1) + "]" : node.kids[i].name, deep + 1);
+      var KINDS = [[ALT_TEXT, "isLangAlt"], [ALTERNATIVE, "isAlt"], [ORDERED, "isOrdered"], [ARRAY, "isArray"], [STRUCT, "isStruct"],
+        [HAS_TYPE, "hasType"], [HAS_LANG, "hasLang"], [IS_QUALIFIER, "isQual"], [HAS_QUALIFIER, "hasQual"], [URI, "URI"]];
+      function line(node, name, deep, more) {
+        var o = optionsOf(node) | more, words = [];
+        for (var i = 0; i < KINDS.length; i++) if (o & KINDS[i][0]) words.push(KINDS[i][1]);
+        out += "\n" + new Array(deep + 1).join("   ") + name + (o & (STRUCT | ARRAY) ? "" : " = \"" + node.value + "\"") +
+          (o ? "  (0x" + o.toString(16).toUpperCase() + " : " + words.join(" ") + ")" : "");
+        for (i = 0; i < node.about.length; i++) line(node.about[i], "? " + node.about[i].name, deep + 2, IS_QUALIFIER);
+        for (i = 0; i < node.kids.length; i++) line(node.kids[i], node.options & ARRAY ? "[" + (i + 1) + "]" : node.kids[i].name, deep + 1, 0);
       }
       for (var s = 0; s < this._all.length; s++) {
         out += "\n   " + uris[this._all[s].uri] + ":  " + this._all[s].uri + "  (0x80000000 : schema)";
-        for (var i = 0; i < this._all[s].kids.length; i++) line(this._all[s].kids[i], this._all[s].kids[i].name, 2);
+        for (var i = 0; i < this._all[s].kids.length; i++) line(this._all[s].kids[i], this._all[s].kids[i].name, 2, 0);
         out += "\n";
       }
       return out;
     },
     serialize: function (options, padding, indent, newline, base) {
       options = Number(options) || 0;
-      var NL = newline === undefined || newline === "" ? "\n" : String(newline), IN = indent === undefined || indent === "" ? "   " : String(indent);
-      var compact = !!(options & Const.SERIALIZE_USE_COMPACT_FORMAT), out = [], start = new Array((Number(base) || 0) + 1).join(IN);
+      var compact = !!(options & Const.SERIALIZE_USE_COMPACT_FORMAT), NL = newline === undefined || newline === "" ? "\n" : String(newline);
+      var IN = indent === undefined || indent === "" ? compact ? " " : "   " : String(indent), out = [], start = new Array((Number(base) || 0) + 1).join(IN);
       function text(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
       function quoted(s) { return text(s).replace(/"/g, "&quot;").replace(/\t/g, "&#x9;").replace(/\n/g, "&#xA;").replace(/\r/g, "&#xD;"); }
       function put(deep, s) { out.push(start + new Array(deep + 1).join(IN) + s); }
@@ -572,7 +592,7 @@
       }
       put(1, "</rdf:RDF>");
       put(0, "</x:xmpmeta>");
-      if (!wrapped) return out.join(NL);
+      if (!wrapped) return out.join(NL) + NL;
       // Room for whoever changes the packet in place in a file.
       var room = options & Const.SERIALIZE_READ_ONLY_PACKET ? 0 : padding === undefined || !(Number(padding) > 0) ? 2048 : Number(padding);
       var blank = new Array(101).join(" "), pad = "";
@@ -632,7 +652,7 @@
       this.nanosecond = m[7] ? Number((m[7] + "000000000").slice(0, 9)) : 0;
       zone = !m[8] ? null : m[8] === "Z" ? 0 : (m[8].charAt(0) === "-" ? -1 : 1) * (Number(m[8].slice(1, 3)) * 60 + Number(m[8].slice(-2)));
     } else {
-      if (typeof from === "string") throw XMPError("Invalid date string", 102);
+      if (typeof from === "string") throw XMPError("Invalid date string");
       d = d || new Date();
       this.year = d.getFullYear(); this.month = d.getMonth() + 1; this.day = d.getDate();
       this.hour = d.getHours(); this.minute = d.getMinutes(); this.second = d.getSeconds();
@@ -673,7 +693,7 @@
     composeArrayItemPath: function (uri, path, index) { return item(shown(uri, path), index); },
     composeStructFieldPath: function (uri, path, of, name) { return shown(uri, path) + field(of, name); },
     composeQualifierPath: function (uri, path, of, name) { return shown(uri, path) + qualifier(of, name); },
-    composeLanguageSelector: function (uri, path, lang) { return shown(uri, path) + "[?xml:lang=\"" + lang + "\"]"; },
+    composeLangSelector: function (uri, path, lang) { return shown(uri, path) + "[?xml:lang=\"" + lang + "\"]"; },
     composeFieldSelector: function (uri, path, of, name, value) { return shown(uri, path) + "[" + field(of, name).slice(1) + "=\"" + value + "\"]"; },
     catenateArrayItems: function (meta, uri, path, separator, quotes) {
       separator = separator || "; ";
@@ -715,7 +735,10 @@
       else for (var s = meta._all.length - 1; s >= 0; s--) if (!uri || meta._all[s].uri === uri) meta._all.splice(s, 1);
     }
   };
-  XMPUtils.appendDefinedProperties = XMPUtils.appendProperties;
+
+  // What media files have of it: BAE does not read that yet.
+  function XMPFile(path) { throw XMPError(new File(path).exists ? "BAE does not read the XMP of other files yet" : "OpenFile returned false"); }
+  XMPFile.getFormatInfo = function () { return 0; };
 
   g.XMPConst = Const;
   g.XMPMeta = XMPMeta;
@@ -723,4 +746,5 @@
   g.XMPIterator = XMPIterator;
   g.XMPDateTime = XMPDateTime;
   g.XMPUtils = XMPUtils;
+  g.XMPFile = XMPFile;
 })(typeof globalThis !== "undefined" ? globalThis : this);

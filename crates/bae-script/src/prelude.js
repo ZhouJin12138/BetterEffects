@@ -2843,8 +2843,15 @@
     get ocioConfigurationFile() { return H("projectSettings").ocioConfiguration; },
     set ocioConfigurationFile(v) { H("setProjectSettings", { ocioConfiguration: String(v) }); },
     // What scripts keep in the project (XMP, `lib:AdobeXMPScript`).
-    get xmpPacket() { return H("xmpPacket"); },
-    set xmpPacket(v) { H("setProjectSettings", { xmpPacket: String(v) }); },
+    // There is always a packet, and what is none does not become one.
+    get xmpPacket() {
+      return H("xmpPacket") || '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n' +
+        '   <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n      <rdf:Description rdf:about=""\n' +
+        '            xmlns:dc="http://purl.org/dc/elements/1.1/"\n            xmlns:xmp="http://ns.adobe.com/xap/1.0/">\n' +
+        '         <dc:format>application/vnd.adobe.aftereffects.project</dc:format>\n' +
+        '         <xmp:CreatorTool>BetterEffects</xmp:CreatorTool>\n      </rdf:Description>\n   </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>';
+    },
+    set xmpPacket(v) { H("setProjectSettings", { xmpPacket: /<rdf:RDF[\s>]/.test(String(v)) ? String(v) : "" }); },
     get workingSpace() { return H("projectSettings").workingSpace; },
     // One it does not know is None to AE too, without a word.
     set workingSpace(v) {
