@@ -1905,7 +1905,7 @@ fn scripts_keep_things_in_the_projects_xmp() {
         out.push(String(X.getLocalizedText(DC, "title", "fr", "fr-FR")), X.countArrayItems(DC, "title"), X.getQualifier(NS, "a", NS, "q").options);
         out.push(wrong(function () { X.appendArrayItem(NS, "l", "one"); }), wrong(function () { X.getProperty("http://nobody/", "x"); }),
             wrong(function () { new XMPMeta(undefined); }), new XMPMeta("no xml").serialize() === new XMPMeta().serialize());
-        out.push(X.serialize(XMPConst.SERIALIZE_OMIT_PACKET_WRAPPER | XMPConst.SERIALIZE_USE_COMPACT_FORMAT).split("\n").slice(2), X.dumpObject().split("\n").slice(3));
+        out.push(X.serialize(XMPConst.SERIALIZE_OMIT_PACKET_WRAPPER | XMPConst.SERIALIZE_USE_COMPACT_FORMAT).split("\n").slice(2), X.dumpObject().split("\n").slice(2));
         app.project.xmpPacket = "nonsense";
         out.push(String(new XMPMeta(app.project.xmpPacket).getProperty(XMPConst.NS_XMP, "CreatorTool")));
         out
