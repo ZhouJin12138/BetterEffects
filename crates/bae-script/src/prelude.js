@@ -3026,6 +3026,27 @@
     MarkerValue: MarkerValue, Viewer: Viewer,
   };
   for (var c in classes) __lib.named(classes[c].prototype, c);
+  // Whether an object is still in the project. AE has two of them (26.2.1): `isValid` is
+  // about its own objects, and says yes to numbers and texts; `Object.isValid` says yes to
+  // any object and no to those.
+  function there(o) {
+    var part = o instanceof Property || o instanceof PropertyGroup;
+    if (!(part || o instanceof Layer || o instanceof Item)) return true;
+    var path = part && typeof o._path === "string" ? o._path : o._p;
+    if (typeof path === "string" && path !== "/" && H("nameOf", { path: path }) === null) return false;
+    return !part || !o._parent || there(o._parent);
+  }
+  function isObject(o) { return o !== null && (typeof o === "object" || typeof o === "function"); }
+  g.isValid = function (o) {
+    if (!arguments.length)
+      throw new Error("After Effects error: Unable to call \u201cisValid\u201d because the call requires 1 parameter.");
+    if (!isObject(o)) return o !== null && o !== undefined;
+    var own = /^\[object (Object|Array|Function|Error|Date|RegExp|Math|Boolean|Number|String|global)\]$/;
+    return !own.test(Object.prototype.toString.call(o)) && there(o);
+  };
+  Object.defineProperty(Object, "isValid", {
+    configurable: true, writable: true, value: function (o) { return isObject(o) && there(o); }
+  });
   // QuickJS does not provide ExtendScript's source form of an object.
   if (typeof Object.prototype.toSource === "undefined") {
     var toSource = function () { return g.uneval(Object(this)); };
