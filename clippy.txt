@@ -1,0 +1,38 @@
+    Updating crates.io index
+error[E0277]: the trait bound `impl std::hash::Hash: egui::AsIdSalt` is not satisfied
+   --> crates/bae-ui-motion/src/quick_apply/settings.rs:283:27
+    |
+283 |             .id(id().with(key))
+    |                      ---- ^^^ the trait `std::fmt::Debug` is not implemented for `impl std::hash::Hash`
+    |                      |
+    |                      required by a bound introduced by this call
+    |
+    = note: required for `impl std::hash::Hash` to implement `egui::AsIdSalt`
+note: required by a bound in `egui::Id::with`
+   --> /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/egui-0.36.2/src/id.rs:77:34
+    |
+ 48 | impl Id {
+...
+ 77 |     pub fn with(self, salt: impl AsIdSalt) -> Self {
+    |                                  ^^^^^^^^ required by this bound in `Id::with`
+help: consider restricting opaque type `impl std::hash::Hash` with trait `Debug`
+    |
+277 |         key: impl std::hash::Hash + std::fmt::Debug,
+    |                                   +++++++++++++++++
+
+warning: variable does not need to be mutable
+   --> crates/bae-ui-motion/src/quick_apply/window.rs:308:9
+    |
+308 |     let mut button = |which: Symbol, back: f32, y: f32, size: [f32; 2], on: bool, name: &str| {
+    |         ----^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0277`.
+warning: `bae-ui-motion` (lib) generated 1 warning
+error: could not compile `bae-ui-motion` (lib) due to 1 previous error; 1 warning emitted
+warning: build failed, waiting for other jobs to finish...
+warning: `bae-ui-motion` (lib test) generated 1 warning (1 duplicate)
+error: could not compile `bae-ui-motion` (lib test) due to 1 previous error; 1 warning emitted

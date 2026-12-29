@@ -1,0 +1,8 @@
+[242 s] clippy 101
+      1 warning: variable does not need to be mutable
+      1 warning: build failed, waiting for other jobs to finish...
+      1 warning: `bae-ui-motion` (lib) generated 1 warning
+      1 warning: `bae-ui-motion` (lib test) generated 1 warning (1 duplicate)
+      1 error[E0277]: the trait bound `impl std::hash::Hash: egui::AsIdSalt` is not satisfied
+      1 error: could not compile `bae-ui-motion` (lib) due to 1 previous error; 1 warning emitted
+      1 error: could not compile `bae-ui-motion` (lib test) due to 1 previous error; 1 warning emitted
