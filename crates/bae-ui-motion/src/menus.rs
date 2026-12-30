@@ -960,6 +960,23 @@ pub fn items() -> Vec<(String, MenuItemSpec)> {
     b.out
 }
 
+/// Where the panel of a script is in the Window menu (AE 26.2.1): below all of the program's own,
+/// in the block of the two that come with AE. Those `with_ae`, in its folder, are among these by
+/// name; the user's own are below, by name.
+pub(crate) fn place_of_script_panel(with_ae: bool) -> MenuPos {
+    let window = catalog::menus().iter().find(|(top, _)| *top == "Window");
+    let blocks = window.map_or(0, |(_, nodes)| {
+        let ends = |n: &&Node| matches!(n, Node::Separator);
+        nodes.iter().filter(ends).count()
+    });
+    let last = MenuPos::new(blocks as i32, 0);
+    match with_ae {
+        true => last.sorted(),
+        // (Behind every name.)
+        false => last.collated(|title| format!("\u{10ffff}{title}")),
+    }
+}
+
 /// Runs the `motion.*` actions whichever panel has focus.
 #[derive(Debug, Default)]
 pub struct MotionActions;

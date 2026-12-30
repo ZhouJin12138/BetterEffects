@@ -19,33 +19,44 @@ pub(crate) fn install(app: &mut AppBuilder, folders: &[(Whose, PathBuf)]) {
     let owner = app.current_owner();
     let panels = app.registry::<PanelKind>();
     let menu = app.registry::<bae_ui::MenuItemSpec>();
-    for path in panel_files(folders) {
-        register_panel(&panels, &menu, &owner, &windows, &path);
+    for file in panel_files(folders) {
+        register_panel(&panels, &menu, &owner, &windows, &file);
     }
 }
 
 /// Panels that come with After Effects and that BAE has itself (Window menu).
 const BAES_OWN: &[&str] = &["Create Nulls From Paths.jsx", "VR Comp Editor.jsx"];
 
+/// The script of a panel.
+pub(crate) struct PanelFile {
+    pub path: PathBuf,
+    /// In the folder of After Effects itself: AE lists these before the user's own.
+    pub with_ae: bool,
+}
+
 /// The panels in `folders`, of each name the first.
-pub(crate) fn panel_files(folders: &[(Whose, PathBuf)]) -> Vec<PathBuf> {
+pub(crate) fn panel_files(folders: &[(Whose, PathBuf)]) -> Vec<PanelFile> {
     let mut names = std::collections::HashSet::new();
     let all = folders.iter().flat_map(|(whose, dir)| {
         let files = super::scripts::installed_scripts(&dir.join(PANELS_FOLDER));
-        files.into_iter().map(|file| (*whose, file))
+        // (The user's own are beside AE's preferences, by version: `26.2/Scripts`.)
+        let of = dir.parent().and_then(Path::file_name).unwrap_or_default();
+        let is_version = |name: &str| name.split('.').all(|n| n.parse::<u32>().is_ok());
+        let with_ae = *whose == Whose::AfterEffects && !is_version(&of.to_string_lossy());
+        files.into_iter().map(move |file| (*whose, with_ae, file))
     });
-    all.filter_map(|(whose, file)| {
-        let name = file.file_name()?.to_string_lossy().into_owned();
+    all.filter_map(|(whose, with_ae, path)| {
+        let name = path.file_name()?.to_string_lossy().into_owned();
         let own = whose == Whose::AfterEffects && BAES_OWN.contains(&name.as_str());
-        (!own && names.insert(name)).then_some(file)
+        (!own && names.insert(name)).then_some(PanelFile { path, with_ae })
     })
     .collect()
 }
 
 /// The panels of `files` and no others: what is there already stays, a panel that is open goes
 /// on.
-pub(crate) fn keep_panels(menus: &crate::scripts::ScriptMenus, files: &[PathBuf]) {
-    let keys: Vec<String> = files.iter().map(|f| key(f)).collect();
+pub(crate) fn keep_panels(menus: &crate::scripts::ScriptMenus, files: &[PanelFile]) {
+    let keys: Vec<String> = files.iter().map(|f| key(&f.path)).collect();
     let there = menus.panels.snapshot();
     let gone = there
         .iter()
@@ -84,8 +95,9 @@ pub(crate) fn register_panel(
     menu: &bae_app::Registry<bae_ui::MenuItemSpec>,
     owner: &bae_app::Owner,
     windows: &ScriptWindows,
-    path: &Path,
+    file: &PanelFile,
 ) {
+    let path = &file.path;
     let name = path
         .file_name()
         .unwrap_or_default()
@@ -97,6 +109,7 @@ pub(crate) fn register_panel(
     windows.register_panel(key.clone(), program.clone());
     let item = bae_ui::MenuItemSpec::new(&["Window"], &name, bae_ui::action::ids::OPEN_PANEL)
         .params(json!({"id": key}))
+        .at(vec![crate::menus::place_of_script_panel(file.with_ae)])
         .workspace(crate::menus::WORKSPACE);
     let _ = menu.replace(owner.clone(), format!("menu.window.{key}"), Arc::new(item));
     let windows = windows.clone();
@@ -1595,5 +1608,63 @@ mod tests {
         let most = if cfg!(debug_assertions) { 40 } else { 2 };
         assert!(first.as_millis() < most && again.as_millis() < most);
         assert_eq!(ctx.memory_mut(|m| m.caches.cache::<Cuts>().len()), 1);
+    }
+
+    /// The panels of scripts are below everything else in the Window menu: those in the folder of
+    /// After Effects by their names among the two that come with it, then the user's own by theirs
+    /// (AE 26.2.1); what a plug-in puts at the top stays there.
+    #[test]
+    fn scripts_panels_are_last_in_the_window_menu() {
+        use bae_ui::menu::{MenuEntry, MenuPos};
+
+        let (panels, menu) = (bae_app::Registry::new(), bae_app::Registry::new());
+        let (owner, windows) = (bae_app::Owner::Core, ScriptWindows::default());
+        // (Theirs are there before the program's own.)
+        for (name, with_ae) in [
+            ("a2.jsx", false),
+            ("a10.jsx", false),
+            ("B.jsx", false),
+            ("Zoom.jsx", true),
+            ("Motion Tools 2.jsxbin", true),
+        ] {
+            let path = name.into();
+            let file = PanelFile { path, with_ae };
+            register_panel(&panels, &menu, &owner, &windows, &file);
+        }
+        let top = bae_ui::MenuItemSpec::new(&["Window"], "A plug-in's", "plugin.command");
+        let top = top.at(vec![MenuPos::new(0, -10_000)]);
+        for (id, item) in crate::menus::items()
+            .into_iter()
+            .chain([("top".into(), top)])
+        {
+            menu.register(owner.clone(), id, item).unwrap();
+        }
+        let tree = bae_ui::menu::build_menus_localized(
+            &menu.snapshot(),
+            crate::menus::WORKSPACE,
+            &str::to_owned,
+        );
+        let window = &tree
+            .menus
+            .iter()
+            .find(|(top, _)| top == "Window")
+            .unwrap()
+            .1;
+        let titles = window.iter().map(|entry| match entry {
+            MenuEntry::Item { spec, .. } => &spec.title[..],
+            MenuEntry::Separator => "---",
+            MenuEntry::Submenu { title, .. } => title,
+        });
+        let titles: Vec<&str> = titles.collect();
+        assert_eq!(titles[..2], ["A plug-in's", "Workspace"]);
+        let last = titles.iter().rposition(|t| *t == "---").unwrap();
+        assert_eq!(titles[last - 1], "Timeline");
+        let mut scripts = vec!["Motion Tools 2.jsxbin", "Zoom.jsx"];
+        if !cfg!(target_os = "macos") {
+            scripts.extend(["Create Nulls From Paths.jsx", "VR Comp Editor.jsx"]);
+            scripts.sort_unstable();
+        }
+        scripts.extend(["B.jsx", "a10.jsx", "a2.jsx"]);
+        assert_eq!(titles[last + 1..], scripts);
     }
 }
