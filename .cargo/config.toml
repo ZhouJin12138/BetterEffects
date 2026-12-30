@@ -20,3 +20,6 @@ rustflags = [
     "-C", "link-arg=/NODEFAULTLIB:libucrt.lib",
     "-C", "link-arg=/DEFAULTLIB:ucrt.lib",
 ]
+
+[target.x86_64-pc-windows-msvc]
+runner = ["bash", "D:/a/BetterEffects/BetterEffects/.github/win-run.sh"]
