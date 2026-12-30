@@ -5,16 +5,18 @@ use std::sync::{Arc, OnceLock};
 
 use crate::TextDocument;
 use schemars::JsonSchema;
+use serde::de::{DeserializeSeed, Deserializer, Error as _, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 
 use crate::path::PrimPath;
+use crate::read::{Key, tokens};
 use crate::time::{FrameRate, Time};
 
 /// A value stored in an attribute or keyframe.
 ///
 /// Serialized as `{"type": "<kind>", "value": ...}` so that JSON exported for agents
 /// and diffs is self-describing (an `Int` never turns into a `Float`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum Value {
     Float(f64),
@@ -47,8 +49,76 @@ pub enum Value {
     TextDocument(Box<TextDocument>),
 }
 
+/// By hand: what serde derives has a second reader for everything a value can be, for a `value`
+/// that is written before its `type`. Here such a one waits as JSON.
+impl<'de> Deserialize<'de> for Value {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Tagged;
+        impl<'de> Visitor<'de> for Tagged {
+            type Value = Value;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a value and its type")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+                const KEYS: [&str; 2] = ["type", "value"];
+                let find = |key: &str| KEYS.iter().position(|k| *k == key);
+                let (mut kind, mut value) = (None, None);
+                let mut early: Option<serde_json::Value> = None;
+                while let Some(key) = map.next_key_seed(Key(find))? {
+                    match (key, kind) {
+                        (Some(0), None) => kind = Some(map.next_value::<ValueType>()?),
+                        (Some(1), _) if value.is_some() || early.is_some() => {
+                            return Err(A::Error::duplicate_field(KEYS[1]));
+                        }
+                        (Some(1), Some(kind)) => value = Some(map.next_value_seed(Of(kind))?),
+                        (Some(1), None) => early = Some(map.next_value()?),
+                        (Some(_), _) => return Err(A::Error::duplicate_field(KEYS[0])),
+                        (None, _) => {
+                            map.next_value::<IgnoredAny>()?;
+                        }
+                    }
+                }
+                let kind = kind.ok_or_else(|| A::Error::missing_field(KEYS[0]))?;
+                match (value, early) {
+                    (Some(value), _) => Ok(value),
+                    (None, Some(early)) => Of(kind).deserialize(early).map_err(A::Error::custom),
+                    (None, None) => Err(A::Error::missing_field(KEYS[1])),
+                }
+            }
+        }
+        d.deserialize_map(Tagged)
+    }
+}
+
+/// What is read is a value of this type.
+struct Of(ValueType);
+
+impl<'de> DeserializeSeed<'de> for Of {
+    type Value = Value;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
+        Ok(match self.0 {
+            ValueType::Float => Value::Float(Deserialize::deserialize(d)?),
+            ValueType::Int => Value::Int(Deserialize::deserialize(d)?),
+            ValueType::Bool => Value::Bool(Deserialize::deserialize(d)?),
+            ValueType::String => Value::String(Deserialize::deserialize(d)?),
+            ValueType::Vec2 => Value::Vec2(Deserialize::deserialize(d)?),
+            ValueType::Vec3 => Value::Vec3(Deserialize::deserialize(d)?),
+            ValueType::Color => Value::Color(Deserialize::deserialize(d)?),
+            ValueType::Bezier => Value::Bezier(Deserialize::deserialize(d)?),
+            ValueType::Enum => Value::Enum(Deserialize::deserialize(d)?),
+            ValueType::AssetRef => Value::AssetRef(Deserialize::deserialize(d)?),
+            ValueType::PrimRef => Value::PrimRef(Deserialize::deserialize(d)?),
+            ValueType::Bytes => Value::Bytes(Deserialize::deserialize(d)?),
+            ValueType::FloatList => Value::FloatList(Deserialize::deserialize(d)?),
+            ValueType::Time => Value::Time(Deserialize::deserialize(d)?),
+            ValueType::FrameRate => Value::FrameRate(Deserialize::deserialize(d)?),
+            ValueType::TextDocument => Value::TextDocument(Deserialize::deserialize(d)?),
+        })
+    }
+}
+
 /// The type of a [`Value`], used for schemas and validation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ValueType {
     Float,
@@ -68,6 +138,25 @@ pub enum ValueType {
     FrameRate,
     TextDocument,
 }
+
+tokens!(ValueType:
+    Float = "float",
+    Int = "int",
+    Bool = "bool",
+    String = "string",
+    Vec2 = "vec2",
+    Vec3 = "vec3",
+    Color = "color",
+    Bezier = "bezier",
+    Enum = "enum",
+    AssetRef = "asset_ref",
+    PrimRef = "prim_ref",
+    Bytes = "bytes",
+    FloatList = "float_list",
+    Time = "time",
+    FrameRate = "frame_rate",
+    TextDocument = "text_document",
+);
 
 impl Value {
     /// Scales a point or path: x by the first factor, y and z by the second

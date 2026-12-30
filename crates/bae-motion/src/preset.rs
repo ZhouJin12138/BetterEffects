@@ -61,15 +61,15 @@ pub fn read_preset(
     #[derive(Deserialize)]
     struct File {
         format: String,
-        #[serde(flatten)]
-        content: PresetContent,
     }
-    let file: File = bae_model::read_json(bytes)
-        .map_err(|_| "the file is not an animation preset".to_owned())?;
+    // (Not the two in one: what is `flatten`ed is read into a buffer first, by a reader of its
+    // own for all a preset can hold.)
+    let not_one = |_| "the file is not an animation preset".to_owned();
+    let file: File = bae_model::read_json(bytes).map_err(not_one)?;
     if file.format != "bae-animation-preset" {
         return Err("the file is not an animation preset".into());
     }
-    Ok(file.content)
+    bae_model::read_json(bytes).map_err(not_one)
 }
 
 /// An AE preset as BAE's: its effects, values typed by their definitions

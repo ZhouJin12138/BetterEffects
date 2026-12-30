@@ -40,6 +40,7 @@ mod prim;
 pub mod project;
 pub mod proposal_meta;
 pub mod psd;
+mod read;
 pub mod schema;
 mod stage;
 pub mod stroke;

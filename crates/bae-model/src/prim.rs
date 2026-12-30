@@ -8,6 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::attr_map::AttrMap;
 use crate::path::PrimPath;
+use crate::read::fields;
 
 /// The type of a prim. Built-in types are the associated constants; plugins register
 /// their own types as `"<plugin-id>:<Type>"` (e.g. `"com.example.particles:Emitter"`).
@@ -249,7 +250,7 @@ pub struct Reference {
 }
 
 /// One sublayer's opinions about one prim (not including children).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
 pub struct PrimSpec {
     #[serde(default)]
     pub specifier: Specifier,
@@ -261,6 +262,10 @@ pub struct PrimSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<Reference>,
 }
+
+fields!(PrimSpec = PrimSpec::default();
+    specifier prim_type attrs references;
+    needs; within);
 
 impl PrimSpec {
     /// An `over` without an opinion: only the way to what is below it.
@@ -282,7 +287,7 @@ impl PrimSpec {
 
 /// A prim spec with its descendants, used to restore deleted subtrees (undo) and to
 /// copy/paste or export subtrees.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct PrimTree {
     pub name: String,
     #[serde(flatten)]
@@ -290,6 +295,14 @@ pub struct PrimTree {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<PrimTree>,
 }
+
+fields!(PrimTree = PrimTree {
+        name: String::new(),
+        spec: PrimSpec::default(),
+        children: Vec::new(),
+    };
+    name children;
+    needs name; within spec: PrimSpec);
 
 impl PrimTree {
     /// Number of prims in this tree.

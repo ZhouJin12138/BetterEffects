@@ -3,7 +3,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+use crate::read::{fields, tokens};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BaselineOption {
     #[default]
@@ -12,8 +14,10 @@ pub enum BaselineOption {
     Subscript,
 }
 
+tokens!(BaselineOption: Normal = "normal", Superscript = "superscript", Subscript = "subscript");
+
 /// Composition axes of a text layer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LineOrientation {
     #[default]
@@ -21,8 +25,10 @@ pub enum LineOrientation {
     Vertical,
 }
 
+tokens!(LineOrientation: Horizontal = "horizontal", Vertical = "vertical");
+
 /// Per-character treatment of half-width text in a vertical layer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BaselineDirection {
     #[default]
@@ -31,8 +37,14 @@ pub enum BaselineDirection {
     TateChuYoko,
 }
 
+tokens!(BaselineDirection:
+    Default = "default",
+    UprightRoman = "upright_roman",
+    TateChuYoko = "tate_chu_yoko",
+);
+
 /// How a text stroke's corners join (Character panel menu ▸ Line Join).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TextJoin {
     #[default]
@@ -41,9 +53,11 @@ pub enum TextJoin {
     Bevel,
 }
 
+tokens!(TextJoin: Miter = "miter", Round = "round", Bevel = "bevel");
+
 /// Character panel ▸ Kerning's automatic modes (AE's `autoKernType`).
 /// Optical is laid out with the font's pairs, as Metrics, for now.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AutoKern {
     #[default]
@@ -52,9 +66,11 @@ pub enum AutoKern {
     None,
 }
 
+tokens!(AutoKern: Metrics = "metrics", Optical = "optical", None = "none");
+
 /// The digits a font shows for 0–9 (AE's `digitSet`); its Hindi digits are
 /// [`TextStyle::hindi_digits`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DigitSet {
     #[default]
@@ -64,9 +80,16 @@ pub enum DigitSet {
     ArabicRtl,
 }
 
+tokens!(DigitSet:
+    Default = "default",
+    Arabic = "arabic",
+    Farsi = "farsi",
+    ArabicRtl = "arabic_rtl",
+);
+
 /// Where a text box has its lines when there is more room than they need
 /// (AE's `boxVerticalAlignment`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BoxAlign {
     #[default]
@@ -78,9 +101,11 @@ pub enum BoxAlign {
     Justify,
 }
 
+tokens!(BoxAlign: Top = "top", Center = "center", Bottom = "bottom", Justify = "justify");
+
 /// How far the first baseline of a text box is from its top (AE's
 /// `boxFirstBaselineAlignment`): the height of this in its largest letters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FirstBaseline {
     /// Nothing: at the top.
@@ -100,8 +125,20 @@ pub enum FirstBaseline {
     TypoAscent,
 }
 
+tokens!(FirstBaseline:
+    Minimum = "minimum",
+    Ascent = "ascent",
+    CapHeight = "cap_height",
+    Leading = "leading",
+    XHeight = "x_height",
+    EmBox = "em_box",
+    Legacy = "legacy",
+    MinimumAsian = "minimum_asian",
+    TypoAscent = "typo_ascent",
+);
+
 /// The settings of a text box besides its place and size.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, JsonSchema)]
 #[serde(default)]
 pub struct TextBox {
     /// Room left free inside each edge, in pixels.
@@ -115,6 +152,10 @@ pub struct TextBox {
     #[serde(skip_serializing_if = "is_zero_f64")]
     pub first_baseline_min: f64,
 }
+
+fields!(TextBox = TextBox::default();
+    inset align first_baseline first_baseline_min;
+    needs; within);
 
 /// The order of a text layer's fills and strokes (AE: Text > More Options >
 /// Fill & Stroke, also the last two items of the Character panel's stroke
@@ -191,7 +232,7 @@ pub struct StyleRun<T> {
     pub style: T,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct TextStyle {
     /// PostScript font name, e.g. `ArialMT`.
     pub font: String,
@@ -262,7 +303,49 @@ pub struct TextStyle {
     pub all_small_caps: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+impl TextStyle {
+    /// What a style is of which nothing is said.
+    fn unsaid() -> Self {
+        Self {
+            font: String::new(),
+            font_size: 0.,
+            fill_color: white(),
+            stroke_color: None,
+            stroke_off_color: None,
+            stroke_width: 0.,
+            stroke_over_fill: false,
+            tracking: 0.,
+            leading: None,
+            baseline_shift: 0.,
+            vertical_scale: hundred(),
+            horizontal_scale: hundred(),
+            tsume: 0.,
+            faux_bold: false,
+            faux_italic: false,
+            all_caps: false,
+            small_caps: false,
+            baseline_direction: BaselineDirection::default(),
+            baseline_option: BaselineOption::default(),
+            ligatures: false,
+            hindi_digits: false,
+            no_break: false,
+            line_join: TextJoin::default(),
+            auto_kern: AutoKern::default(),
+            kerning: 0.,
+            digit_set: DigitSet::default(),
+            all_small_caps: false,
+        }
+    }
+}
+
+fields!(TextStyle = TextStyle::unsaid();
+    font font_size fill_color stroke_color stroke_off_color stroke_width stroke_over_fill
+    tracking leading baseline_shift vertical_scale horizontal_scale tsume faux_bold faux_italic
+    all_caps small_caps baseline_direction baseline_option ligatures hindi_digits no_break
+    line_join auto_kern kerning digit_set all_small_caps;
+    needs font font_size; within);
+
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(default)]
 pub struct ParagraphStyle {
     pub justification: String,
@@ -290,6 +373,11 @@ pub struct ParagraphStyle {
     pub right_to_left: bool,
 }
 
+fields!(ParagraphStyle = ParagraphStyle::default();
+    justification left_indent right_indent first_line_indent space_before space_after
+    hanging_punctuation top_leading every_line no_hyphens right_to_left;
+    needs; within);
+
 impl Default for ParagraphStyle {
     fn default() -> Self {
         Self {
@@ -310,7 +398,7 @@ impl Default for ParagraphStyle {
 
 /// The first character and paragraph styles start at zero, including for empty
 /// text. Their flat encoding also reads single-style project documents.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct TextDocument {
     pub text: String,
     #[serde(default)]
@@ -336,6 +424,30 @@ pub struct TextDocument {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub columns_left_to_right: bool,
 }
+
+impl TextDocument {
+    /// What a text is of which nothing is said.
+    fn unsaid() -> Self {
+        Self {
+            text: String::new(),
+            line_orientation: LineOrientation::default(),
+            style: TextStyle::unsaid(),
+            runs: Vec::new(),
+            paragraph: ParagraphStyle::default(),
+            paragraphs: Vec::new(),
+            box_size: None,
+            box_position: None,
+            text_box: TextBox::default(),
+            first_kerning: 0.,
+            columns_left_to_right: false,
+        }
+    }
+}
+
+fields!(TextDocument = TextDocument::unsaid();
+    text line_orientation runs paragraphs box_size box_position text_box first_kerning
+    columns_left_to_right;
+    needs text; within style: TextStyle, paragraph: ParagraphStyle);
 
 fn white() -> [f64; 4] {
     [1.; 4]
