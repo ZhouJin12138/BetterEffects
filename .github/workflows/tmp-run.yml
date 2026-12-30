@@ -1,0 +1,37 @@
+name: tmp 3076 font axes on the 0.2.12 base
+on: { push: { branches: ['tmp/hl-axwin'] } }
+permissions: { contents: read }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0, CARGO_PROFILE_TEST_DEBUG: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', CARGO_PROFILE_RELEASE_DEBUG: '0', PYTHONIOENCODING: utf-8, PYTHONUTF8: '1' }
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: 'tmp-hl-fb', save-if: 'false' }
+      - run: cargo test -p bae-ui-motion --lib --no-fail-fast -- timeline type_tool props attr_names animator axes 2>&1 | grep -vE "^test .* ok$|Compiling|Download" | tail -60; exit ${PIPESTATUS[0]}
+      - if: ${{ !cancelled() }}
+        run: cargo test -p bae-text --test layout --test animators --test named_instances --test gpu --no-fail-fast 2>&1 | grep -vE "^test .* ok$|Compiling|Download" | tail -60; exit ${PIPESTATUS[0]}
+      - if: ${{ !cancelled() }}
+        run: cargo test -p bae-interop-ae --test import --no-fail-fast 2>&1 | grep -vE "^test .* ok$|Compiling|Download" | tail -60; exit ${PIPESTATUS[0]}
+      - if: ${{ !cancelled() }}
+        run: cargo test -p bae-motion --test commands --no-fail-fast 2>&1 | grep -vE "^test .* ok$|Compiling|Download" | tail -60; exit ${PIPESTATUS[0]}
+  walk:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: 'tmp-hl-fb', save-if: 'false' }
+      - run: date; cargo build --release -p bae -p bae-aex-runner; date; mkdir program; cp target/release/bae.exe target/release/bae-aex-runner.exe program/
+      - shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force; pip install pillow comtypes --quiet
+      - run: python -c "import gzip;open('eyes.aep','wb').write(gzip.open('crates/bae-interop-ae/tests/aep/eyes.aep.gz').read())"; timeout 1500 python -u tools/windows/guides_and_axes.py program/bae.exe out eyes.aep 2>&1 | tail -90; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: axes-walk, path: "out/*.png\nout/*.txt", if-no-files-found: warn, retention-days: 3 }
