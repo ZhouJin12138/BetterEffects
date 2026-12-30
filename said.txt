@@ -1,0 +1,4 @@
+info: component rust-std for target aarch64-apple-darwin is up to date
+info: downloading component rust-std
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.91s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 44.33s
