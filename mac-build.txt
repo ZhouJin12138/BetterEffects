@@ -1,0 +1,65 @@
+warning: unused variable: `now`
+    --> crates/bae-render/src/export.rs:2831:33
+     |
+2831 | fn left_under_way(depth: usize, now: usize, drawn: usize) -> usize {
+     |                                 ^^^ help: if this is intentional, prefix it with an underscore: `_now`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `drawn`
+    --> crates/bae-render/src/export.rs:2831:45
+     |
+2831 | fn left_under_way(depth: usize, now: usize, drawn: usize) -> usize {
+     |                                             ^^^^^ help: if this is intentional, prefix it with an underscore: `_drawn`
+
+warning: constant `STRAIGHT` is never used
+  --> crates/bae-render/src/color_pass.rs:83:7
+   |
+83 | const STRAIGHT: u32 = 1 << 30;
+   |       ^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `INWARDS` is never used
+  --> crates/bae-render/src/color_pass.rs:84:7
+   |
+84 | const INWARDS: u32 = 1 << 31;
+   |       ^^^^^^^
+
+warning: method `for_one_frame` is never used
+   --> crates/bae-render/src/source.rs:213:19
+    |
+158 | impl GpuImage {
+    | ------------- method in this implementation
+...
+213 |     pub(crate) fn for_one_frame(mut self) -> Self {
+    |                   ^^^^^^^^^^^^^
+
+warning: field `revision` is never read
+  --> crates/bae-render/src/source_sound.rs:59:16
+   |
+57 | pub struct CompSound {
+   |            --------- field in this struct
+58 |     /// The state of the document it was read in, by whoever read it.
+59 |     pub(crate) revision: u64,
+   |                ^^^^^^^^
+
+warning: `bae-render` (lib) generated 6 warnings (run `cargo fix --lib -p bae-render` to apply 2 suggestions)
+warning: invoking `"xcrun" "--sdk" "macosx" "--show-sdk-path"` to find MacOSX.sdk failed: No such file or directory (os error 2)
+  |
+  = note: the SDK is needed by the linker to know where to find symbols in system libraries and for embedding the SDK version in the final object file
+  = help: pass the path of an Xcode installation via the DEVELOPER_DIR environment variable, or an SDK with the SDKROOT environment variable
+
+warning: `bae-aex-runner` (bin "bae-aex-runner") generated 1 warning
+   Compiling bae-aex-runner v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex-runner)
+warning: `bae-aex-runner` (test "stays") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (test "asleep") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (test "suites") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (test "idle") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized] target(s) in 10.02s
+  Executable unittests src/lib.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/5c4603ea2c0099ae/out/bae_aex_runner-5c4603ea2c0099ae)
+  Executable tests/asleep.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/ed98a61e66b364c4/out/asleep-ed98a61e66b364c4)
+  Executable tests/idle.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/35d8ab74f9ac5941/out/idle-35d8ab74f9ac5941)
+  Executable tests/stays.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/d2ac749dd98ae843/out/stays-d2ac749dd98ae843)
+  Executable tests/suites.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/fd9c8e2e1a6f6520/out/suites-fd9c8e2e1a6f6520)

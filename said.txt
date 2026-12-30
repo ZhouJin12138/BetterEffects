@@ -1,0 +1,140 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+clippy for aarch64-apple-darwin 0
+clippy for x86_64-pc-windows-gnu 0
+clippy 0
+      3 warning: unused variable: `memory`
+      3 warning: unused variable: `bytes`
+      2 warning: value assigned to `info` is never read
+      1 warning: variable `info` is assigned to, but never used
+      1 warning: unreachable expression
+      1 warning: this parameter is a mutable reference but is not used mutably
+      1 warning: struct `Program` is never constructed
+      1 warning: static `PROGRAM` is never used
+      1 warning: static `FRONT` is never used
+      1 warning: method `float` is never used
+      1 warning: function `typed` is never used
+      1 warning: function `tick` is never used
+      1 warning: function `says` is never used
+      1 warning: function `put` is never used
+      1 warning: function `program` is never used
+      1 warning: function `now` is never used
+      1 warning: function `leave` is never used
+      1 warning: function `lead` is never used
+      1 warning: function `in_front` is never used
+      1 warning: function `in_chinese` is never used
+      1 warning: function `hand_over` is never used
+      1 warning: function `float` is never used
+      1 warning: function `enter` is never used
+      1 warning: function `changed` is never used
+      1 warning: function `called` is never used
+      1 warning: function `bae_in_front` is never used
+      1 warning: function `argument` is never used
+      1 warning: function `apply` is never used
+      1 warning: fields `label`, `outs`, and `real` are never read
+      1 warning: field `row` is never read
+      1 warning: enum `Next` is never used
+      1 warning: constant `YEAR` is never used
+      1 warning: constant `RESTS_AFTER` is never used
+      1 warning: constant `REGISTERS` is never used
+      1 warning: constant `PIECE` is never used
+      1 warning: constant `PANEL` is never used
+      1 warning: constant `IN_A_ROW` is never used
+      1 warning: constant `EVERY` is never used
+      1 warning: calls to `std::mem::drop` with a value that implements `Copy` does nothing
+      1 warning: `bae-aex` (lib test) generated 1 warning
+      1 warning: `bae-aex-runner` (lib) generated 41 warnings (run `cargo clippy --fix --lib -p bae-aex-runner -- --no-deps` to apply 6 suggestions)
+      1 warning: `bae-aex-runner` (lib test) generated 40 warnings (40 duplicates)
+      1 warning: `bae-aex-runner` (example "stays") generated 2 warnings
+for the Mac: build --bins --examples 0
+  --> crates/bae-render/src/color_pass.rs:84:7
+   |
+84 | const INWARDS: u32 = 1 << 31;
+   |       ^^^^^^^
+
+warning: method `for_one_frame` is never used
+   --> crates/bae-render/src/source.rs:213:19
+    |
+158 | impl GpuImage {
+    | ------------- method in this implementation
+...
+213 |     pub(crate) fn for_one_frame(mut self) -> Self {
+    |                   ^^^^^^^^^^^^^
+
+warning: field `revision` is never read
+  --> crates/bae-render/src/source_sound.rs:59:16
+   |
+57 | pub struct CompSound {
+   |            --------- field in this struct
+58 |     /// The state of the document it was read in, by whoever read it.
+59 |     pub(crate) revision: u64,
+   |                ^^^^^^^^
+
+warning: `bae-render` (lib) generated 6 warnings (run `cargo fix --lib -p bae-render` to apply 2 suggestions)
+warning: invoking `"xcrun" "--sdk" "macosx" "--show-sdk-path"` to find MacOSX.sdk failed: No such file or directory (os error 2)
+  |
+  = note: the SDK is needed by the linker to know where to find symbols in system libraries and for embedding the SDK version in the final object file
+  = help: pass the path of an Xcode installation via the DEVELOPER_DIR environment variable, or an SDK with the SDKROOT environment variable
+
+warning: `bae-aex-runner` (bin "bae-aex-runner") generated 1 warning
+warning: `bae-aex-runner` (example "sleeps") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (example "asks_for_suites") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (example "opens_windows") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (example "ends_at_start") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (example "stays") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (example "takes_memory") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (example "talks") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (example "offers_suite") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (example "examiner") generated 1 warning (1 duplicate)
+    Finished `dev` profile [unoptimized] target(s) in 4m 26s
+for the Mac: test --no-run --lib --test stays --test idle --test suites --test asleep 0
+   |
+84 | const INWARDS: u32 = 1 << 31;
+   |       ^^^^^^^
+
+warning: method `for_one_frame` is never used
+   --> crates/bae-render/src/source.rs:213:19
+    |
+158 | impl GpuImage {
+    | ------------- method in this implementation
+...
+213 |     pub(crate) fn for_one_frame(mut self) -> Self {
+    |                   ^^^^^^^^^^^^^
+
+warning: field `revision` is never read
+  --> crates/bae-render/src/source_sound.rs:59:16
+   |
+57 | pub struct CompSound {
+   |            --------- field in this struct
+58 |     /// The state of the document it was read in, by whoever read it.
+59 |     pub(crate) revision: u64,
+   |                ^^^^^^^^
+
+warning: `bae-render` (lib) generated 6 warnings (run `cargo fix --lib -p bae-render` to apply 2 suggestions)
+warning: invoking `"xcrun" "--sdk" "macosx" "--show-sdk-path"` to find MacOSX.sdk failed: No such file or directory (os error 2)
+  |
+  = note: the SDK is needed by the linker to know where to find symbols in system libraries and for embedding the SDK version in the final object file
+  = help: pass the path of an Xcode installation via the DEVELOPER_DIR environment variable, or an SDK with the SDKROOT environment variable
+
+warning: `bae-aex-runner` (bin "bae-aex-runner") generated 1 warning
+warning: `bae-aex-runner` (test "stays") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (test "asleep") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (test "suites") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (test "idle") generated 1 warning (1 duplicate)
+warning: `bae-aex-runner` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized] target(s) in 10.02s
+  Executable unittests src/lib.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/5c4603ea2c0099ae/out/bae_aex_runner-5c4603ea2c0099ae)
+  Executable tests/asleep.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/ed98a61e66b364c4/out/asleep-ed98a61e66b364c4)
+  Executable tests/idle.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/35d8ab74f9ac5941/out/idle-35d8ab74f9ac5941)
+  Executable tests/stays.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/d2ac749dd98ae843/out/stays-d2ac749dd98ae843)
+  Executable tests/suites.rs (/private/tmp/pi-mac/target/aarch64-apple-darwin/debug/build/bae-aex-runner/fd9c8e2e1a6f6520/out/suites-fd9c8e2e1a6f6520)
+bae-aex's tests for the Mac: 0
+-rw-r--r-- 1 runner runner 94371840 Dec 30 06:11 /home/runner/work/_temp/out/mac.tgz.aa
+-rw-r--r-- 1 runner runner  7544788 Dec 30 06:11 /home/runner/work/_temp/out/mac.tgz.ab
+apps/bae/src/shell/mac_panels.m ['bae_dock_progress', 'bae_prepare_notifications', 'bae_render_notification', 'bae_system_shortcuts']
+apps/bae/src/file_association.m ['bae_aep_default', 'bae_aep_set_default']
+BAE for the Mac: 0
+the shell's tests for the Mac: 0
+-rwxr-xr-x 2 runner runner 180775616 Dec 30 06:15 /private/tmp/pi-mac/target/aarch64-apple-darwin/debug/bae
+-rw-r--r-- 1 runner runner 94371840 Dec 30 06:17 /home/runner/work/_temp/out/mac-bae.tgz.aa
+-rw-r--r-- 1 runner runner 22640103 Dec 30 06:17 /home/runner/work/_temp/out/mac-bae.tgz.ab
