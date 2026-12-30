@@ -1,0 +1,30 @@
+MACTOOL=1
+PICTURES=
+SHELL_TOO=bae
+CRATES="bae-script bae-sync bae-agent bae-anim bae-interop-ae bae-host bae-motion bae-ui-motion bae-model bae-ui bae-aex"
+SHELL_TESTS=""
+# (The files the tests write for AE: at the path they have on the Mac.)
+if [ "$RUNNER_OS" = Linux ]; then mkdir -p "$O/aep"; sudo mkdir -p /private/tmp; sudo ln -sfn "$(realpath "$O/aep")" /private/tmp/sf-new; export BAE_NEW_AEP_OUT=/private/tmp/sf-new; fi
+WALK=""
+if [ "$RUNNER_OS" = Windows ]; then
+  SHELL_TESTS="files:: document:: acceptance::ae_ acceptance::script_services acceptance::save i18n"  # (all of them run with the batch)
+  { echo "#### the crates"; timeout 2000 cargo test --locked --no-fail-fast -p bae-interop-ae --test kept --test write_aep --test import --test aep_layout -p bae-anim --test rounded_tracks -p bae-host --lib 2>&1; timeout 1200 cargo test --locked --no-fail-fast -p bae-motion --test commands --test rename_expressions -p bae-agent -p bae-script 2>&1; timeout 900 cargo test --locked --no-fail-fast -p bae-model -p bae-sync --test history --test identity --lib 2>&1; timeout 1500 cargo test --locked --no-fail-fast -p bae-ui-motion --lib -- script preview session:: ae_import 2>&1; } | grep -E "^test .*FAILED|^error|panicked|left:|right:|test result" -A3 | cut -c1-900 | head -200 > "$O/fx.txt"; cat "$O/fx.txt"
+  if [ -n "$WALK" ]; then # The program itself, walked in its window.
+    timeout 2400 cargo build --locked -p bae > "$O/build.txt" 2>&1; echo "bae: $?"; tail -c 4000 "$O/build.txt" > "$O/x"; mv "$O/x" "$O/build.txt"
+    pwsh -c 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' > /dev/null 2>&1; pip install --quiet pillow comtypes > /dev/null 2>&1
+    for part in $WALK; do D="$RUNNER_TEMP/walk/$part"; rm -rf "$D"; mkdir -p "$D" "$O/$part"; PYTHONUTF8=1 timeout 900 python .github/rcwalk.py target/debug/bae.exe "$D" "$part" > "$O/$part/said.txt" 2>&1 < /dev/null; taskkill //im bae.exe //f > /dev/null 2>&1; find "$D" -name '*.png' -size +3k -not -path '*/seq/*' -exec cp {} "$O/$part/" \;; find "$D" -name bae.txt -exec tail -c 60000 {} \; > "$O/$part/log.txt"; cat "$O/$part/said.txt"; done
+  fi
+fi
+export BAE_FROM_AE=$PWD/.github/fromae; [ -d "$BAE_FROM_AE" ] || unset BAE_FROM_AE
+TESTS="-p bae-motion --test insert_time --test commands --test two_people --test rename_expressions
+-p bae-script
+-p bae-agent
+-p bae-interop-ae
+-p bae-interop-ae --test peak -- --nocapture
+$([ -n "$BAE_FROM_AE" ] && echo "-p bae-interop-ae --test from_ae -- --nocapture")
+-p bae-host --lib
+-p bae-host --lib -- every_setting --nocapture
+-p bae-anim
+-p bae-sync --test history --test identity --test branches
+-p bae-model
+-p bae-ui-motion --lib -- footage_points timeline::tests project:: every_english ae_import session:: preview"
