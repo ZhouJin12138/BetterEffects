@@ -1,0 +1,19 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/peak.rs (target/debug/build/bae-interop-ae/cfd18c528936948c/out/peak-cfd18c528936948c)
+
+running 1 test
+PEAK nothing: 0 MB of JSON, file 79 KB, 1 MB more at most, 1 ms, left out 0 ()
+PEAK 127 MB of spaces: 126 MB of JSON, file 247 KB, 128 MB more at most, 1069 ms, left out 0 ()
+PEAK one text of 127 MB: 126 MB of JSON, file 247 KB, 255 MB more at most, 506 ms, left out 1 (?: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)
+PEAK 200000 things: 1 MB of JSON, file 90 KB, 56 MB more at most, 105 ms, left out 0 ()
+PEAK 200000 places: 1 MB of JSON, file 92 KB, 1 MB more at most, 77 ms, left out 0 ()
+PEAK 20 ways of 200000: 11 MB of JSON, file 147 KB, 109 MB more at most, 462 ms, left out 0 ()
+PEAK a million prims: 12 MB of JSON, file 172 KB, 165 MB more at most, 453 ms, left out 1 (?: a)
+PEAK 4 million numbers: 7 MB of JSON, file 124 KB, 2 MB more at most, 198 ms, left out 1 (?: a)
+PEAK 4 million numbers, the type last: 7 MB of JSON, file 124 KB, 153 MB more at most, 396 ms, left out 1 (?: a)
+PEAK 340000 settings in a prim: 15 MB of JSON, file 1234 KB, 268 MB more at most, 785 ms, left out 1 (?: a)
+PEAK instead, 5 of 100000: 19 MB of JSON, file 247 KB, 0 MB more at most, 548 ms, left out 5 (?: a)
+test peak ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.59s
+

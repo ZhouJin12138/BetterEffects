@@ -1,0 +1,315 @@
+   Compiling zip v9.8.0
+   Compiling bae-model v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-model)
+   Compiling bae-anim v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-anim)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.26s
+     Running unittests src/lib.rs (target/debug/build/bae-anim/f400354636148f22/out/bae_anim-f400354636148f22)
+
+running 60 tests
+test bezier::tests::solve_linear_x ... ok
+test bezier::tests::solve_extreme_influences ... ok
+test bezier::tests::straight_segment ... ok
+test bezier::tests::a_segment_to_nowhere_has_no_length ... ok
+test bezier::tests::arc_length_of_quarter_circle_approximation ... ok
+test curve::tests::a_plugins_data_goes_as_ae_says ... ok
+test curve::tests::easy_ease_matches_ae ... ok
+test curve::tests::clamp_after_interpolation ... ok
+test curve::tests::linear_hold_and_outside_range ... ok
+test curve::tests::a_paths_speed_is_of_the_segment ... ok
+test curve::tests::roving_keys_before_a_hold_wait ... ok
+test curve::tests::paths_with_different_numbers_of_points_blend ... ok
+test curve::tests::orientation_takes_the_shortest_turn ... ok
+test curve::tests::spatial_straight_linear_is_constant_speed ... ok
+test curve::tests::roving_span_is_one_ease ... ok
+test edit::tests::temporal_auto_bezier_unequal_spacing ... ok
+test eval::sharing::a_comp_is_compiled_once_for_all ... ok
+test expr::depth::tests::levels_are_those_of_the_tree ... ok
+test expr::noise::tests::matches_after_effects ... ok
+test expr::param_name_tests::names_are_kept_once_they_are_sure ... ok
+test expr::path::tests::matches_after_effects_on_a_rectangle ... ok
+test expr::path::tests::percentage_is_arc_length_on_curves ... ok
+test expr::rewrite::editor_spans_preserve_partial_literals_and_unicode_offsets ... ok
+test expr::rewrite::tests::completion_value_and_asi ... ok
+test expr::rewrite::tests::operators_become_vector_calls ... ok
+test expr::rewrite::tests::regex_vs_division ... ok
+test expr::rewrite::tests::statements_and_literals ... ok
+test expr::rewrite::tests::syntax_errors_have_lines ... ok
+test expr::rewrite::tests::the_older_engine_goes_from_left_to_right ... ok
+test expr::tests::syntax_errors_are_reported ... ok
+test expr::tests::wrapper_declares_used_names_only ... ok
+test puppet::shape::tests::growing_reaches_all_cells_within ... ok
+test puppet::shape::tests::outlines_from_ae_shape_the_mesh ... ok
+test puppet::shape::tests::parts_get_meshes_of_their_own ... ok
+test expr::fast::tests::a_layer_that_runs_backwards_loops_the_other_way ... ok
+test puppet::shape::tests::traced_meshes_follow_the_outline ... ok
+test puppet::shape::tests::traced_outlines_split_the_mesh_and_round_trip ... ok
+test reads::tests::touched_by_matching_attr_timing_names_and_structure ... ok
+test rename::tests::literals_are_replaced_whole_in_their_quotes ... ok
+test samples::tests::a_layer_asked_for_again_is_read_whole_and_answers_at_once ... ok
+test samples::tests::clear_drops_results_of_older_requests ... ok
+test samples::tests::miss_request_fulfil_hit ... ok
+test schema::tests::names_exist_in_the_model_schema ... ok
+test text_select::tests::modes_combine_like_ae ... ok
+test text_select::tests::randomize_order_is_after_effects ... ok
+test text_select::tests::range_shapes_ease_and_random_order ... ok
+test text_select::tests::units_are_counted_like_ae ... ok
+test text_select::tests::wiggly_values_are_aes ... ok
+test time::tests::default_shutter_is_centred ... ok
+test time::tests::rates ... ok
+test time::tests::stretch_and_offset ... ok
+test transform::tests::default_camera_looks_down_z ... ok
+test transform::tests::flat_3d_equals_2d ... ok
+test transform::tests::spec_2d_vectors ... ok
+test transform::tests::spec_3d_signs ... ok
+test wiggle::tests::copies_of_copies_are_aes ... ok
+test wiggle::tests::shape_operators_are_aes ... ok
+test puppet::shape::tests::thin_shapes_are_covered ... ok
+test curve::tests::a_curve_around_a_time ... ok
+test expr::fast::tests::fast_path_equals_javascript ... ok
+
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/ae_auto_values.rs (target/debug/build/bae-anim/a3ecf094d398c14c/out/ae_auto_values-a3ecf094d398c14c)
+
+running 4 tests
+test spatial_auto_bezier_matches_ae ... ok
+test temporal_auto_bezier_matches_ae ... ok
+test roving_times_match_ae ... ok
+test keyframe_fixture_auto_values_are_reproduced ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/ae_reference.rs (target/debug/build/bae-anim/1a7679c88b4a986d/out/ae_reference-1a7679c88b4a986d)
+
+running 2 tests
+test expressions_match_after_effects ... ok
+test keyframes_match_after_effects ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/ae_transforms.rs (target/debug/build/bae-anim/d48007632c1af75c/out/ae_transforms-d48007632c1af75c)
+
+running 1 test
+test transforms_match_after_effects ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/effect_defaults.rs (target/debug/build/bae-anim/7655003fe79e58b5/out/effect_defaults-7655003fe79e58b5)
+
+running 5 tests
+test a_parameter_left_at_its_default_reads_as_the_default ... ok
+test a_plugin_gets_what_it_keeps_besides_the_parameters ... ok
+test a_layer_parameter_of_any_effect_is_the_layer ... ok
+test whole_numbers_count_between_keys_and_menus_wait ... ok
+test expressions_on_a_slider_of_percentages_work_in_percent ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/evaluate.rs (target/debug/build/bae-anim/595464471da7e19e/out/evaluate-595464471da7e19e)
+
+running 30 tests
+test a_track_matte_needs_its_matte_layer ... ok
+test a_deleted_layer_is_not_chosen_until_it_is_back ... ok
+test defaults_and_layer_order ... ok
+test advanced_3d_draws_turned_children_unsheared ... ok
+test a_layer_ends_with_the_comp_it_shows ... ok
+test essential_keys_are_in_the_precomp_time ... ok
+test essential_keys_follow_layer_time_under_time_remap ... ok
+test evaluate_attribute_uses_layer_time_and_defaults ... ok
+test evaluated_comp_serializes_to_json ... ok
+test evaluator_cache_invalidates_on_events ... ok
+test evaluator_recompiles_changed_layers_and_new_structure ... ok
+test essential_properties_change_one_instance_only ... ok
+test layer_time_and_precomp_source_time ... ok
+test masks_effects_and_contents ... ok
+test motion_blur_adaptive_limit ... ok
+test motion_blur_sample_times ... ok
+test motion_sample_preserves_layer_transforms_without_expanding_children ... ok
+test parent_cycles_do_not_hang ... ok
+test precomp_cycles_are_cut ... ok
+test parenting_2d ... ok
+test solid_source_info ... ok
+test solo_and_video_switch ... ok
+test a_solo_counts_among_its_kind ... ok
+test text_source_document ... ok
+test time_remap_drives_source_time ... ok
+test two_d_child_of_3d_parent_is_flattened ... ok
+test two_node_camera_aims_at_point_of_interest ... ok
+test wiggles_run_on_the_layers_time_and_hold_their_rate ... ok
+test text_animator_samples_only_authored_properties_and_samples_nested_selector ... ok
+test essential_properties_of_comps_further_in ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/expr_compat.rs (target/debug/build/bae-anim/1d9623949b414fc2/out/expr_compat-1d9623949b414fc2)
+
+running 2 tests
+test expressions_match_after_effects ... ok
+test compiled_expressions_match_javascript ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+
+     Running tests/expr_limits.rs (target/debug/build/bae-anim/4dddff480134d27a/out/expr_limits-4dddff480134d27a)
+
+running 4 tests
+test collections_and_generators_work ... ok
+test an_endless_loop_is_an_error ... ok
+test memory_is_limited ... ok
+test one_that_comes_to_an_end_again_is_run_again ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.02s
+
+     Running tests/expressions.rs (target/debug/build/bae-anim/1e0f27a3f9d193fd/out/expressions-1e0f27a3f9d193fd)
+
+running 102 tests
+test a_color_is_drawn_with_the_fourth_number_the_property_has ... ok
+test a_paint_strokes_expression_runs ... ok
+test a_number_property_has_one_component ... ok
+test a_property_without_keyframes_has_none_to_find ... ok
+test a_pre_comp_layer_has_the_size_of_its_comp ... ok
+test a_path_from_another_layer_goes_by_the_middle ... ok
+test array_callbacks_and_null_match_javascript ... ok
+test arrays_changed_in_place_match_javascript ... ok
+test audio_levels_and_has_audio ... ok
+test camera_light_material_and_property_names ... ok
+test color_expression_conversions_preserve_alpha_and_parse_ae_hex ... ok
+test camera_space_and_world_space_round_trip_property_values ... ok
+test comp_by_name_and_source ... ok
+test comparisons_with_properties_match_javascript ... ok
+test a_result_of_another_dimension_turns_the_expression_off ... ok
+test compiled_text_and_selectors_match_javascript ... ok
+test cross_layer_reads_and_dependencies ... ok
+test cycles_terminate ... ok
+test compiled_expressions_match_javascript ... ok
+test disabled_expressions_are_ignored ... ok
+test errors_fall_back_to_the_pre_expression_value ... ok
+test evaluate_attribute_runs_expressions ... ok
+test evaluator_is_send ... ok
+test destructuring_and_spread_match_javascript ... ok
+test expression_controls_by_name_index_and_layer_reference ... ok
+test expression_selectors_run_per_text_unit ... ok
+test footage_project_and_timecodes ... ok
+test frame_reads_distinguish_seeded_values_and_opaque_inputs ... ok
+test a_keyframe_is_found_as_counting_finds_it ... ok
+test frame_reads_follow_branches_and_property_time ... ok
+test from_comp_with_no_depth_uses_the_comp_plane ... ok
+test gauss_random_has_ae_s_tails ... ok
+test gauss_random_survives_reading_other_expressions ... ok
+test intl_matches_ae_outside_en_de_fr ... ok
+test extendscript_projects_reject_later_syntax_as_ae_does ... ok
+test key_takes_a_property_for_its_index ... ok
+test functions_and_closures_match_javascript ... ok
+test keys_groups_and_loop_segments_use_composition_time ... ok
+test layers_have_only_the_members_of_their_type ... ok
+test layers_tell_whether_they_are_still ... ok
+test localized_pick_whip_lookups_read_the_same_property ... ok
+test long_dependency_chains_are_followed_by_one_property_too ... ok
+test let_and_const_match_javascript ... ok
+test iteration_errors_are_worded_as_ae ... ok
+test loops_cover_each_mode_in_both_directions ... ok
+test long_dependency_chains_fit_a_small_stack ... ok
+test long_dependency_chains_in_both_directions ... ok
+test markers_in_expressions ... ok
+test motion_trackers_in_expressions ... ok
+test master_properties_and_their_expressions ... ok
+test noise_accepts_one_component_arrays ... ok
+test noise_varies_across_the_plane_and_volume ... ok
+test numbers_that_start_with_zero ... ok
+test loops_markers_and_time_functions_match_javascript ... ok
+test objects_and_switch_lets_match_javascript ... ok
+test older_projects_read_expressions_as_their_engine_did ... ok
+test overrides_show_uncommitted_values_everywhere ... ok
+test parent_is_read_only_when_used ... ok
+test path_property_methods_and_create_path ... ok
+test playback_expression_cost ... ignored, timing probe for cached and traced playback
+test posterize_time_and_frames ... ok
+test preset_idioms_run_as_in_ae ... ok
+test project_facts_follow_their_own_edits ... ok
+test project_timecode_and_signed_footage_display ... ok
+test properties_in_a_result_array_are_values_in_javascript ... ok
+test property_index_and_length_read_its_value ... ok
+test puppet_pins_in_expressions ... ok
+test random_pads_vector_ranges_and_consumes_one_draw_per_component ... ok
+test ranges_follow_the_units_and_the_source ... ok
+test one_of_ten_thousand_keyframes_takes_no_longer ... ok
+test runtime_error_reports_the_line ... ok
+test sample_image_through_the_sample_cache ... ok
+test seed_random_restarts_the_property_stream ... ok
+test settled_calls_replay_transitive_reads_after_an_untraced_warmup ... ok
+test shape_contents_by_match_name ... ok
+test shape_contents_in_expressions ... ok
+test source_rect_at_time ... ok
+test source_style_copies_formatting_and_sets_text_explicitly ... ok
+test source_text_and_effect_parameters ... ok
+test source_text_ranges_read_utf16_offsets_and_preserve_ordered_changes ... ok
+test source_text_strings_and_styles ... ok
+test stroke_dashes_in_expressions ... ok
+test temporal_wiggle_samples_an_animated_property_with_multiple_octaves ... ok
+test text_and_shapes_have_square_pixels_in_any_comp ... ok
+test time_conversions_follow_the_display_settings_and_rounding_mode ... ok
+test time_invariant_expressions_follow_edits ... ok
+test to_comp_looks_through_the_default_camera_the_comp_keeps ... ok
+test to_comp_projects_3d_layers_through_the_default_camera ... ok
+test to_comp_uses_the_parent_chain ... ok
+test traced_attribute_reports_its_reads ... ok
+test try_source_rect_and_string_methods_match_javascript ... ok
+test uniform_draws_follow_the_measured_ae26_recurrence ... ok
+test value_at_time_and_loop_out ... ok
+test vector_and_interpolation_examples ... ok
+test vector_arithmetic_on_2d_position ... ok
+test vertical_styles_follow_the_utf16_selection ... ok
+test wiggle_is_deterministic_and_bounded ... ok
+test wiggle_takes_properties_for_octaves_and_amplitude_multiplier ... ok
+test wiggle_uses_the_offset_independently_of_timeless ... ok
+test numbers_stay_within_the_range_of_their_property ... ok
+test runaway_recursion_is_an_error_not_a_crash ... ok
+test deep_expressions_are_a_value_or_an_error ... ok
+
+test result: ok. 101 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.48s
+
+     Running tests/perf.rs (target/debug/build/bae-anim/ffc65e500aca7fcd/out/perf-ffc65e500aca7fcd)
+
+running 4 tests
+test expressions_per_frame ... ok
+test thousand_keyframed_layers_per_frame ... ok
+test thousand_shape_layers_per_frame ... ok
+test thousand_expression_layers_per_frame ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.14s
+
+     Running tests/puppet.rs (target/debug/build/bae-anim/64e82f66bd0a2972/out/puppet-64e82f66bd0a2972)
+
+running 8 tests
+test a_legacy_pin_moves_only_its_part ... ok
+test data_for_other_pins_is_not_used ... ok
+test a_pin_moves_only_its_part ... ok
+test folds_cover_each_other_as_in_ae ... ok
+test the_legacy_engine_deforms_as_in_ae ... ok
+test the_drawing_order_goes_by_part_lift_and_place ... ok
+test aes_meshes_deform_as_in_ae ... ok
+test meshes_bound_in_bae_come_close ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests/rounded_tracks.rs (target/debug/build/bae-anim/b2db357cbd2dd7b9/out/rounded_tracks-b2db357cbd2dd7b9)
+
+running 1 test
+test a_track_takes_a_fraction_of_the_room ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+     Running tests/shared_eval.rs (target/debug/build/bae-anim/070f1f68591d6bde/out/shared_eval-070f1f68591d6bde)
+
+running 4 tests
+test effect_parameters_that_do_not_animate_are_shared_between_frames ... ok
+test shared_evaluations_match_plain_ones_after_every_edit ... ok
+test several_evaluators_share_what_they_compile ... ok
+test contents_that_change_a_little_are_what_they_are ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.72s
+
+   Doc-tests bae_anim
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

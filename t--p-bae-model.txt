@@ -1,0 +1,351 @@
+   Compiling bae-model v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-model)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.17s
+     Running unittests src/lib.rs (target/debug/build/bae-model/50342d4f6bf9c7cc/out/bae_model-50342d4f6bf9c7cc)
+
+running 119 tests
+test art_layer::tests::a_layer_is_found_by_its_name_then_by_its_place ... ok
+test asset::look::tests::a_file_that_came_in_without_a_new_time_is_found ... ok
+test asset::look::tests::a_disk_that_was_not_there_at_first_is_read ... ok
+test asset::look::tests::a_disk_that_was_away_is_read_again ... ok
+test asset::places::tests::what_is_near_a_project ... ok
+test asset::tests::an_assumed_frame_rate_shows_the_frames_ae_does ... ok
+test asset::tests::footage_that_loops_shows_each_pass_whole ... ok
+test asset::tests::mapping_apply_and_infer ... ok
+test asset::tests::relative_paths ... ok
+test asset::tests::windows_shares_stay_absolute ... ok
+test asset::look::tests::the_first_of_several_is_found_as_ever ... ok
+test attr::tests::a_speed_json_cannot_say_is_none ... ok
+test attr::tests::influence_range ... ok
+test attr::tests::compact_json ... ok
+test attr_map::tests::a_name_is_there_once ... ok
+test attr::tests::keyframes_read_back_through_flatten ... ok
+test attr_map::tests::it_is_read_in_any_order ... ok
+test cache_memory::tests::frames_keep_what_they_use_and_nothing_piles_up ... ok
+test cold_sort::tests::a_map_is_what_collect_makes ... ok
+test cold_sort::tests::it_sorts_as_the_standard_ones_do ... ok
+test command::schemas::tests::a_release_build_has_the_schemas ... ok
+test command::schemas::tests::a_schema_is_found_by_its_whole_id_with_its_types ... ok
+test data::tests::outlines_and_values_match_ae ... ok
+test asset::tests::an_assumed_frame_rate_goes_there_and_back ... ok
+test durable::tests::an_unsupported_full_sync_falls_back_and_real_errors_fail ... ok
+test durable::tests::a_file_syncs_through_the_fallback ... ok
+test effect::curves::tests::levels_go_to_levels ... ok
+test effect::curves::tests::no_level_is_past_the_last ... ok
+test effect::exr::tests::names_hash_to_the_ids_renderers_store ... ok
+test effect::lumetri::tests::a_wheel_turns_the_short_way ... ok
+test effect::lumetri::tests::the_key_turns_the_short_way_too ... ok
+test effect::mesh::tests::a_grid_is_the_same_everywhere ... ok
+test effect::mesh::tests::a_handle_turns_the_one_across ... ok
+test effect::mesh::tests::a_mesh_of_a_grid_goes_where_it_went ... ok
+test effect::mesh::tests::a_moved_vertex_drags_its_neighbourhood ... ok
+test effect::mesh::tests::a_new_mesh_is_still ... ok
+test effect::mesh::tests::other_data_is_no_mesh ... ok
+test effect::tests::a_long_match_name_is_known_by_what_ae_keeps_of_it ... ok
+test effect::tests::arbitrary_data_may_hold_numbers ... ok
+test effect::tests::definition_json_and_checks ... ok
+test effect::tests::param_names ... ok
+test effect::tests::the_ae_parameter_type_is_kept_when_there_is_one ... ok
+test gradient::tests::a_layer_styles_list_has_every_stop_of_either_kind ... ok
+test gradient::tests::baked_stops_follow_the_curve ... ok
+test gradient::tests::old_lists_have_even_midpoints_and_new_ones_keep_them ... ok
+test ids::tests::validation ... ok
+test kept::tests::layers_that_come_leave_the_lists_of_comps_and_items ... ok
+test attr_map::tests::it_does_what_a_b_tree_does ... ok
+test layer_styles::tests::what_an_old_software_card_draws_of_the_styles ... ok
+test effect::mesh::tests::a_grid_tells_its_mesh ... ok
+test limits::tests::a_keyframe_is_as_it_can_be ... ok
+test limits::tests::a_number_beyond_the_limits_is_said ... ok
+test op::tests::json_shape ... ok
+test limits::tests::text_is_as_the_character_panel_has_it ... ok
+test parts::tests::a_snapshot_or_a_damaged_update_is_one_part ... ok
+test asset::look::tests::folders_are_read_again_only_when_they_changed ... ok
+test path::tests::a_path_says_which_layer_it_is_in ... ok
+test path::tests::parse_and_navigate ... ok
+test path::tests::prefixes ... ok
+test path::tests::rejects_bad_paths ... ok
+test path::tests::self_and_ancestors_are_prefixes_nearest_first ... ok
+test path::tests::serde_roundtrip ... ok
+test prim::tests::prim_type_serde ... ok
+test parts::tests::a_snapshot_as_an_update_is_the_snapshot ... ok
+test project::tail::tests::a_file_replaced_meanwhile_is_saved_into_again ... ok
+test project::tail::tests::a_file_is_put_in_order_when_nobody_has_it_open ... ok
+test parts::tests::the_parts_are_the_update ... ok
+test project::tail::tests::a_file_somebody_reads_is_saved_into ... ok
+test project::tail::tests::a_lock_that_is_an_error_loses_nothing ... ok
+test project::tail::tests::a_lock_that_everybody_gets_loses_nothing ... ok
+test project::tail::tests::a_save_beyond_four_gigabytes ... ok
+test project::tail::tests::a_save_is_added_at_the_end ... ok
+test project::tail::tests::a_save_that_came_first_is_not_written_over ... ok
+test project::tail::tests::a_save_that_fails_leaves_the_file_as_it_was ... ok
+test project::tail::tests::a_save_that_is_written_over_is_done_again ... ok
+ZipWriter::drop: failed to finalize archive: Io(Custom { kind: Other, error: "somebody else saves into it" })ZipWriter::drop: failed to finalize archive: Io(Custom { kind: Other, error: "somebody else saves into it" })ZipWriter::drop: failed to finalize archive: Io(Custom { kind: Other, error: "somebody else saves into it" })test project::tail::tests::a_save_that_stood_still_leaves_what_was_saved_meanwhile ... ok
+test project::tail::tests::a_save_that_was_taken_over_gives_way ... ok
+test project::tail::tests::people_who_save_at_once_lose_nothing ... ok
+test project::tail::tests::what_a_system_leaves_in_the_folder_is_nobodys ... ok
+test project::tests::a_folder_that_cannot_be_synced_does_not_fail_the_save ... ok
+test project::tests::a_path_built_with_slashes_is_the_one_a_listing_gives ... ok
+test project::tests::a_share_without_a_full_sync_saves_and_a_disk_error_still_fails ... ok
+test project::tests::an_interrupted_folder_save_leaves_a_manifest_whose_sublayers_are_all_there ... ok
+test project::tests::an_interrupted_package_save_leaves_the_old_package_or_the_new_one ... ok
+test project::tests::in_a_shared_folder_a_save_does_not_remove_snapshots_someone_else_lists ... ok
+test project::tests::migrations_run_in_order_and_newer_versions_are_refused ... ok
+test project::tests::sublayer_files_nest_by_id ... ok
+test project::tests::unknown_manifest_fields_survive ... ok
+test proposal_meta::tests::fingerprints_tell_opinions_apart ... ok
+test proposal_meta::tests::keys_round_trip ... ok
+test schema::tests::checks ... ok
+test schema::tests::every_builtin_type_has_a_schema_and_defaults_match_types ... ok
+test stroke::tests::an_even_brush_takes_the_time_the_length_says ... ok
+test sublayer::stored::tests::damaged_projects_open_or_fail_as_one_by_one ... ok
+test sublayer::stored::tests::prims_read_in_one_pass_are_those_read_one_by_one ... ok
+test sublayer::stored::tests::projects_of_older_versions_open_as_they_were ... ok
+test sublayer::stored::tests::what_is_not_stored_is_read_one_by_one ... ok
+test sublayer::tests::a_root_container_this_build_does_not_know_is_kept_and_ignored ... ok
+test sublayer::tests::an_attribute_written_whole_adds_only_what_changed ... ok
+test sublayer::tests::child_order_is_mirrored ... ok
+test sublayer::tests::imported_edits_reread_only_their_prims ... ok
+test kept::tests::what_is_kept_is_what_is_there ... ok
+test sublayer::tests::metadata_is_saved_loaded_synced_and_undone ... ok
+test sublayer::tests::mirrors_move_read_only_sublayers_and_report_changes ... ok
+test sublayer::tests::remote_keys_preserve_the_gaps_between_edited_sections ... ok
+test text::tests::edits_split_shift_and_coalesce_unicode_styles ... ok
+test text::tests::paragraph_splits_inherit_and_joins_keep_the_first_style ... ok
+test time::tests::common_rates_are_exact ... ok
+test time::tests::floor_and_snap ... ok
+test time::tests::inexact_rates_round_trip_and_decimal_rates_map_to_ntsc ... ok
+test time::tests::ranges ... ok
+test time::tests::times_stop_at_their_limits ... ok
+test value::base64_bytes::roundtrip ... ok
+test value::tests::a_feather_point_is_so_far_along_its_side ... ok
+test value::tests::bytes_are_shared ... ok
+test value::tests::tagged_json ... ok
+test project::tail::tests::a_power_cut_leaves_the_save_before_or_the_new_one ... ok
+test sublayer::tests::imports_leave_the_mirror_a_rebuild_makes ... ok
+test project::tail::tests::a_new_file_in_the_making_is_waited_for ... ok
+
+test result: ok. 119 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.87s
+
+     Running tests/at_end.rs (target/debug/build/bae-model/0f50f2bad59bede2/out/at_end-0f50f2bad59bede2)
+
+running 21 tests
+test single_file::a_damaged_size_does_not_end_the_program ... ok
+test single_file::a_bae_is_one_file_and_its_relative_paths_start_at_it ... ok
+test single_file::a_folder_becomes_one_file ... ok
+test single_file::a_folder_saved_into_meanwhile_stays_a_folder ... ok
+test single_file::a_file_with_versions_in_it_asks_older_versions_to_update ... ok
+test single_file::a_link_to_a_project_saves_the_project ... ok
+test single_file::a_long_name_can_be_saved ... ok
+test single_file::a_save_goes_into_the_renamed_file ... ok
+test single_file::a_save_without_its_file_says_that_it_made_it_again ... ok
+test single_file::a_save_keeps_what_someone_else_saved_meanwhile ... ok
+test single_file::an_upgrade_cut_short_opens_as_the_folder_it_was ... ok
+test single_file::a_project_keeps_the_id_somebody_gave_it ... ok
+test single_file::a_save_without_the_file_it_takes_footage_from_fails ... ok
+test single_file::an_upgrade_takes_all_of_the_footage_or_none ... ok
+test single_file::copying_footage_in_reports_and_can_be_stopped ... ok
+test single_file::versions_and_branches_stay_in_the_file ... ok
+test single_file::versions_of_two_people_are_all_in_the_file ... ok
+test single_file::what_a_save_that_was_cut_off_left_is_removed ... ok
+test single_file::saving_again_keeps_what_someone_else_saved ... ok
+test single_file::saving_a_large_package_writes_only_its_end ... ok
+test single_file::a_large_document_keeps_what_someone_else_saved ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.90s
+
+     Running tests/every_released_version.rs (target/debug/build/bae-model/68ab3f1325a55603/out/every_released_version-68ab3f1325a55603)
+
+running 2 tests
+test what_a_later_version_put_in_stays ... ok
+test projects_of_every_released_version_open_and_lose_nothing ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/file_names.rs (target/debug/build/bae-model/9e666a2efa7fd836/out/file_names-9e666a2efa7fd836)
+
+running 4 tests
+test sublayer_ids_naming_the_same_files_are_refused ... ok
+test new_sublayers_named_like_windows_devices_are_refused ... ok
+test a_package_keeps_the_snapshot_of_a_layer_it_did_not_load ... ok
+test a_project_listing_one_file_under_two_spellings_opens_with_it_once ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/layer_lock.rs (target/debug/build/bae-model/b4ee5e087e7d95b7/out/layer_lock-b4ee5e087e7d95b7)
+
+running 4 tests
+test the_lock_state_counts_from_the_first_touch_in_a_transaction ... ok
+test every_edit_of_a_locked_layer_is_refused ... ok
+test copies_of_a_locked_layer_and_allowed_consequences ... ok
+test the_lock_switch_other_layers_and_the_comp_stay_editable ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/loro_bytes.rs (target/debug/build/bae-model/c2a43909426ad59e/out/loro_bytes-c2a43909426ad59e)
+
+running 6 tests
+test encoding_ahead_waits_for_open_edits ... ok
+test a_snapshot_is_not_written_aside_of_an_open_edit ... ok
+test encoding_ahead_in_steps_changes_no_bytes ... ok
+test a_snapshot_written_aside_has_the_same_bytes ... ok
+test vendored_loro_writes_the_bytes_of_upstream ... ok
+test snapshots_written_aside_of_edits_on_another_thread ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/merge_ahead.rs (target/debug/build/bae-model/15133ac7477ecd87/out/merge_ahead-15133ac7477ecd87)
+
+running 1 test
+test preparing_in_steps_merges_the_same ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/project.rs (target/debug/build/bae-model/3966ead5c32a5c46/out/project-3966ead5c32a5c46)
+
+running 9 tests
+test assets_resolve_relink_and_map ... ok
+test a_listed_sublayer_without_its_file_fails_the_open ... ok
+test cross_project_references_load_on_open ... ok
+test baez_roundtrip_with_embedded_assets ... ok
+test export_json_is_readable ... ok
+test directory_package_roundtrip ... ok
+test a_package_that_cannot_be_read_any_more_is_not_replaced ... ok
+test saving_a_package_keeps_its_embedded_files_byte_for_byte ... ok
+test save_as_takes_embedded_files_to_another_package_or_a_folder ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/references.rs (target/debug/build/bae-model/7b28e57066a9b501/out/references-7b28e57066a9b501)
+
+running 8 tests
+test cross_project_references_resolve_against_attached_projects ... ok
+test edits_to_the_target_are_reported_at_referencing_paths ... ok
+test a_reading_copy_is_the_project_as_it_was ... ok
+test merging_an_agent_sublayer_accepts_its_proposal ... ok
+test prims_with_an_attribute_are_the_composed_ones ... ok
+test referenced_subtree_composes_under_the_referencing_prim ... ok
+test push_down_moves_overrides_into_a_weaker_sublayer ... ok
+test nested_references_compose_and_cycles_terminate ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/same_layer_at_once.rs (target/debug/build/bae-model/f2e8499abf4be2ab/out/same_layer_at_once-f2e8499abf4be2ab)
+
+running 4 tests
+test two_programs_each_make_something_and_close ... ok
+test the_file_has_it_as_one ... ok
+test the_one_that_was_open_all_the_time_goes_on ... ok
+test whatever_they_do_nothing_is_lost ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.12s
+
+     Running tests/schema.rs (target/debug/build/bae-model/424b342f503a357a/out/schema-424b342f503a357a)
+
+running 4 tests
+test creating_a_text_animator_is_one_undoable_command ... ok
+test missing_plugin_effects_keep_all_data_and_show_as_placeholders ... ok
+test text_documents_animate_and_round_trip ... ok
+test commands_enforce_the_schema ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/single_file.rs (target/debug/build/bae-model/dd6286992d3d4274/out/single_file-dd6286992d3d4274)
+
+running 21 tests
+test a_damaged_size_does_not_end_the_program ... ok
+test a_bae_is_one_file_and_its_relative_paths_start_at_it ... ok
+test a_folder_becomes_one_file ... ok
+test a_folder_saved_into_meanwhile_stays_a_folder ... ok
+test a_file_with_versions_in_it_asks_older_versions_to_update ... ok
+test a_long_name_can_be_saved ... ok
+test a_link_to_a_project_saves_the_project ... ok
+test a_save_goes_into_the_renamed_file ... ok
+test a_save_keeps_what_someone_else_saved_meanwhile ... ok
+test a_save_without_its_file_says_that_it_made_it_again ... ok
+test an_upgrade_cut_short_opens_as_the_folder_it_was ... ok
+test a_project_keeps_the_id_somebody_gave_it ... ok
+test an_upgrade_takes_all_of_the_footage_or_none ... ok
+test a_save_without_the_file_it_takes_footage_from_fails ... ok
+test copying_footage_in_reports_and_can_be_stopped ... ok
+test versions_and_branches_stay_in_the_file ... ok
+test versions_of_two_people_are_all_in_the_file ... ok
+test what_a_save_that_was_cut_off_left_is_removed ... ok
+test saving_again_keeps_what_someone_else_saved ... ok
+test saving_a_large_package_writes_only_its_end ... ok
+test a_large_document_keeps_what_someone_else_saved ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.77s
+
+     Running tests/stage.rs (target/debug/build/bae-model/091b37795cab47fe/out/stage-091b37795cab47fe)
+
+running 29 tests
+test a_copy_leaves_the_ae_id_to_its_original ... ok
+test a_preview_is_shown_but_not_in_the_project ... ok
+test a_preview_shows_what_the_edits_come_to ... ok
+test a_step_without_edits_is_no_step ... ok
+test ae_ids_stay_worked_out_while_other_attributes_change ... ok
+test adding_in_a_proposal_leaves_existing_ae_ids_alone ... ok
+test an_undo_group_joins_transactions_into_one_step ... ok
+test commands_of_one_undo_group_are_one_step ... ok
+test delete_and_undo_restore_the_whole_subtree ... ok
+test a_new_value_does_not_bring_the_old_one_along ... ok
+test events_report_paths_and_keyframe_ranges ... ok
+test failed_transaction_rolls_back_without_event_or_undo ... ok
+test guarded_transaction_never_writes_denied_sublayers ... ok
+test imports_and_failures_during_a_preview ... ok
+test over_only_prims_are_not_on_the_stage ... ok
+test layers_and_items_get_ae_ids ... ok
+test plugin_commands_can_be_unregistered_by_owner ... ok
+test registry_metadata_and_param_validation ... ok
+test keyframes_changed_by_two_people_at_once_all_stay ... ok
+test reorder_and_move_between_parents ... ok
+test rename_moves_overrides_in_every_sublayer ... ok
+test stronger_sublayer_wins_and_clear_reveals_weaker ... ok
+test two_stages_editing_one_sublayer_converge ... ok
+test undo_and_redo_lead_through_the_same_states_every_time ... ok
+test undo_is_per_author ... ok
+test undo_limit_drops_the_oldest_steps ... ok
+test a_step_that_writes_a_property_many_times_undoes_at_once ... ok
+test two_large_pastes_at_once_converge ... ok
+test performance_budget ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+
+     Running tests/sync_support.rs (target/debug/build/bae-model/21dfe35ab6b232bd/out/sync_support-21dfe35ab6b232bd)
+
+running 11 tests
+test a_move_elsewhere_still_wins_over_a_delete_made_at_once ... ok
+test a_delete_stays_when_someone_inserts_next_to_the_prim_at_once ... ok
+test a_reorder_made_without_seeing_a_delete_does_not_undo_it ... ok
+test comps_made_at_once_on_two_machines_get_distinct_ae_ids ... ok
+test batch_import_rebuilds_once_and_emits_one_event ... ok
+test another_order_of_siblings_is_told ... ok
+test sublayer_ids_differing_only_in_case_are_rejected ... ok
+test layers_made_at_once_on_two_machines_get_distinct_ae_ids ... ok
+test tree_nodes_map_to_paths_and_commits_carry_timestamps ... ok
+test stage_can_be_shared_across_threads ... ok
+test a_copy_is_read_while_the_project_is_edited ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+     Running tests/tree_merge.rs (target/debug/build/bae-model/13ec8e52e35f5e66/out/tree_merge-13ec8e52e35f5e66)
+
+running 2 tests
+test a_late_edit ... ignored, timing
+test trees_edited_at_once_come_out_the_same ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.33s
+
+     Running tests/undo_walk.rs (target/debug/build/bae-model/9465808d49ff9a7f/out/undo_walk-9465808d49ff9a7f)
+
+running 2 tests
+test one_persons_history_leads_through_the_same_states ... ok
+test two_people_see_the_same_whatever_they_undo ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.54s
+
+   Doc-tests bae_model
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

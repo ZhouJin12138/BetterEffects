@@ -1,0 +1,388 @@
+clippy 0
+clippy of bae for x86_64-pc-windows-msvc: 0
+clippy of bae for aarch64-apple-darwin: 0
+== -p bae-motion --test insert_time --test commands --test two_people --test rename_expressions
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/insert_time.rs (target/debug/build/bae-motion/29944ce171480964/out/insert_time-29944ce171480964)
+
+running 1 test
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/rename_expressions.rs (target/debug/build/bae-motion/246165b31e63424f/out/rename_expressions-246165b31e63424f)
+
+running 3 tests
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+     Running tests/two_people.rs (target/debug/build/bae-motion/b8a46dd4639d95f5/out/two_people-b8a46dd4639d95f5)
+
+running 11 tests
+--
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+== -p bae-script
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.56s
+
+     Running tests/scripts.rs (target/debug/build/bae-script/d43491ba725aac44/out/scripts-d43491ba725aac44)
+
+running 98 tests
+--
+test result: ok. 97 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 10.71s
+
+   Doc-tests bae_script
+
+running 0 tests
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+== -p bae-agent
+test result: ok. 59 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/autosave_package.rs (target/debug/build/bae-agent/cf15765136c518fe/out/autosave_package-cf15765136c518fe)
+
+running 1 test
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/command_schemas.rs (target/debug/build/bae-agent/6e99bd7d790ff5c3/out/command_schemas-6e99bd7d790ff5c3)
+
+running 1 test
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/half_said.rs (target/debug/build/bae-agent/2bda66f539bae9e0/out/half_said-2bda66f539bae9e0)
+
+running 4 tests
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/history_read_failure.rs (target/debug/build/bae-agent/83bd04d009956ce0/out/history_read_failure-83bd04d009956ce0)
+
+running 2 tests
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/mcp_e2e.rs (target/debug/build/bae-agent/9fc3e61edfa31c87/out/mcp_e2e-9fc3e61edfa31c87)
+
+running 4 tests
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/mcp_http.rs (target/debug/build/bae-agent/11551deee761462a/out/mcp_http-11551deee761462a)
+
+running 5 tests
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/proposal_order.rs (target/debug/build/bae-agent/a4ebfe2296f561ae/out/proposal_order-a4ebfe2296f561ae)
+
+running 10 tests
+--
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/reject_keeps.rs (target/debug/build/bae-agent/29b10cf60f020dcf/out/reject_keeps-29b10cf60f020dcf)
+
+running 6 tests
+--
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/restore_one_layer.rs (target/debug/build/bae-agent/dc14196b02e1dcf9/out/restore_one_layer-dc14196b02e1dcf9)
+
+running 1 test
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/revert_off_host.rs (target/debug/build/bae-agent/2dcf0b189641b960/out/revert_off_host-2dcf0b189641b960)
+
+running 1 test
+--
+== -p bae-interop-ae
+test result: ok. 97 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/aep.rs (target/debug/build/bae-interop-ae/e693da8d8ca110fc/out/aep-e693da8d8ca110fc)
+
+running 22 tests
+--
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/aep_layout.rs (target/debug/build/bae-interop-ae/4e9453cd2dcbb178/out/aep_layout-4e9453cd2dcbb178)
+
+running 44 tests
+--
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.45s
+
+     Running tests/edit_aep.rs (target/debug/build/bae-interop-ae/8374bb0d12d0dca8/out/edit_aep-8374bb0d12d0dca8)
+
+running 9 tests
+--
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.46s
+
+     Running tests/format.rs (target/debug/build/bae-interop-ae/ca2f82da3ce591ce/out/format-ca2f82da3ce591ce)
+
+running 2 tests
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/from_ae.rs (target/debug/build/bae-interop-ae/1302eb9d5a1b1761/out/from_ae-1302eb9d5a1b1761)
+
+running 1 test
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/import.rs (target/debug/build/bae-interop-ae/258ff6b713f88a13/out/import-258ff6b713f88a13)
+
+running 134 tests
+--
+test result: ok. 134 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.72s
+
+     Running tests/kept.rs (target/debug/build/bae-interop-ae/79b951e615cd0bd3/out/kept-79b951e615cd0bd3)
+
+running 9 tests
+--
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.30s
+
+     Running tests/peak.rs (target/debug/build/bae-interop-ae/cfd18c528936948c/out/peak-cfd18c528936948c)
+
+running 1 test
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.63s
+
+     Running tests/update_aep.rs (target/debug/build/bae-interop-ae/62c695547a05b46f/out/update_aep-62c695547a05b46f)
+
+running 6 tests
+--
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/versions.rs (target/debug/build/bae-interop-ae/47655b2825973a1b/out/versions-47655b2825973a1b)
+
+running 10 tests
+--
+== -p bae-interop-ae --test peak -- --nocapture
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.59s
+
+== -p bae-interop-ae --test from_ae -- --nocapture
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+== -p bae-host --lib
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.92s
+
+== -p bae-host --lib -- every_setting --nocapture
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 2.96s
+
+== -p bae-anim
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/ae_auto_values.rs (target/debug/build/bae-anim/a3ecf094d398c14c/out/ae_auto_values-a3ecf094d398c14c)
+
+running 4 tests
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/ae_reference.rs (target/debug/build/bae-anim/1a7679c88b4a986d/out/ae_reference-1a7679c88b4a986d)
+
+running 2 tests
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/ae_transforms.rs (target/debug/build/bae-anim/d48007632c1af75c/out/ae_transforms-d48007632c1af75c)
+
+running 1 test
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/effect_defaults.rs (target/debug/build/bae-anim/7655003fe79e58b5/out/effect_defaults-7655003fe79e58b5)
+
+running 5 tests
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/evaluate.rs (target/debug/build/bae-anim/595464471da7e19e/out/evaluate-595464471da7e19e)
+
+running 30 tests
+--
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/expr_compat.rs (target/debug/build/bae-anim/1d9623949b414fc2/out/expr_compat-1d9623949b414fc2)
+
+running 2 tests
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+
+     Running tests/expr_limits.rs (target/debug/build/bae-anim/4dddff480134d27a/out/expr_limits-4dddff480134d27a)
+
+running 4 tests
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.02s
+
+     Running tests/expressions.rs (target/debug/build/bae-anim/1e0f27a3f9d193fd/out/expressions-1e0f27a3f9d193fd)
+
+running 102 tests
+--
+test result: ok. 101 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.48s
+
+     Running tests/perf.rs (target/debug/build/bae-anim/ffc65e500aca7fcd/out/perf-ffc65e500aca7fcd)
+
+running 4 tests
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.14s
+
+     Running tests/puppet.rs (target/debug/build/bae-anim/64e82f66bd0a2972/out/puppet-64e82f66bd0a2972)
+
+running 8 tests
+--
+== -p bae-sync --test history --test identity --test branches
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+
+     Running tests/history.rs (target/debug/build/bae-sync/b0ea1589bed11305/out/history-b0ea1589bed11305)
+
+running 12 tests
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/identity.rs (target/debug/build/bae-sync/d4dd2bd17bbf30d2/out/identity-d4dd2bd17bbf30d2)
+
+running 21 tests
+--
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.14s
+
+== -p bae-model
+test result: ok. 119 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.87s
+
+     Running tests/at_end.rs (target/debug/build/bae-model/0f50f2bad59bede2/out/at_end-0f50f2bad59bede2)
+
+running 21 tests
+--
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.90s
+
+     Running tests/every_released_version.rs (target/debug/build/bae-model/68ab3f1325a55603/out/every_released_version-68ab3f1325a55603)
+
+running 2 tests
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/file_names.rs (target/debug/build/bae-model/9e666a2efa7fd836/out/file_names-9e666a2efa7fd836)
+
+running 4 tests
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/layer_lock.rs (target/debug/build/bae-model/b4ee5e087e7d95b7/out/layer_lock-b4ee5e087e7d95b7)
+
+running 4 tests
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/loro_bytes.rs (target/debug/build/bae-model/c2a43909426ad59e/out/loro_bytes-c2a43909426ad59e)
+
+running 6 tests
+--
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/merge_ahead.rs (target/debug/build/bae-model/15133ac7477ecd87/out/merge_ahead-15133ac7477ecd87)
+
+running 1 test
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/project.rs (target/debug/build/bae-model/3966ead5c32a5c46/out/project-3966ead5c32a5c46)
+
+running 9 tests
+--
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/references.rs (target/debug/build/bae-model/7b28e57066a9b501/out/references-7b28e57066a9b501)
+
+running 8 tests
+--
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/same_layer_at_once.rs (target/debug/build/bae-model/f2e8499abf4be2ab/out/same_layer_at_once-f2e8499abf4be2ab)
+
+running 4 tests
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.12s
+
+     Running tests/schema.rs (target/debug/build/bae-model/424b342f503a357a/out/schema-424b342f503a357a)
+
+running 4 tests
+--
+== -p bae-ui-motion --lib -- footage_points timeline::tests project:: every_english ae_import session:: preview
+test gpu_preview::hdr_tests::successive_frames_render_continuously_until_they_stop ... FAILED
+test gpu_preview::hdr_tests::viewer_republishes_after_an_incomplete_first_frame ... FAILED
+test gpu_preview::hdr_tests::viewer_republishes_after_leaving_hdr_at_the_same_size ... FAILED
+test playback::tests::another_large_program_leaves_the_preview_its_frames ... ok
+test playback::tests::preview_ram_budget_returns_memory_with_only_one_gib_free ... ok
+test playback::tests::the_preview_makes_room_for_the_program_in_front_after_a_while ... ok
+test gpu_preview::frames_tests::the_viewer_says_all_of_the_layers ... ok
+--
+test render_queue::motion_blur_test::motion_blur_preview_and_export ... FAILED
+test render_queue::tests::rendering_hands_out_preview_pictures ... FAILED
+test session::sound::tests::a_held_sound_has_not_stalled ... ok
+test session::sound::tests::a_ready_sound_starts_with_the_picture ... ok
+test session::sound::tests::a_slow_sound_comes_in_later_at_the_right_place ... ok
+test session::sound::tests::a_stalled_sound_lets_the_clock_go_on ... ok
+--
+test tests::gpu_preview_keeps_blurred_solids_in_their_box ... FAILED
+test tests::gpu_preview_publishes_the_rendered_comp ... FAILED
+test tests::gpu_preview_renders_a_value_drag_in_the_background ... FAILED
+test tests::gpu_preview_renders_viewer_edits_in_the_background ... FAILED
+test tests::footage_points::the_in_and_out_points_are_dragged_in_the_ruler ... ok
+test tests::playback_views::a_preview_at_a_resolution_of_its_own_is_there_when_it_plays_again ... FAILED
+test tests::playback_views::a_preview_that_rests_keeps_its_frames_within_the_budget ... FAILED
+test tests::playback_worker::live_preview_prepares_ahead_of_the_first_drag ... FAILED
+test tests::playback_worker::playhead_has_priority_after_preview_stops ... FAILED
+test tests::footage_points::the_part_between_the_points_goes_into_the_open_comp ... ok
+test tests::preview_follows_a_solid_color_change ... ok
+test tests::preview_observes_edits_without_a_shell_history_log ... ok
+test tests::gradient_editor_previews_and_commits_in_one_step ... ok
+--
+test viewer::tests::display::a_new_composition_viewer_can_present_previews_from_disk ... FAILED
+test viewer::tests::display::color_picker_keeps_live_scrub_preview_after_pointer_release ... ok
+test viewer::tests::display::fast_previews_default_to_adaptive_resolution_and_a_choice_is_kept ... ok
+test viewer::tests::display::fast_previews_modes_and_show_layer_controls ... ok
+test viewer::tests::display::previews_reach_the_disk_cache_without_ram_to_spare ... FAILED
+test viewer::tests::free_transform::free_transform_uses_rotate_icon_cursor_and_live_mask_preview ... ok
+test viewer::tests::parity::dragging_while_previewing_stops_and_moves ... ok
+test timeline::tests::work_area::shift_snaps_the_ends_of_the_work_area ... ok
+test timeline::tests::layer_bars::the_work_area_ends_drag_one_at_a_time ... ok
+--
+thread 'gpu_preview::hdr_tests::successive_frames_render_continuously_until_they_stop' (36832) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/api/instance.rs:65:13:
+No wgpu backend feature that is implemented for the target platform was enabled. See `wgpu::Instance::enabled_backend_features()` for more information.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- gpu_preview::hdr_tests::viewer_republishes_after_an_incomplete_first_frame stdout ----
+--
+thread 'gpu_preview::hdr_tests::viewer_republishes_after_an_incomplete_first_frame' (36833) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/api/instance.rs:65:13:
+No wgpu backend feature that is implemented for the target platform was enabled. See `wgpu::Instance::enabled_backend_features()` for more information.
+
+---- gpu_preview::hdr_tests::viewer_republishes_after_leaving_hdr_at_the_same_size stdout ----
+
+thread 'gpu_preview::hdr_tests::viewer_republishes_after_leaving_hdr_at_the_same_size' (36834) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/api/instance.rs:65:13:
+No wgpu backend feature that is implemented for the target platform was enabled. See `wgpu::Instance::enabled_backend_features()` for more information.
+
+---- render_queue::motion_blur_test::motion_blur_preview_and_export stdout ----
+
+thread 'render_queue::motion_blur_test::motion_blur_preview_and_export' (36843) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/api/instance.rs:65:13:
+No wgpu backend feature that is implemented for the target platform was enabled. See `wgpu::Instance::enabled_backend_features()` for more information.
+
+---- render_queue::tests::rendering_hands_out_preview_pictures stdout ----
+
+total 1308
+drwxr-xr-x 3 runner runner  20480 Dec 30 02:10 .
+drwxr-xr-x 3 runner runner   4096 Dec 30 02:10 ..
+-rw-r--r-- 1 runner runner  75884 Dec 30 02:03 alphabet.aep
+-rw-r--r-- 1 runner runner  75884 Dec 30 02:03 alphabet_later.aep
+-rw-r--r-- 1 runner runner  74653 Dec 30 02:03 kept.aep
+-rw-r--r-- 1 runner runner  52612 Dec 30 02:03 proxies.aep
+-rw-r--r-- 1 runner runner  52788 Dec 30 02:03 proxies_bae.aep
+-rw-r--r-- 1 runner runner  72112 Dec 30 02:03 proxies_edited.aep
+-rw-r--r-- 1 runner runner  44842 Dec 30 02:03 proxies_new.aep
+-rw-r--r-- 1 runner runner  70822 Dec 30 02:03 trimmed.aep
+-rw-r--r-- 1 runner runner  47512 Dec 30 02:03 trimmed_comp.aep
+drwxr-xr-x 2 runner runner   4096 Dec 30 02:06 自选 LUT LUT
+-rw-r--r-- 1 runner runner 727830 Dec 30 02:06 自选 LUT.aep
+1
+kept_real for the Mac: 0
+-rw-r--r-- 1 runner runner 15610192 Dec 30 02:14 /home/runner/work/_temp/out/kept_real.gz

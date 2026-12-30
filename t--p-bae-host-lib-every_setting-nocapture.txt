@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/lib.rs (target/debug/build/bae-host/c5828ec28fba8d5e/out/bae_host-c5828ec28fba8d5e)
+
+running 1 test
+582 settings
+test aep::tests::every_setting_is_in_the_aep ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 2.96s
+

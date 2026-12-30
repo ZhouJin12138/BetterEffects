@@ -1,0 +1,268 @@
+   Compiling serde v1.0.229
+   Compiling bytemuck v1.25.2
+   Compiling thiserror v2.0.21
+   Compiling zerofrom v0.1.8
+   Compiling simd-adler32 v0.3.10
+   Compiling yoke v0.8.4
+   Compiling cobs v0.3.0
+   Compiling miniz_oxide v0.9.1
+   Compiling zlib-rs v0.6.8
+   Compiling arbitrary v1.5.0
+   Compiling smallvec v1.16.6
+   Compiling arrayvec v0.7.8
+   Compiling parking_lot_core v0.9.12
+   Compiling heapless v0.7.17
+   Compiling parking_lot v0.12.5
+   Compiling loro-rle v1.6.0
+   Compiling postcard v1.1.3
+   Compiling safe_arch v0.7.4
+   Compiling serde_columnar v0.3.14
+   Compiling quick_cache v0.6.24
+   Compiling wide v0.7.33
+   Compiling loro-common v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-common)
+   Compiling indexmap v2.14.2
+   Compiling loro-kv-store v1.18.0
+   Compiling flate2 v1.1.11
+   Compiling imbl v7.0.2
+   Compiling zerovec v0.11.9
+   Compiling loro-delta v1.18.0
+   Compiling loro_fractional_index v1.18.0
+   Compiling loro-internal v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-internal)
+   Compiling ref-cast v1.0.27
+   Compiling zip v9.8.0
+   Compiling blake3 v1.8.7
+   Compiling schemars v1.2.3
+   Compiling tinystr v0.8.5
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling font-types v0.12.7
+   Compiling icu_provider v2.4.0
+   Compiling read-fonts v0.46.0
+   Compiling icu_collections v2.3.0
+   Compiling miniz_oxide v0.8.9
+   Compiling polycool v0.4.0
+   Compiling futures-core v0.3.34
+   Compiling kurbo v0.13.1
+   Compiling rust-motion-color v1.1.0
+   Compiling icu_locale_fallback v2.3.0
+   Compiling icu_properties v2.3.0
+   Compiling futures-sink v0.3.34
+   Compiling typenum v1.20.1
+   Compiling parley_data v0.13.0
+   Compiling icu_normalizer v2.3.0
+   Compiling hybrid-array v0.4.15
+   Compiling icu_segmenter v2.3.0
+   Compiling loro v1.18.0
+   Compiling bae-model v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-model)
+   Compiling skrifa v0.49.0
+   Compiling bae-anim v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-anim)
+   Compiling harfrust v0.15.0
+   Compiling fontique v0.13.0
+   Compiling linesweeper v0.5.0
+   Compiling rust-motion-psd v1.1.0
+   Compiling effectcraft-psd v0.9.2
+   Compiling parley_engine v0.13.0
+   Compiling bae-interop-psd v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-psd)
+   Compiling bae-vector v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-vector)
+   Compiling bae-color v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-color)
+   Compiling futures-channel v0.3.34
+   Compiling futures-io v0.3.34
+   Compiling slab v0.4.12
+   Compiling futures-task v0.3.34
+   Compiling futures-util v0.3.34
+   Compiling bae-interop-ae v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-ae)
+   Compiling tokio v1.54.1
+   Compiling parley v0.13.0
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling const-oid v0.10.3
+   Compiling digest v0.11.3
+   Compiling bae-app v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-app)
+   Compiling bae-text v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-text)
+   Compiling bae-interop-ai v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-ai)
+   Compiling futures-executor v0.3.34
+   Compiling bae-vision v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-vision)
+   Compiling uuid v1.29.3
+   Compiling fdeflate v0.3.7
+   Compiling bae-motion v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-motion)
+   Compiling png v0.18.1
+   Compiling bae-sync v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-sync)
+   Compiling futures v0.3.34
+   Compiling unicode-general-category v1.1.0
+   Compiling sha2 v0.11.1
+   Compiling tokio-stream v0.1.19
+   Compiling tokio-util v0.7.20
+   Compiling bae-package v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-package)
+   Compiling chrono v0.4.45
+   Compiling percent-encoding v2.3.2
+   Compiling rmcp v3.11.0
+   Compiling bae-script v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-script)
+   Compiling bae-agent v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-agent)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 29s
+     Running unittests src/lib.rs (target/debug/build/bae-agent/8be6a2030d3c3c7a/out/bae_agent-8be6a2030d3c3c7a)
+
+running 59 tests
+test audit::tests::clips_large_params ... ok
+test audit::tests::records_and_writes_jsonl ... ok
+test attrs::tests::writes_need_an_existing_attribute ... ok
+test describe::tests::find_by_type_kind_and_glob ... ok
+test describe::tests::prim_get_identifies_effect_point_space ... ok
+test describe::tests::describe_summarizes_tree_and_animation ... ok
+test footage::tests::a_file_that_cannot_be_read_is_an_error ... ok
+test footage::tests::a_file_that_is_only_named_is_read ... ok
+test footage::tests::other_calls_are_left_alone ... ok
+test http::tests::loopback_hosts_only ... ok
+test footage::tests::what_the_agent_says_stays ... ok
+test identity::tests::a_name_with_capitals_keeps_them_but_its_proposal_layer_is_lower_case ... ok
+test identity::tests::names ... ok
+test identity::tests::ownership ... ok
+test identity::tests::permission_parse ... ok
+test describe::tests::prim_get_tells_how_much_of_a_layer_an_effect_reads ... ok
+test describe::tests::prim_get_reports_sources_and_frames ... ok
+test proposal::tests::a_proposal_without_fingerprints_keeps_what_is_there ... ok
+test limits::tests::the_nearest_is_used_however_it_is_set ... ok
+test limits::tests::whole_numbers_and_what_has_no_limit ... ok
+test proposal::tests::a_taken_over_value_survives_accept_and_reject ... ok
+test proposal::tests::accept_everything ... ok
+test proposal::tests::a_value_changed_after_the_proposal_is_kept ... ok
+test proposal::tests::a_proposal_follows_what_is_moved ... ok
+test proposal::tests::accept_one_attribute_then_reject_the_rest ... ok
+test proposal::tests::accepting_one_changed_attribute_keeps_it ... ok
+test proposal::tests::fingerprints_are_not_part_of_the_project_people_see ... ok
+test proposal::tests::rejecting_clears_the_proposals_metadata ... ok
+test proposal::tests::an_untouched_value_is_accepted_and_the_fingerprints_go ... ok
+test proposal::tests::rejecting_leaves_a_made_layer_the_user_edited ... ok
+test proposal::tests::rejects_non_proposal_layers ... ok
+test proposal::tests::summary_lists_created_and_overridden_prims ... ok
+test protocol::tests::negotiates_known_versions ... ok
+test render::tests::base64_matches_rfc4648 ... ok
+test protocol::tests::handshake_and_errors ... ok
+test proposal::tests::taking_over_drops_the_fingerprint ... ok
+test render::tests::resizing_averages_without_darkening_transparent_edges ... ok
+test render::tests::placeholder_png_round_trips ... ok
+test render::tests::contact_sheet_grid ... ok
+test server::tests::fit_caps_the_longer_side ... ok
+test session::tests::an_agent_writes_its_layer_as_an_earlier_version_spelled_it ... ok
+test session::tests::any_layer_may_accept_its_proposal ... ok
+test session::tests::failed_command_leaves_no_trace ... ok
+test server::tests::guide_instructions_fit_and_name_real_tools ... ok
+test session::tests::read_only_cannot_change_anything ... ok
+test session::tests::own_layer_cannot_touch_other_sublayers ... ok
+test timeargs::tests::drop_frame_timecode ... ok
+test session::tests::writes_go_to_the_proposal_layer ... ok
+test timeargs::tests::errors_and_untouched_params ... ok
+test timeargs::tests::rate_from_fps_argument_or_its_default ... ok
+test timeargs::tests::frames_and_timecode_become_flicks ... ok
+test timeargs::tests::schema_rewrite ... ok
+test protocol::tests::tools_list_and_call ... ok
+test tools::tests::names_are_api_safe_and_unique ... ok
+test unknown::tests::what_there_is_not_is_named_with_the_one_like_it ... ok
+test unknown::tests::what_there_is_passes ... ok
+test tools::tests::read_only_sees_only_queries ... ok
+test tools::tests::resolves_names_and_ids ... ok
+test session::tests::a_script_runs_and_only_the_session_says_who_runs_it ... ok
+
+test result: ok. 59 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/autosave_package.rs (target/debug/build/bae-agent/cf15765136c518fe/out/autosave_package-cf15765136c518fe)
+
+running 1 test
+test autosave_keeps_the_files_a_package_embeds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/command_schemas.rs (target/debug/build/bae-agent/6e99bd7d790ff5c3/out/command_schemas-6e99bd7d790ff5c3)
+
+running 1 test
+test the_text_says_what_the_types_say ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/half_said.rs (target/debug/build/bae-agent/2bda66f539bae9e0/out/half_said-2bda66f539bae9e0)
+
+running 4 tests
+test a_value_changed_since_an_old_proposal_goes_with_its_expression ... ok
+test an_old_proposal_is_edited ... ok
+test accepting_an_old_proposal_keeps_the_value_and_the_keyframes ... ok
+test an_old_proposal_is_whole_once_the_project_is_open ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/history_read_failure.rs (target/debug/build/bae-agent/83bd04d009956ce0/out/history_read_failure-83bd04d009956ce0)
+
+running 2 tests
+test a_missing_history_is_empty ... ok
+test an_unreadable_history_is_not_saved_over_and_comes_back ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/mcp_e2e.rs (target/debug/build/bae-agent/9fc3e61edfa31c87/out/mcp_e2e-9fc3e61edfa31c87)
+
+running 4 tests
+test read_only_agent_cannot_modify_anything ... ok
+test agents_cannot_edit_locked_layers ... ok
+test hand_written_json_rpc ... ok
+test agent_builds_animates_renders_and_proposes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/mcp_http.rs (target/debug/build/bae-agent/11551deee761462a/out/mcp_http-11551deee761462a)
+
+running 5 tests
+test agents_act_as_the_user_in_the_app ... ok
+test endpoint_sessions_auth_and_relay ... ok
+test the_app_tells_the_selection_and_evaluated_values ... ok
+test connections_are_capped ... ok
+test frames_are_drawn_after_the_host_job ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/proposal_order.rs (target/debug/build/bae-agent/a4ebfe2296f561ae/out/proposal_order-a4ebfe2296f561ae)
+
+running 10 tests
+test explicit_moves_rename_and_rejection_retire_the_interleaving ... ok
+test older_trees_without_order_metadata_keep_their_weakest_occurrence ... ok
+test order_only_changes_notify_remote_and_playback_readers ... ok
+test peers_accept_different_children_concurrently ... ok
+test removing_the_weakest_occurrence_keeps_the_original_slot ... ok
+test a_layer_accepted_while_somebody_changes_it_stays_one ... ok
+test what_an_agent_proposes_while_somebody_decides_stays ... ok
+test interleaved_agents_accept_reject_and_sync ... ok
+test arbitrary_insertions_then_arbitrary_subsets_preserve_the_order ... ok
+test whole_subtree_attribute_and_takeover_keep_every_kind_in_place ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/reject_keeps.rs (target/debug/build/bae-agent/29b10cf60f020dcf/out/reject_keeps-29b10cf60f020dcf)
+
+running 6 tests
+test an_agent_is_told_that_keyframes_are_still_there ... ok
+test a_comp_somebody_uses_stays_whole ... ok
+test rejecting_keeps_what_a_person_made ... ok
+test a_layer_somebody_changed_or_uses_stays_as_it_is ... ok
+test what_nobody_touched_is_rejected ... ok
+test rejecting_one_comp_keeps_it_for_the_layer_in_it ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/restore_one_layer.rs (target/debug/build/bae-agent/dc14196b02e1dcf9/out/restore_one_layer-dc14196b02e1dcf9)
+
+running 1 test
+test a_layer_put_back_takes_the_expressions_of_the_others_along ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/revert_off_host.rs (target/debug/build/bae-agent/2dcf0b189641b960/out/revert_off_host-2dcf0b189641b960)
+
+running 1 test
+test rollbacks_replay_nothing_on_the_host_thread ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests bae_agent
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,91 @@
+   Compiling smallvec v1.16.6
+   Compiling hashbrown v0.17.1
+   Compiling parking_lot_core v0.9.12
+   Compiling loro-rle v1.6.0
+   Compiling loro-common v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-common)
+   Compiling parking_lot v0.12.5
+   Compiling quick_cache v0.6.24
+   Compiling indexmap v2.14.2
+   Compiling loro-kv-store v1.18.0
+   Compiling zip v9.8.0
+   Compiling loro-internal v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-internal)
+   Compiling loro v1.18.0
+   Compiling bae-model v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-model)
+   Compiling bae-sync v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-sync)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.17s
+     Running tests/branches.rs (target/debug/build/bae-sync/490606f05dfb4b89/out/branches-490606f05dfb4b89)
+
+running 25 tests
+test a_branch_is_edited_apart_from_the_main_line ... ok
+test a_branch_made_while_its_base_is_not_here_yet_is_filled_by_the_sync ... ok
+test a_branch_deleted_through_a_hub_leaves_it ... ok
+test a_deleted_branch_is_told_from_one_not_heard_of ... ok
+test a_collaborator_not_on_the_branch_gets_it ... ok
+test a_deleted_branch_stops_syncing ... ok
+test a_branch_goes_out_with_its_whole_history_and_may_not_fit_where_main_does ... ok
+test a_prim_inside_a_folder_the_target_deleted_comes_back_with_the_folder ... ok
+test a_relays_folder_drops_a_deleted_branch ... ok
+test a_prim_deleted_on_one_side_and_changed_on_the_other ... ok
+test a_sublayer_new_on_the_branch_joins_the_target ... ok
+test a_deleted_branch_leaves_the_shared_folder ... ok
+test automatic_snapshots_stay_on_their_line ... ok
+test an_older_peer_is_never_offered_branches ... ok
+test branches_save_on_a_share_without_a_full_sync ... ok
+test branches_are_saved_and_loaded ... ok
+test each_conflict_can_keep_its_own_side ... ok
+test keyframes_conflict_only_at_the_same_time_and_expressions_apart_from_values ... ok
+test merging_again_brings_only_what_is_new ... ok
+test the_main_line_merged_into_the_branch_and_back_has_no_conflicts ... ok
+test merging_brings_the_branch_changes_with_their_authors ... ok
+test undo_takes_the_merge_back_and_redo_brings_it_again ... ok
+test where_both_moved_a_prim_the_preferred_place_wins ... ok
+test where_both_changed_a_value_the_preferred_side_wins_whatever_the_order ... ok
+test a_deleted_branch_no_longer_fails_closing_the_shared_folder ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+
+     Running tests/history.rs (target/debug/build/bae-sync/b0ea1589bed11305/out/history-b0ea1589bed11305)
+
+running 12 tests
+test a_published_layout_is_read_back_everywhere ... ok
+test checkpoints_sync_with_the_project ... ok
+test a_checkpoint_view_shows_the_project_as_it_was ... ok
+test checkpoints_are_listed_renamed_saved_and_deleted ... ok
+test history_saves_on_a_share_without_a_full_sync ... ok
+test names_are_written_by_their_authors_and_reach_the_others ... ok
+test placements_are_recorded_once_and_read_back_everywhere ... ok
+test agents_revert_through_the_command_registry ... ok
+test revert_can_be_limited_to_one_prim ... ok
+test diff_lists_prims_with_authors ... ok
+test revert_to_a_named_version_is_a_new_undoable_step ... ok
+test checkpoints_travel_through_the_shared_folder ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/identity.rs (target/debug/build/bae-sync/d4dd2bd17bbf30d2/out/identity-d4dd2bd17bbf30d2)
+
+running 21 tests
+test a_manual_re_creation_with_the_same_name_and_type_is_a_modification ... ok
+test a_name_that_only_looks_like_a_collision_suffix_is_kept ... ok
+test diff_ignores_collision_suffixes_between_clients ... ok
+test ambiguous_or_retyped_re_creations_are_new_prims ... ok
+test diff_ignores_collision_suffixes_between_versions ... ok
+test restored_siblings_keep_their_order ... ok
+test real_moves_and_renames_are_still_reported ... ok
+test revert_gives_the_same_result_on_every_client ... ok
+test revert_restores_the_deleted_prim_and_leaves_its_namesake_alone ... ok
+test reverting_a_deleted_folder_with_a_collided_pair ... ok
+test reverting_one_prim_follows_it_across_a_rename ... ok
+test reverting_one_prim_means_the_prim_this_client_shows_there ... ok
+test reverting_one_prim_puts_back_what_it_had_to_delete ... ok
+test reverting_one_prim_under_a_renamed_ancestor ... ok
+test reverting_one_prim_whose_ancestors_are_gone_names_what_to_revert_first ... ok
+test reverting_one_prim_whose_parent_was_replaced ... ok
+test undo_of_delete_still_diffs_as_modified ... ok
+test undoing_the_delete_of_a_folder_with_a_collided_pair_changes_nothing ... ok
+test undoing_the_delete_of_a_suffixed_prim_changes_nothing ... ok
+test revert_is_the_same_on_every_client_with_colliding_names ... ok
+test diff_is_the_same_on_every_client_with_colliding_names ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.14s
+

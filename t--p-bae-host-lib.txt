@@ -1,0 +1,194 @@
+   Compiling num-traits v0.2.19
+   Compiling bitflags v2.13.2
+   Compiling log v0.4.35
+   Compiling hashbrown v0.16.1
+   Compiling tracing-core v0.1.36
+   Compiling lazy_static v1.5.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling num-complex v0.4.6
+   Compiling num-integer v0.1.47
+   Compiling tracing v0.1.44
+   Compiling num-bigint v0.4.8
+   Compiling num-iter v0.1.46
+   Compiling rand_chacha v0.3.1
+   Compiling ahash v0.8.12
+   Compiling half v2.7.1
+   Compiling rand v0.8.8
+   Compiling quick_cache v0.6.24
+   Compiling symphonia-core v0.6.1
+   Compiling loro_fractional_index v1.18.0
+   Compiling naga-types v30.0.2
+   Compiling utf8parse v0.2.2
+   Compiling num-rational v0.4.2
+   Compiling raw-window-handle v0.6.2
+   Compiling static_assertions v1.1.0
+   Compiling wgpu-types v30.0.2
+   Compiling num v0.4.3
+   Compiling loro-rle v1.6.0
+   Compiling loro-common v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-common)
+   Compiling loro-kv-store v1.18.0
+   Compiling loro-internal v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-internal)
+   Compiling anstyle-parse v1.0.0
+   Compiling naga v30.0.2
+   Compiling regex-lite v0.1.9
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling anstyle v1.0.14
+   Compiling presser v0.3.1
+   Compiling anstyle-query v1.1.5
+   Compiling colorchoice v1.0.5
+   Compiling anstream v1.0.0
+   Compiling gpu-allocator v0.28.0
+   Compiling symphonia-metadata v0.6.1
+   Compiling ordered-float v5.5.1
+   Compiling option-ext v0.2.0
+   Compiling profiling v1.0.18
+   Compiling renderdoc-sys v1.1.0
+   Compiling clap_lex v1.1.2
+   Compiling clap_builder v4.6.7
+   Compiling dirs-sys v0.5.0
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling wgpu-hal v30.0.2 (/home/runner/work/BetterEffects/BetterEffects/vendor/wgpu-hal)
+   Compiling tracing-log v0.2.0
+   Compiling sharded-slab v0.1.7
+   Compiling nu-ansi-term v0.50.3
+   Compiling linebender_resource_handle v0.1.1
+   Compiling rustix v1.1.6
+   Compiling tracing-subscriber v0.3.23
+   Compiling bae-app v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-app)
+   Compiling loro v1.18.0
+   Compiling bae-model v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-model)
+   Compiling anyhow v1.0.104
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling directories v6.0.0
+   Compiling clap v4.6.8
+   Compiling symphonia-common v0.6.1
+   Compiling linux-raw-sys v0.12.1
+   Compiling bae-platform v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-platform)
+   Compiling wgpu-core v30.0.2 (/home/runner/work/BetterEffects/BetterEffects/vendor/wgpu-core)
+   Compiling quick-error v2.0.1
+   Compiling png v0.18.1
+   Compiling alsa-sys v0.4.0
+   Compiling thiserror v2.0.21
+   Compiling euclid v0.22.14
+   Compiling color v0.3.3
+   Compiling svg_fmt v0.4.5
+   Compiling pxfm v0.1.30
+   Compiling byteorder-lite v0.1.0
+   Compiling extended v0.1.0
+   Compiling symphonia-format-riff v0.6.1
+   Compiling wgpu v30.0.2
+   Compiling moxcms v0.8.1
+   Compiling image-webp v0.2.4
+   Compiling guillotiere v0.7.0
+   Compiling bae-anim v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-anim)
+   Compiling peniko v0.6.1
+   Compiling alsa v0.11.0
+   Compiling rust-motion-psd v1.1.0
+   Compiling multiversion v0.8.1
+   Compiling symphonia-bundle-flac v0.6.1
+   Compiling symphonia-format-isomp4 v0.6.1
+   Compiling symphonia-codec-aac v0.6.1
+   Compiling symphonia-bundle-mp3 v0.6.1
+   Compiling symphonia-codec-pcm v0.6.1
+   Compiling zune-inflate v0.2.54
+   Compiling lebe v0.5.3
+   Compiling weezl v0.1.12
+   Compiling pollster v0.4.0
+   Compiling bit_field v0.10.4
+   Compiling dasp_sample v0.11.0
+   Compiling cpal v0.18.2
+   Compiling exr v1.74.3
+   Compiling tiff v0.11.3
+   Compiling bae-gpu v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-gpu)
+   Compiling tempfile v3.27.0
+   Compiling symphonia v0.6.1
+   Compiling bae-interop-psd v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-psd)
+   Compiling image v0.25.10
+   Compiling bae-color v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-color)
+   Compiling rtrb v0.4.1
+   Compiling vello_encoding v0.12.0
+   Compiling bae-media v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-media)
+   Compiling vello_shaders v0.12.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/vello_shaders)
+   Compiling bae-render v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-render)
+   Compiling fearless_simd v0.4.1
+   Compiling futures-core v0.3.34
+   Compiling futures-intrusive v0.5.0
+   Compiling vello_common v0.1.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/vello_common)
+   Compiling ufbx v0.11.8
+   Compiling bae-package v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-package)
+   Compiling fontique v0.13.0
+   Compiling vello_cpu v0.1.0
+   Compiling vello v0.12.0
+   Compiling harfrust v0.15.0
+   Compiling parley_engine v0.13.0
+   Compiling bae-vector v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-vector)
+   Compiling bae-interop-ae v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-ae)
+   Compiling parley v0.13.0
+   Compiling bae-text v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-text)
+   Compiling bae-vision v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-vision)
+   Compiling winnow v1.0.5
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling bae-interop-ai v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-ai)
+   Compiling bae-ipc v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ipc)
+   Compiling serde_spanned v1.1.3
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling bae-i18n v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-i18n)
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling toml v1.2.1+spec-1.1.0
+   Compiling bae-motion v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-motion)
+   Compiling bae-effects v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-effects)
+   Compiling bae-catalog v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-catalog)
+   Compiling roxmltree v0.21.2
+   Compiling iana-time-zone v0.1.65
+   Compiling bae-plugin-sdk v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-plugin-sdk)
+   Compiling chrono v0.4.45
+   Compiling bae-aex-host v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex-host)
+   Compiling bae-prefs v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-prefs)
+   Compiling bae-sync v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-sync)
+   Compiling bae-script v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-script)
+   Compiling bae-import v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-import)
+   Compiling bae-plugin v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-plugin)
+   Compiling bae-aex v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex)
+   Compiling bae-host v0.2.10 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-host)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 14s
+     Running unittests src/lib.rs (target/debug/build/bae-host/c5828ec28fba8d5e/out/bae_host-c5828ec28fba8d5e)
+
+running 35 tests
+test ae_prefs::tests::the_scripting_preferences_are_taken_over ... ok
+test ae_prefs::tests::the_preferences_of_the_newest_after_effects_in_any_language ... ok
+test ae_prefs::tests::the_shortcuts_in_use_are_read ... ok
+test ae_prefs::tests::every_after_effects_is_listed_and_copies_are_found ... ok
+test aep::tests::a_copy_for_an_older_ae_says_what_is_not_in_it ... ok
+test aep::tests::a_project_of_an_older_ae_is_saved_as_one_of_26 ... ok
+test aep::tests::a_text_effect_has_a_font_for_its_text ... ok
+test aep::tests::an_effect_that_cannot_be_written_stays_in_the_ae_file ... ok
+test aep::tests::a_sequence_whose_folder_is_away_is_said_to_be_one_frame ... ok
+test aep::tests::bae_defines_every_parameter_of_aes_own_effects ... ok
+test aep::tests::a_file_written_anew_says_where_the_old_one_is ... ok
+test aep::tests::a_lut_of_ones_own_goes_next_to_the_ae_project ... ok
+test aep::tests::footage_found_beside_the_project_is_known_in_another_folder ... ok
+test aep::tests::lumetris_keyframes_are_read_and_written ... ok
+test aep::tests::every_effect_can_be_saved_as_ae_at_its_defaults ... ok
+test aep::tests::lumetris_own_data_is_read_and_written_as_ae_has_it ... ok
+test aep::tests::what_cannot_be_saved_as_ae_is_grouped_and_capped ... ok
+test copies::tests::copies_are_known_by_their_names ... ok
+test copies::tests::each_untitled_project_has_a_name_of_its_own ... ok
+test file_error::tests::a_full_disk_is_said_when_the_package_is_written ... ok
+test file_error::tests::a_name_that_is_too_long_is_named ... ok
+test file_error::tests::broken_projects_are_named_and_explained ... ok
+test file_error::tests::every_sentence_has_chinese ... ok
+test file_error::tests::messages_name_the_file_without_the_raw_cause ... ok
+test file_error::tests::save_failures_are_explained ... ok
+test file_error::tests::shared_folders_that_cannot_be_read_say_why ... ok
+test file_error::tests::templates_that_do_not_open_are_explained ... ok
+test file_error::tests::unreadable_projects_say_permission ... ok
+test prefs::tests::a_level_becomes_custom_with_its_own_numbers ... ok
+test prefs::tests::every_replacement_has_its_setting ... ok
+test prefs::tests::who_changed_the_memory_settings_before_keeps_them ... ok
+test view::tests::the_open_comps_of_an_ae_project_are_read_and_written ... ok
+test aep::tests::every_value_of_every_effect_comes_back_from_an_ae_project ... ok
+test aep::tests::texts_of_ae_keep_their_fonts_on_a_computer_without_them ... ok
+test aep::tests::every_setting_is_in_the_aep ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.92s
+
