@@ -1,0 +1,15 @@
+name: tmp plugin interface asks for windows
+on: { push: { branches: ['tmp/pi-asks'] } }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rustup target add x86_64-pc-windows-gnu; pip install -q --break-system-packages ziglang cargo-zigbuild || pip install -q ziglang cargo-zigbuild
+          mkdir -p w/src && mv asks.rs w/src/lib.rs && printf '[package]\nname = "asks"\nversion = "0.0.0"\nedition = "2021"\n[lib]\ncrate-type = ["cdylib"]\n[dependencies]\nafter-effects-sys = "=0.4.0"\n[profile.release]\nstrip = true\n' > w/Cargo.toml
+          mkdir -p "$RUNNER_TEMP/out"; (cd w && cargo zigbuild --release --target x86_64-pc-windows-gnu > "$RUNNER_TEMP/out/said.txt" 2>&1); tail -30 "$RUNNER_TEMP/out/said.txt"; cp w/target/x86_64-pc-windows-gnu/release/asks.dll "$RUNNER_TEMP/out/" ; echo "$GITHUB_SHA" > "$RUNNER_TEMP/out/of"
+          cp gpu.aep "$RUNNER_TEMP/out/" 2>/dev/null; cd "$RUNNER_TEMP/out" && git init -q -b out && git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com' && git add -A . && git commit -q -m asks && git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" out:refs/heads/tmp/pi-asks-out
+        env: { TOKEN: '${{ github.token }}' }
