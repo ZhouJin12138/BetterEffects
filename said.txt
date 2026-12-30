@@ -1,0 +1,16 @@
+info: component rust-std for target aarch64-apple-darwin is up to date
+info: downloading component rust-std
+apps/bae/src/shell/mac_panels.m ['bae_dock_progress', 'bae_prepare_notifications', 'bae_render_notification', 'bae_system_shortcuts']
+apps/bae/src/file_association.m ['bae_aep_default', 'bae_aep_set_default']
+after for the Mac: 0
+apps/bae/src/shell/mac_panels.m ['bae_dock_progress', 'bae_prepare_notifications', 'bae_render_notification', 'bae_system_shortcuts']
+apps/bae/src/file_association.m ['bae_aep_default', 'bae_aep_set_default']
+before for the Mac: 0
+total 54660
+drwxr-xr-x 2 runner runner     4096 Dec 30 05:17 .
+drwxr-xr-x 6 runner runner     4096 Dec 30 05:03 ..
+-rw-r--r-- 1 runner runner       41 Dec 30 05:03 of
+-rw-r--r-- 1 runner runner    35547 Dec 30 05:13 release-after.txt
+-rw-r--r-- 1 runner runner     2585 Dec 30 05:17 release-before.txt
+-rw-r--r-- 1 runner runner 55910345 Dec 30 05:17 release.tgz.aa
+-rw-r--r-- 1 runner runner      569 Dec 30 05:17 said.txt

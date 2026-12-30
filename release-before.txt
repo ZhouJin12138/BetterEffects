@@ -1,0 +1,28 @@
+   Compiling bae-render v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-render)
+   Compiling bae-script v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-script)
+   Compiling bae-aex-host v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex-host)
+   Compiling bae-ui-motion v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui-motion)
+   Compiling bae-shell v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-shell)
+   Compiling bae-aex-runner v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex-runner)
+   Compiling bae-vector v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-vector)
+   Compiling bae-interop-ai v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-ai)
+   Compiling bae-text v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-text)
+   Compiling bae-motion v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-motion)
+warning: invoking `"xcrun" "--sdk" "macosx" "--show-sdk-path"` to find MacOSX.sdk failed: No such file or directory (os error 2)
+  |
+  = note: the SDK is needed by the linker to know where to find symbols in system libraries and for embedding the SDK version in the final object file
+  = help: pass the path of an Xcode installation via the DEVELOPER_DIR environment variable, or an SDK with the SDKROOT environment variable
+
+warning: `bae-aex-runner` (bin "bae-aex-runner") generated 1 warning
+   Compiling bae-plugin v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-plugin)
+   Compiling bae-effects v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-effects)
+   Compiling bae-import v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-import)
+   Compiling bae-market v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-market)
+   Compiling bae-aex v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex)
+   Compiling bae-track v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-track)
+   Compiling bae-host v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-host)
+   Compiling bae-ui-market v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui-market)
+   Compiling bae-ui-collab v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui-collab)
+   Compiling bae v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/apps/bae)
+warning: `bae` (bin "bae") generated 1 warning (1 duplicate)
+    Finished `release` profile [optimized] target(s) in 3m 37s
