@@ -214,8 +214,8 @@ pub enum Question {
     Writing(String),
     /// Stop the render of this composition?
     Rendering(String),
-    /// Save the AE project without what this lists?
-    Without(String),
+    /// Save the AE project though this is not as it is here? And the button that does.
+    Without(String, &'static str),
 }
 
 /// The parameter that carries a command's [`Answer`]s.
@@ -351,12 +351,9 @@ impl<'a> Asking<'a> {
                 vec![AlertButton::new(tr(STOP_RENDERING)), cancel().default()],
                 vec![Some(Answer::StopRendering), None],
             ),
-            Question::Without(what) => (
+            Question::Without(what, save) => (
                 what.clone(),
-                vec![
-                    AlertButton::new(tr("Save Anyway")).key('A'),
-                    cancel().default(),
-                ],
+                vec![AlertButton::new(tr(save)).key('S').default(), cancel()],
                 vec![Some(Answer::SaveAnyway), None],
             ),
         };
@@ -448,7 +445,7 @@ impl FileDialogs for Asking<'_> {
     }
 
     fn confirm_without(&mut self, refused: &AeRefused) -> bool {
-        let question = Question::Without(refused.question());
+        let question = Question::Without(refused.question(), refused.save_button());
         self.answer(question, |a| *a == Answer::SaveAnyway)
             .is_some()
     }
@@ -1186,6 +1183,40 @@ fn saved_to(
 
 fn report_save_error(dialogs: &mut dyn FileDialogs, path: &Path, error: &anyhow::Error) {
     dialogs.error(&save_error(path, error));
+}
+
+/// A stroke with more dashes than AE has, in the first comp of `doc`: AE's own files have no
+/// place for the last ones, and it looks different there. The stroke, and its dashes.
+#[cfg(test)]
+pub(crate) fn with_long_dashes(doc: &mut Document) -> (bae_model::PrimPath, bae_model::Value) {
+    use bae_model::Value;
+    let comp = bae_motion::query::comps(doc.stage())[0].clone();
+    let layer = format!("{comp}/layers/Dashed");
+    let contents = format!("{layer}/contents");
+    let stroke = format!("{contents}/Line");
+    let dashes = Value::FloatList(vec![9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0]);
+    // (With what every document can do: a bare one has no commands for shapes.)
+    let mut run = |id: &str, params| {
+        let done = doc.run(&Invocation::with_params(id, params));
+        let changed = matches!(done, crate::document::Outcome::Changed);
+        assert!(changed, "{id}: {done:?}");
+    };
+    for (path, ty) in [
+        (&layer, "Layer"),
+        (&contents, "Folder"),
+        (&stroke, "Stroke"),
+    ] {
+        let prim = serde_json::json!({"path": path, "prim_type": ty});
+        run("prim.create", prim);
+    }
+    for (path, attr, value) in [
+        (&layer, "kind", Value::Enum("shape".into())),
+        (&stroke, "dashes", dashes.clone()),
+    ] {
+        let set = serde_json::json!({"path": path, "attr": attr, "value": value});
+        run("attr.set", set);
+    }
+    (bae_model::PrimPath::new(&stroke).unwrap(), dashes)
 }
 
 #[cfg(test)]
@@ -2049,7 +2080,7 @@ mod tests {
     }
 
     /// Saving as an AE project what it cannot have: the list is shown with
-    /// Cancel as the default, and Save Anyway writes the rest. Nobody to ask
+    /// Save as the default, which writes it. Nobody to ask
     /// (a script): it fails, and nothing is written.
     #[test]
     fn an_ae_project_can_be_saved_without_what_it_cannot_have() {
@@ -2059,29 +2090,7 @@ mod tests {
         let source = dir.path().join("Source.aep");
         aep_fixture("t2", &source);
         doc.open(&source).unwrap();
-        let comps = bae_motion::query::comps(doc.stage());
-        // Where a clip that was packed trimmed starts: AE's own files have no
-        // place for it.
-        let layer = bae_motion::query::comp_layers(doc.stage(), &comps[0])
-            .into_iter()
-            .find_map(|l| {
-                doc.stage()
-                    .prim(&l)?
-                    .value("source")?
-                    .as_prim_ref()
-                    .cloned()
-            });
-        let item = layer.expect("a layer with a source");
-        let start = bae_model::Value::Time(bae_model::Time::from_seconds(1.0));
-        let set = Invocation::with_params(
-            "attr.set",
-            serde_json::json!({"path": item, "attr": "file:trim_start", "value": start}),
-        );
-        let done = doc.run(&set);
-        assert!(
-            matches!(done, crate::document::Outcome::Changed),
-            "{done:?}"
-        );
+        let (stroke, dashes) = with_long_dashes(&mut doc);
         let mut d = Script::default();
         d.save.push_back(Some(aep.clone()));
         assert_eq!(save_as(&mut doc, &mut d), FileOutcome::Failed);
@@ -2095,24 +2104,24 @@ mod tests {
             panic!("one alert: {alerts:?}")
         };
         let message = &question.alert.message;
-        assert!(message.contains("file:trim_start"), "{message}");
+        assert!(message.contains("dashes after the third"), "{message}");
         let buttons = &question.alert.buttons;
-        assert!(buttons[1].default && buttons[1].cancel && !buttons[0].default);
+        assert!(buttons[0].default && buttons[1].cancel && !buttons[1].default);
         assert!(question.then[1].is_none());
 
-        let anyway = question.then[0].clone().expect("Save Anyway");
+        let anyway = question.then[0].clone().expect("Save");
         let (outcome, alerts) = ask(&mut doc, &mut d, &anyway);
         assert_eq!(outcome, FileOutcome::Saved);
         assert!(alerts.is_empty() && d.save.is_empty() && !doc.is_dirty());
-        // The open project keeps it; the file does not have it.
+        // The open project keeps it, and so does the file: BAE has it again.
         let is_set = |doc: &Document| {
-            let item = doc.stage().prim(&item).unwrap();
-            item.value("file:trim_start") == Some(&start)
+            let stroke = doc.stage().prim(&stroke).unwrap();
+            stroke.value("dashes") == Some(&dashes)
         };
         assert!(is_set(&doc));
         let mut back = Document::new(None);
         back.open(&aep).unwrap();
-        assert!(!is_set(&back));
+        assert!(is_set(&back));
         // Asked again the next time.
         edit(&mut doc, "/More");
         let (outcome, alerts) = ask(&mut doc, &mut d, &Invocation::new(ids::SAVE));

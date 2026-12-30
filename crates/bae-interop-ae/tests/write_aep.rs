@@ -1061,3 +1061,174 @@ fn points_set_in_aes_footage_panel_are_read() {
     }
     assert_eq!(found, [("Vid_mov".to_owned(), (35, 46))]);
 }
+
+/// A dash pattern kept as one list (strokes of an Illustrator file have one) is AE's dashes
+/// and gaps, with its keyframes; more than AE has of them is said.
+#[test]
+fn a_list_of_dashes_is_aes_dashes_and_gaps() {
+    let list = |l: &[f64]| Value::FloatList(l.to_vec());
+    let stroke = |dashes: AttrSpec| {
+        let mut stroke = node("Stroke", PrimType::STROKE, vec![]);
+        stroke.spec.attrs.insert("dashes".into(), dashes);
+        let mut layer = node(
+            "Lines",
+            PrimType::LAYER,
+            vec![("kind", Value::Enum("shape".into()))],
+        );
+        layer.children = vec![group("contents", stroke)];
+        let mut comp = node("Main", PrimType::COMP, vec![]);
+        comp.children = vec![group("layers", layer)];
+        let mut stage = bae_model::Stage::new();
+        let op = bae_model::Op::RestorePrim {
+            path: PrimPath::new("/comps").unwrap(),
+            tree: group("comps", comp),
+            index: None,
+        };
+        let author = bae_model::AuthorId::system();
+        stage
+            .transact::<_, bae_model::ModelError>(&author, "fixture", |tx| tx.apply(op))
+            .unwrap();
+        bae_interop_ae::export::export(&stage, &Default::default())
+    };
+    let written = |doc: &Interchange| {
+        let bytes = aep::encode(doc, &CONTROLS).unwrap();
+        let back = aep::read_aep(&bytes, "dashes.aep").unwrap();
+        let layer = &back.root("comps").unwrap().children[0].children[0].children[0];
+        layer.children[0].children[0].spec.attrs.clone()
+    };
+    let dash = |attrs: &bae_model::AttrMap, name: &str| {
+        let ends = format!("ADBE_Vector_Stroke_{name}");
+        let found = attrs.iter().find(|(key, _)| key.ends_with(&ends));
+        found.map(|(_, spec)| spec.clone())
+    };
+
+    let doc = stroke(AttrSpec::with_value(list(&[12., 5., 3.])));
+    assert!(doc.report.unsupported.is_empty(), "{:?}", doc.report);
+    let attrs = written(&doc);
+    for (name, pixels) in [("Dash_1", 12.), ("Gap_1", 5.), ("Dash_2", 3.)] {
+        let value = dash(&attrs, name).and_then(|spec| spec.value);
+        assert_eq!(value, Some(Value::Float(pixels)), "{name}: {attrs:?}");
+    }
+    assert!(dash(&attrs, "Gap_2").is_none(), "{attrs:?}");
+
+    let mut moving = AttrSpec::default();
+    for (seconds, pattern) in [(0., [10., 2.]), (1., [20., 4.])] {
+        let key = Keyframe::linear(list(&pattern));
+        moving.keyframes.insert(Time::from_seconds(seconds), key);
+    }
+    let attrs = written(&stroke(moving));
+    let keys = dash(&attrs, "Gap_1").expect("a gap").keyframes;
+    let values: Vec<&Value> = keys.values().map(|k| &k.value).collect();
+    assert_eq!(values, [&Value::Float(2.), &Value::Float(4.)]);
+
+    let doc = stroke(AttrSpec::with_value(list(&[1.; 7])));
+    let said: Vec<_> = doc.report.unsupported.iter().map(|i| &i.attr).collect();
+    assert_eq!(said, [&Some("dashes".to_owned())]);
+}
+
+/// Footage whose file is only the part a package kept: in AE, which knows only that file,
+/// its layers begin that much later, so that every frame is where it was.
+#[test]
+fn a_layer_of_a_trimmed_file_shows_the_same_frames_in_ae() {
+    let seconds = |s: f64| Value::Time(Time::from_seconds(s));
+    let footage = node(
+        "clip",
+        PrimType::ASSET,
+        vec![
+            ("kind", Value::Enum("footage".into())),
+            ("file:original", Value::String("/tmp/clip.mov".into())),
+            ("file:trim_start", seconds(2.)),
+            ("duration", seconds(10.)),
+            ("width", Value::Int(320)),
+            ("height", Value::Int(180)),
+            ("frame_rate", Value::FrameRate(FrameRate::FPS_25)),
+        ],
+    );
+    let source = PrimPath::new("/assets/clip").unwrap();
+    let layer = |name: &str, more: Vec<(&str, Value)>| {
+        let mut attrs = vec![
+            ("kind", Value::Enum("footage".into())),
+            ("source", Value::PrimRef(source.clone())),
+            ("start_time", seconds(-3.)),
+            ("in_point", seconds(0.)),
+            ("out_point", seconds(4.)),
+        ];
+        attrs.extend(more);
+        node(name, PrimType::LAYER, attrs)
+    };
+    let mut faded = layer("faded", vec![]);
+    let mut opacity = AttrSpec::default();
+    for (at, percent) in [(3., 0.), (4., 100.)] {
+        let key = Keyframe::linear(Value::Float(percent));
+        opacity.keyframes.insert(Time::from_seconds(at), key);
+    }
+    faded.spec.attrs.insert("transform:opacity".into(), opacity);
+    let slow = layer("slow", vec![("stretch", Value::Float(200.))]);
+    let mut remapped = layer("remapped", vec![("time_remap_enabled", Value::Bool(true))]);
+    let mut remap = AttrSpec::default();
+    for (at, shows) in [(3., 2.5), (7., 6.)] {
+        remap
+            .keyframes
+            .insert(Time::from_seconds(at), Keyframe::linear(seconds(shows)));
+    }
+    remapped.spec.attrs.insert("time_remap".into(), remap);
+
+    let mut comp = node(
+        "Main",
+        PrimType::COMP,
+        vec![
+            ("frame_rate", Value::FrameRate(FrameRate::FPS_25)),
+            ("duration", seconds(8.)),
+        ],
+    );
+    let mut layers = node("layers", PrimType::FOLDER, vec![]);
+    layers.children = vec![faded, slow, remapped];
+    comp.children = vec![layers];
+    let mut stage = bae_model::Stage::new();
+    let author = bae_model::AuthorId::system();
+    for tree in [group("assets", footage), group("comps", comp)] {
+        let op = bae_model::Op::RestorePrim {
+            path: PrimPath::new(&format!("/{}", tree.name)).unwrap(),
+            tree,
+            index: None,
+        };
+        stage
+            .transact::<_, bae_model::ModelError>(&author, "fixture", |tx| tx.apply(op))
+            .unwrap();
+    }
+    let doc = bae_interop_ae::export::export(&stage, &Default::default());
+    assert!(doc.report.unsupported.is_empty(), "{:?}", doc.report);
+    let bytes = aep::encode(&doc, &CONTROLS).unwrap();
+    if let Some(out) = std::env::var_os("BAE_NEW_AEP_OUT") {
+        std::fs::write(std::path::Path::new(&out).join("trimmed.aep"), &bytes).unwrap();
+    }
+    let back = aep::read_aep(&bytes, "trimmed.aep").unwrap();
+    let length = back.root("assets").unwrap().children[0].spec.attrs["duration"].clone();
+    assert_eq!(length.value, Some(seconds(8.)));
+    let layers = &back.root("comps").unwrap().children[0].children[0].children;
+    let time = |layer: &PrimTree, attr: &str| {
+        let value = layer.spec.attrs.get(attr).and_then(|a| a.value.clone());
+        value.unwrap_or(Value::Time(Time::ZERO))
+    };
+    // Frame 0 of the file is second 2 of the item: at -1 s in the comp, at 1 s where it
+    // runs at half its speed.
+    for (layer, start) in layers.iter().zip([-1., 1., -1.]) {
+        assert_eq!(time(layer, "start_time"), seconds(start), "{}", layer.name);
+        assert_eq!(time(layer, "in_point"), seconds(0.), "{}", layer.name);
+        assert_eq!(time(layer, "out_point"), seconds(4.), "{}", layer.name);
+    }
+    let keys = |layer: &PrimTree, ends: &str| {
+        let found = layer.spec.attrs.iter().find(|(key, _)| key.ends_with(ends));
+        found.expect(ends).1.keyframes.clone()
+    };
+    // (The document has the keyframes in the comp's time.)
+    let opacity = keys(&layers[0], "ADBE_Opacity");
+    let at: Vec<f64> = opacity.keys().map(|t| t.as_seconds()).collect();
+    assert_eq!(at, [0., 1.]);
+    let remap = keys(&layers[2], "ADBE_Time_Remapping");
+    let shows: Vec<(f64, Option<f64>)> = remap
+        .iter()
+        .map(|(t, k)| (t.as_seconds(), k.value.as_f64()))
+        .collect();
+    assert_eq!(shows, [(0., Some(0.5)), (4., Some(4.))]);
+}

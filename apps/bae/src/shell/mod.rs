@@ -3993,6 +3993,14 @@ impl Shell {
                 self.opened(&job.path);
                 let kept = self.document.kept_at().map(std::path::Path::to_owned);
                 self.offer_left_copy(kept.as_deref(), true);
+                // (A few are in the log. A layer deleted in AE has more of them.)
+                if let Some(report) = &report
+                    && report.not_placed.len() > 9
+                {
+                    let text = "{n} settings of BAE's are not in the project any more: what they belonged to was deleted or changed in After Effects.";
+                    let n = report.not_placed.len().to_string();
+                    self.set_notice(tr(text).replace("{n}", &n));
+                }
                 if let Some(report) = report
                     && let Some(shared) = self.app.resource::<bae_ui_motion::SharedDialogs>()
                 {

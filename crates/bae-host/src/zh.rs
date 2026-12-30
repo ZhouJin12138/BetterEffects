@@ -148,12 +148,25 @@ pub(crate) const ZH: &[(&str, &str)] = &[
     ),
     // "Save as AE project": what a new .aep cannot carry yet.
     (
-        "This project cannot be saved as an AE project yet. Not supported:",
-        "这个项目暂时不能另存为 AE 项目。以下内容还不支持：",
+        "These will look different in After Effects:",
+        "在 AE 里打开，这些看上去会不一样：",
     ),
     (
-        "Saved. An AE project has no place for these, they are only in the open project:",
-        "已保存。AE 项目里没有地方放以下内容，它们只在打开的项目里：",
+        crate::files::SEEN_QUESTION,
+        "它们都在这个 .aep 里，BAE 里再打开还是全的。",
+    ),
+    (
+        "There is no room for these in an .aep:",
+        "这些太大，.aep 里放不下：",
+    ),
+    ("too large for an .aep", "太大，放不进 .aep"),
+    (
+        "Saved. There is no room for these in an .aep, they are only in the open project:",
+        "已保存。这些太大，.aep 里放不下，它们只在打开的项目里：",
+    ),
+    (
+        "Saved. These look different in After Effects; in BAE nothing is missing:",
+        "已保存。在 AE 里打开，这些看上去会不一样，BAE 里还是全的：",
     ),
     (
         "Saved. After Effects {version} has no place for these, they are only in the open project:",
@@ -203,7 +216,7 @@ pub(crate) const ZH: &[(&str, &str)] = &[
         "the Advanced 3D renderer, Classic 3D in its place (After Effects 24 and later)",
         "高级 3D 渲染器，改用经典 3D（After Effects 24 起才有）",
     ),
-    ("a layer of kind {kind}", "{kind} 类型的图层"),
+    ("a layer of a kind AE has not", "AE 没有的一种图层"),
     (
         "Not all of the project would be in the AE file, so it was not saved ({what}). Save it as a .bae project.",
         "AE 项目文件里会缺少内容，所以没有保存（{what}）。请存成 .bae 项目。",
@@ -213,8 +226,8 @@ pub(crate) const ZH: &[(&str, &str)] = &[
         "已保存，但 AE 文件里少了关键帧（{what}）。请再存一份 .bae 项目保留它们。",
     ),
     (
-        "Saved. What was changed in the settings of these effects is not in the AE file; they are in it as they were: {effects}",
-        "已保存。这几个效果改过的参数没有存进 AE 文件，在文件里还是原来的样子：{effects}",
+        "Saved. After Effects shows these effects as they were; what was changed in their settings is in the .aep for BAE: {effects}",
+        "已保存。这几个效果在 AE 里还是原来的样子，改过的参数存在这个 .aep 里，BAE 再打开时有：{effects}",
     ),
     ("the strokes drawn in After Effects", "在 AE 里画的笔触"),
     (
@@ -231,7 +244,7 @@ pub(crate) const ZH: &[(&str, &str)] = &[
     ),
     (
         crate::files::WITHOUT_QUESTION,
-        "仍然保存（这些内容不写进去）吗？关闭项目之前，它们还在打开的项目里。",
+        "它们在 BAE 里打开的这个项目里还在。想一直留着，请再存一份 .bae。",
     ),
     (
         "BAE did not read these from the AE project. They will not be in the saved project, only in the .aep file:",
@@ -242,12 +255,8 @@ pub(crate) const ZH: &[(&str, &str)] = &[
         "已保存。以下内容 BAE 没能从 AE 项目里读出来，只在原来的 .aep 文件里：",
     ),
     (
-        "“{what}”, which BAE did not read from the AE project it is from",
-        "“{what}”（从原来的 AE 项目里没能读出来）",
-    ),
-    (
         crate::files::UNREAD_QUESTION,
-        "仍然保存（不包含这些内容）吗？",
+        "照样保存（不包含这些内容）吗？",
     ),
     ("comps", "合成"),
     ("layers", "图层"),
@@ -266,7 +275,20 @@ pub(crate) const ZH: &[(&str, &str)] = &[
         "2.2 和 2.4 以外的工作伽马",
     ),
     ("the working space {name}", "工作空间“{name}”"),
-    ("content of kind {kind}", "{kind} 类型的内容"),
+    (
+        "a PSD's pixel mask: a group's, or one that was changed",
+        "PSD 的像素蒙版（组的，或者改过的）",
+    ),
+    ("the animation of a 3D model", "3D 模型的动画"),
+    (
+        "the looping of a 3D model's animation",
+        "3D 模型的动画循环播放",
+    ),
+    (
+        "dashes after the third (AE has three dashes and three gaps)",
+        "第三段以后的虚线（AE 最多三段虚线、三段间隔）",
+    ),
+    ("other content of BAE's", "BAE 自己的其他内容"),
     (
         "layer styles read from an AE project (BAE does not take them over yet)",
         "从 AE 项目读进来的图层样式（BAE 还不能转成自己的）",
@@ -278,10 +300,6 @@ pub(crate) const ZH: &[(&str, &str)] = &[
     (
         "a parameter of the layer style “{style}”",
         "图层样式“{style}”的一个参数",
-    ),
-    (
-        "“{what}”, which an AE project has no place for",
-        "“{what}”（AE 项目里没有对应的设置）",
     ),
     (
         "the effect “{effect}”, which BAE does not know yet",

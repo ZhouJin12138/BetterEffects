@@ -499,7 +499,8 @@ impl Chunks {
             times.push(ticks);
             let mut r = Self::default();
             let mut hd = [0; 20];
-            hd[3] = 4
+            // 4: a Comment Marker, 8: a Segmentation Marker (AE 26.2.1).
+            hd[3] = (if flag(m, "segment", false) { 8 } else { 4 })
                 // Not an event cue point unless it says so (the reader sets
                 // the attribute for event cue points only).
                 | u8::from(!flag(m, "ae:eventCuePoint", false))

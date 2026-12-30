@@ -217,9 +217,12 @@ pub fn with_project_extension(path: PathBuf) -> PathBuf {
     }
 }
 
+/// Under the list of what looks different in After Effects.
+pub const SEEN_QUESTION: &str =
+    "They are all in this .aep: opened in BAE again, nothing is missing.";
 /// Under the list of what an AE project cannot have.
 pub const WITHOUT_QUESTION: &str =
-    "Save anyway, without these? They stay in the open project until it is closed.";
+    "They stay in the project that is open in BAE. To keep them, save a .bae too.";
 /// Under the list of what BAE did not read of an AE project.
 pub const UNREAD_QUESTION: &str = "Save anyway, without these?";
 

@@ -9,7 +9,7 @@ use bae_interop_ae::{EffectLookup, ImportReport, Interchange, aep, export, mogrt
 use bae_model::{Project, Stage};
 use bae_package::{AssetLocator, OpenedProject};
 
-use crate::files::{UNREAD_QUESTION, WITHOUT_QUESTION, same_path};
+use crate::files::{SEEN_QUESTION, UNREAD_QUESTION, WITHOUT_QUESTION, same_path};
 use crate::view::ViewState;
 
 pub struct AepSource {
@@ -109,10 +109,31 @@ pub fn load_ae(path: &Path, effects: EffectLookup<'_>) -> anyhow::Result<(Opened
     let path = unpacked.as_deref().unwrap_or(path);
     let context = || path.display().to_string();
     let bytes = std::fs::read(path).with_context(context)?;
-    let input = bae_interop_ae::read_project_bytes(path, &bytes).with_context(context)?;
+    let mut input = bae_interop_ae::read_project_bytes(path, &bytes).with_context(context)?;
     let mut project = Project::new();
-    let report = bae_interop_ae::open_document_into(&input, path, &mut project.stage, effects)
-        .with_context(context)?;
+    let mut opened = bae_interop_ae::open_document_into(&input, path, &mut project.stage, effects);
+    if let Err(error) = &opened
+        && aep::has_kept(&bytes)
+    {
+        // What BAE keeps in the file may be anybody's: the AE project is there without it.
+        tracing::warn!(
+            "{} is opened without what BAE kept in it: {error}",
+            path.display()
+        );
+        let bare = aep::without_kept(bytes.clone());
+        input = bae_interop_ae::read_project_bytes(path, &bare).with_context(context)?;
+        project = Project::new();
+        opened = bae_interop_ae::open_document_into(&input, path, &mut project.stage, effects);
+    }
+    let report = opened.with_context(context)?;
+    const TOLD: usize = 200;
+    for what in report.not_placed.iter().take(TOLD) {
+        tracing::warn!("not in the AE project any more, left out: {what}");
+    }
+    if report.not_placed.len() > TOLD {
+        let all = report.not_placed.len();
+        tracing::warn!("not in the AE project any more, left out: {all} in all");
+    }
     let mut model = export::export(&project.stage, &Default::default());
     // As it is saved again (`write_aep`): their files are there.
     aep::place_luts(&mut model, path);
@@ -144,14 +165,11 @@ pub fn leave_ae(stage: &Stage) -> anyhow::Result<()> {
         return Ok(());
     }
     let list = grouped_lines(lines.iter().cloned(), REFUSED_LINES, REFUSED_PLACES);
-    let head = tr(
-        "BAE did not read these from the AE project. They will not be in the saved project, only in the .aep file:",
-    );
+    let head = tr(NOT_READ);
     Err(AeRefused {
         text: format!("{head}\n{}", list.join("\n")),
         without: Some(lines),
-        unread: true,
-        older: None,
+        why: Why::NotRead,
     }
     .into())
 }
@@ -261,8 +279,7 @@ fn write_older_with(
                 list.join("\n")
             ),
             without: Some(lines),
-            unread: false,
-            older: Some(to),
+            why: Why::Older(to),
         }
         .into());
     }
@@ -340,8 +357,7 @@ fn not_whole(missing: &aep::Missing) -> AeRefused {
     AeRefused {
         text,
         without: None,
-        unread: false,
-        older: None,
+        why: Why::LooksDifferent,
     }
 }
 
@@ -456,6 +472,8 @@ fn made(
     let mut written = None;
     // The file as it is opened again, where it is another one.
     let mut back = None;
+    // Nothing is another than in the file: what is kept in it is right, too.
+    let mut unchanged = false;
     let mut bytes = match source {
         Some(prev)
             if prev.older.is_none()
@@ -464,6 +482,7 @@ fn made(
                 && !(aep::only_first_frames(&prev.bytes, &model).iter())
                     .any(|(_, more_now)| *more_now) =>
         {
+            unchanged = prev.model.kept == model.kept;
             prev.bytes.clone()
         }
         _ => {
@@ -497,7 +516,7 @@ fn made(
                     let done = put_in(prev, &kept)?;
                     let effects = grouped_lines(stayed, REFUSED_LINES, REFUSED_PLACES);
                     notes.push(
-                        tr("Saved. What was changed in the settings of these effects is not in the AE file; they are in it as they were: {effects}")
+                        tr("Saved. After Effects shows these effects as they were; what was changed in their settings is in the .aep for BAE: {effects}")
                             .replace("{effects}", &effects.join("; ")),
                     );
                     written = Some(kept);
@@ -506,13 +525,14 @@ fn made(
             });
             // What no AE file can have; a new file more than a changed one.
             if !without {
-                let mut lines = not_exported(&model);
+                let mut seen = not_exported(&model);
+                let mut unread = Vec::new();
                 if edited.is_none() {
-                    lines.extend(not_writable(&aep::unwritable(&model, effects)));
-                    lines.extend(not_writable(&aep::unread(&model)));
+                    seen.extend(not_writable(&aep::unwritable(&model, effects)));
+                    unread = not_writable(&aep::unread(&model));
                 }
-                if !lines.is_empty() {
-                    return Err(refused(lines).into());
+                if !(seen.is_empty() && unread.is_empty()) {
+                    return Err(refused(seen, unread).into());
                 }
             }
             match edited {
@@ -564,7 +584,7 @@ fn made(
     if let Some(found) = found {
         bytes = found;
     }
-    if let Some(back) = back {
+    if let Some(back) = &back {
         bytes = back.with_path_names(&model, bytes);
     }
     if let Some(open) = view.and_then(|v| aep::with_open_comps(&bytes, &v.for_ae(stage, &model))) {
@@ -574,6 +594,28 @@ fn made(
     let elsewhere = source.filter(|s| !s.is_beside(path));
     if let Some(placed) = elsewhere.and_then(|s| s.found.placed(&bytes, path)) {
         bytes = placed;
+    }
+    // What AE has no place for, for BAE when it opens the file again.
+    let (bytes, too_large) = match unchanged {
+        true => (bytes, Vec::new()),
+        false => {
+            let whole = written.as_ref().unwrap_or(&model);
+            aep::with_kept(&model, whole, back.as_ref(), bytes)?
+        }
+    };
+    if !too_large.is_empty() {
+        let lines = places(&model, &too_large);
+        if !without {
+            let list = grouped_lines(lines.iter().cloned(), REFUSED_LINES, REFUSED_PLACES);
+            let head = tr("There is no room for these in an .aep:");
+            return Err(AeRefused {
+                text: format!("{head}\n{}", list.join("\n")),
+                without: Some(lines),
+                why: Why::TooLarge,
+            }
+            .into());
+        }
+        tracing::error!("too large for the AE file: {too_large:?}");
     }
     // (Said once, not at each save.)
     let told = source.map_or_else(Vec::new, |s| aep::only_first_frames(&s.bytes, &s.model));
@@ -770,6 +812,20 @@ fn ask_plug_ins(stage: &bae_model::Stage, effects: &(impl aep::EffectDefs + Sync
     });
 }
 
+/// Why the user is told of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// After Effects shows them in another way, or not. They are in the file: BAE has all of
+    /// it when it opens it again.
+    LooksDifferent,
+    /// They were not read from the AE project, which is saved as another now.
+    NotRead,
+    /// There is no room for them in the file.
+    TooLarge,
+    /// They came with a later After Effects than the copy is for.
+    Older(aep::Older),
+}
+
 /// "Save as AE project" refused, with what and where in the UI's language
 /// (the save dialog shows it as it is).
 #[derive(Clone, Debug)]
@@ -778,10 +834,7 @@ pub struct AeRefused {
     /// It can be saved without these (`without` of [`write_aep`]): where and
     /// what.
     pub without: Option<Vec<(String, String)>>,
-    /// They were not read from the AE project, which is saved as another now.
-    pub unread: bool,
-    /// They are for a copy for this older After Effects.
-    pub older: Option<aep::Older>,
+    pub why: Why,
 }
 
 /// What a file lacks, in the UI's language: `Comp › Layer: effects 2 / 3`.
@@ -807,15 +860,24 @@ fn missing_text(missing: &aep::Missing) -> String {
 impl AeRefused {
     /// The question with which it is saved all the same.
     pub fn question(&self) -> String {
-        let question = match self.unread {
-            true => UNREAD_QUESTION,
-            false => WITHOUT_QUESTION,
+        let question = match self.why {
+            Why::LooksDifferent => SEEN_QUESTION,
+            Why::NotRead => UNREAD_QUESTION,
+            Why::TooLarge | Why::Older(_) => WITHOUT_QUESTION,
         };
         format!("{}\n\n{}", self.text, tr(question))
     }
 
-    /// After it was saved without: what is not in the file, for the status
-    /// bar (`all`: every place, for a script or an agent).
+    /// The button that saves it.
+    pub fn save_button(&self) -> &'static str {
+        match self.why {
+            Why::LooksDifferent => "Save",
+            _ => "Save Anyway",
+        }
+    }
+
+    /// After it was saved without: what is not in the file, or looks different in AE, for the
+    /// status bar (`all`: every place, for a script or an agent).
     pub fn left_out(&self, all: bool) -> String {
         let (kinds, places) = if all {
             (usize::MAX, usize::MAX)
@@ -824,19 +886,23 @@ impl AeRefused {
         };
         let lines = self.without.iter().flatten().cloned();
         let lines = grouped_lines(lines, kinds, places);
-        let head = match (self.older, self.unread) {
-            (Some(older), _) => tr(
+        let head = match self.why {
+            Why::Older(older) => tr(
                 "Saved. After Effects {version} has no place for these, they are only in the open project:",
             )
             .replace("{version}", older.name()),
-            (None, true) => tr(
+            Why::NotRead => tr(
                 "Saved. BAE did not read these from the AE project, they are only in the .aep file:",
             )
             .to_owned(),
-            (None, false) => tr(
-                "Saved. An AE project has no place for these, they are only in the open project:",
-            )
-            .to_owned(),
+            Why::TooLarge => {
+                tr("Saved. There is no room for these in an .aep, they are only in the open project:")
+                    .to_owned()
+            }
+            Why::LooksDifferent => {
+                tr("Saved. These look different in After Effects; in BAE nothing is missing:")
+                    .to_owned()
+            }
         };
         format!("{head}\n{}", lines.join("\n"))
     }
@@ -865,31 +931,61 @@ fn not_exported(model: &Interchange) -> Vec<(String, String)> {
         );
     }
     let line = |i: &bae_interop_ae::ReportItem| {
-        let what = i
-            .attr
-            .as_deref()
-            .or(i.match_name.as_deref())
-            .unwrap_or(&i.code);
+        let what = i.attr.as_deref().or(i.match_name.as_deref());
         (
             place(model, i.path.as_deref().unwrap_or("")),
-            tr("“{what}”, which an AE project has no place for").replace("{what}", what),
+            setting_text(what.unwrap_or("")).to_owned(),
         )
     };
     items.iter().map(line).collect()
 }
 
-/// Refused for `lines`: where and what.
-fn refused(lines: Vec<(String, String)>) -> AeRefused {
-    let text = format!(
-        "{}\n{}",
-        tr("This project cannot be saved as an AE project yet. Not supported:"),
-        grouped_lines(lines.iter().cloned(), REFUSED_LINES, REFUSED_PLACES).join("\n")
-    );
+/// What the export's report calls by an attribute's name, in the UI's language.
+/// (`every_setting_is_in_the_aep`: each one that can be in a report.)
+fn setting_text(attr: &str) -> &'static str {
+    tr(match attr {
+        "psd:channel_mask" => "a PSD's pixel mask: a group's, or one that was changed",
+        "model:clip" => "the animation of a 3D model",
+        "model:after_end" => "the looping of a 3D model's animation",
+        "dashes" => "dashes after the third (AE has three dashes and three gaps)",
+        _ => OTHER_CONTENT,
+    })
+}
+
+/// What nobody gave a name.
+const OTHER_CONTENT: &str = "other content of BAE's";
+
+/// The places of prims by their paths in `model`, each once.
+fn places(model: &Interchange, paths: &[String]) -> Vec<(String, String)> {
+    let mut lines: Vec<(String, String)> = Vec::new();
+    for path in paths {
+        let line = (place(model, path), tr("too large for an .aep").to_owned());
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    lines
+}
+
+/// Refused for what looks different in AE (`seen`), and for what BAE did not read of the AE
+/// project it is from: where and what.
+fn refused(seen: Vec<(String, String)>, unread: Vec<(String, String)>) -> AeRefused {
+    let list = |head: &str, lines: &[(String, String)]| {
+        let lines = grouped_lines(lines.iter().cloned(), REFUSED_LINES, REFUSED_PLACES);
+        (!lines.is_empty()).then(|| format!("{}\n{}", tr(head), lines.join("\n")))
+    };
+    let parts = [
+        list("These will look different in After Effects:", &seen),
+        list(NOT_READ, &unread),
+    ];
+    let why = match unread.is_empty() {
+        true => Why::LooksDifferent,
+        false => Why::NotRead,
+    };
     AeRefused {
-        text,
-        without: Some(lines),
-        unread: false,
-        older: None,
+        text: parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n"),
+        without: Some(seen.into_iter().chain(unread).collect()),
+        why,
     }
 }
 
@@ -898,6 +994,9 @@ fn refused(lines: Vec<(String, String)>) -> AeRefused {
 fn not_read(what: &str) -> String {
     what.replace(aep::roto::STROKES, tr("the strokes drawn in After Effects"))
 }
+
+/// Before the list of what BAE did not read.
+const NOT_READ: &str = "BAE did not read these from the AE project. They will not be in the saved project, only in the .aep file:";
 
 /// What BAE did not read of the AE project `stage` was opened from: where and
 /// what.
@@ -1001,7 +1100,11 @@ fn grouped_lines(
 fn unwritable_text(what: &aep::Unwritable) -> String {
     use aep::Unwritable;
     match what {
-        Unwritable::LayerKind(k) => tr("a layer of kind {kind}").replace("{kind}", k),
+        // (Neither can be made in BAE: a file of a later version may have one.)
+        Unwritable::LayerKind(kind) => {
+            tracing::warn!("no AE layer for the kind {kind}");
+            tr("a layer of a kind AE has not").to_owned()
+        }
         Unwritable::EffectParameter {
             effect,
             match_name,
@@ -1037,10 +1140,12 @@ fn unwritable_text(what: &aep::Unwritable) -> String {
         Unwritable::StyleParameter(s) => {
             tr("a parameter of the layer style “{style}”").replace("{style}", &style_name(s))
         }
-        Unwritable::LayerContent(g) => tr("content of kind {kind}").replace("{kind}", g),
+        Unwritable::LayerContent(group) => {
+            tracing::warn!("nothing in an AE file for the group {group}");
+            tr(OTHER_CONTENT).to_owned()
+        }
         Unwritable::NotRead(p) => {
-            tr("“{what}”, which BAE did not read from the AE project it is from")
-                .replace("{what}", &not_read(p))
+            format!("“{}”", not_read(p))
         }
     }
 }
@@ -1400,6 +1505,418 @@ mod tests {
         }
     }
 
+    /// Every setting a project can have is there again when BAE opens the `.aep` it was saved
+    /// as: among AE's settings, or among what BAE keeps in the file (`aep::with_kept`). What
+    /// looks different in AE is named to the user in words, never by its name inside BAE: a new
+    /// setting this test finds without one gets it in `setting_text`, or is one of those the
+    /// picture does not need (`export::is_seen`).
+    #[test]
+    fn every_setting_is_in_the_aep() {
+        use bae_model::{
+            AttrSpec, PrimPath, PrimSpec, PrimTree, PrimType, Stage, Time, Value, ValueType,
+        };
+        // What BAE keeps besides the settings of the schema.
+        const OTHERS: &[(&str, &[&str])] = &[
+            (
+                "Asset",
+                &[
+                    "ai:layer",
+                    "ai:layer_area",
+                    "ai:layer_count",
+                    "ai:layer_name",
+                    "ai:page",
+                    "data:format",
+                    "data:source",
+                    "file:frame_rate",
+                    "file:revision",
+                    "footage:in",
+                    "footage:out",
+                    "proxy:enabled",
+                    "psd:canvas",
+                    "psd:ignore_styles",
+                    "psd:layer",
+                    "psd:layer_name",
+                    "psd:text",
+                    "psd:text_origin",
+                    "timecode:drop_frame",
+                    "timecode:start_frame",
+                    "vision:fill_footage",
+                ],
+            ),
+            ("Comp", &["proxy:enabled", "vr:format", "vr:role"]),
+            (
+                "Layer",
+                &[
+                    "data:0_0",
+                    "data:rows",
+                    "layer_styles:use_source",
+                    "psd:clip_base",
+                    "psd:separate_mask",
+                    "psd:separate_vectors",
+                    "roto:owner",
+                    "tracker:camera",
+                    "tracker:ground",
+                    "vision:fill_expansion",
+                    "vr:face",
+                    "vr:master",
+                ],
+            ),
+            ("Mask", &["psd:channel_mask"]),
+            (
+                "Effect",
+                &["plugin:id", "tracker:needs_solve", "tracker:solution"],
+            ),
+        ];
+        let text = |s: &str| Value::String(s.into());
+        let node = |name: &str, ty: PrimType, attrs: Vec<(&str, Value)>| {
+            let mut spec = PrimSpec::def(ty);
+            for (name, value) in attrs {
+                spec.attrs.insert(name.into(), AttrSpec::with_value(value));
+            }
+            PrimTree {
+                name: name.into(),
+                spec,
+                children: Vec::new(),
+            }
+        };
+        let holding = |name: &str, ty: PrimType, children: Vec<PrimTree>| PrimTree {
+            children,
+            ..node(name, ty, Vec::new())
+        };
+        // One of each kind of thing with one setting of its own, in a comp of its own with a
+        // layer beside it for what refers to another.
+        let project = |ty: &PrimType, attr: &str, value: Value| -> Vec<PrimTree> {
+            let token = |t: &str| Value::Enum(t.into());
+            let mut it = node("it", ty.clone(), Vec::new());
+            let mut give = |attr: &str, value: Value| {
+                let value = AttrSpec::with_value(value);
+                it.spec.attrs.insert(attr.into(), value);
+            };
+            let source = || Value::PrimRef(PrimPath::new("/assets/Film").unwrap());
+            match ty.as_str() {
+                "Layer" => {
+                    let def = bae_model::schema::attr_def(ty, attr);
+                    let kind = def.and_then(|d| d.kinds.first()).unwrap_or(&"footage");
+                    give("kind", token(kind));
+                    if matches!(*kind, "footage" | "solid" | "adjustment" | "audio") {
+                        give("source", source());
+                    }
+                    if attr == "time_remap" {
+                        give("time_remap_enabled", Value::Bool(true));
+                    }
+                }
+                "ShapeOperator" => {
+                    let of = attr.split(':').next().unwrap();
+                    let known = bae_model::schema::attr_def(ty, "operator").unwrap();
+                    let of = known.options.iter().find(|o| **o == of);
+                    give("operator", token(of.unwrap_or(&"trim")));
+                }
+                "Effect" => give("match_name", text("ADBE Fill")),
+                "PaintStroke" => give("tool", token("brush")),
+                "Asset" => {
+                    give("kind", token("footage"));
+                    give("file:original", text("/nowhere/film.mov"));
+                    give("duration", Value::Time(Time::from_seconds(9.0)));
+                    give("frame_rate", Value::FrameRate(bae_model::FrameRate::FPS_25));
+                    give("width", Value::Int(64));
+                    give("height", Value::Int(36));
+                }
+                _ => {}
+            }
+            give(attr, value);
+            let folder = |name: &str, children| holding(name, PrimType::FOLDER, children);
+            let layer = |children| {
+                let kind = match ty.as_str() {
+                    "TextAnimator" | "TextSelector" => "text",
+                    "Mask" | "Effect" | "PaintStroke" | "PuppetPin" => "solid",
+                    _ => "shape",
+                };
+                let mut layer = node("layer", PrimType::LAYER, vec![("kind", token(kind))]);
+                if kind == "solid" {
+                    let source = AttrSpec::with_value(source());
+                    layer.spec.attrs.insert("source".into(), source);
+                }
+                layer.children = children;
+                layer
+            };
+            let under = |list: &str, it| vec![folder(list, vec![it])];
+            let inner = |list: &str, name: &str, it| {
+                let mut effect = holding("one", PrimType::EFFECT, vec![it]);
+                let name = AttrSpec::with_value(text(name));
+                effect.spec.attrs.insert("match_name".into(), name);
+                vec![layer(under(list, effect))]
+            };
+            let film = vec![
+                ("kind", token("footage")),
+                ("file:original", text("/nowhere/other.mov")),
+                ("duration", Value::Time(Time::from_seconds(9.0))),
+                ("width", Value::Int(64)),
+                ("height", Value::Int(36)),
+            ];
+            let film = node("Film", PrimType::ASSET, film);
+            let mut layers = match ty.as_str() {
+                "Project" => {
+                    it.name = "project".into();
+                    return vec![it];
+                }
+                "Asset" | "Folder" => return vec![folder("assets", vec![it])],
+                "Comp" => return vec![folder("comps", vec![it])],
+                "Layer" => vec![it],
+                "Mask" => vec![layer(under("masks", it))],
+                "Effect" => {
+                    let mask = node("mask", PrimType::MASK, Vec::new());
+                    let lists = vec![folder("masks", vec![mask]), folder("effects", vec![it])];
+                    vec![layer(lists)]
+                }
+                "Marker" => vec![layer(under("markers", it))],
+                "TextAnimator" => vec![layer(under("animators", it))],
+                "TextSelector" => {
+                    let animator = holding("one", PrimType::TEXT_ANIMATOR, vec![it]);
+                    vec![layer(under("animators", animator))]
+                }
+                "MotionTracker" => vec![layer(under("motion_trackers", it))],
+                "TrackPoint" => {
+                    let tracker = holding("one", PrimType::MOTION_TRACKER, vec![it]);
+                    vec![layer(under("motion_trackers", tracker))]
+                }
+                "PaintStroke" => inner("effects", "ADBE Paint", it),
+                "PuppetPin" => inner("effects", "ADBE FreePin3", it),
+                _ => vec![layer(under("contents", it))],
+            };
+            layers.push(node(
+                "other",
+                PrimType::LAYER,
+                vec![("kind", token("solid")), ("source", source())],
+            ));
+            let comp = holding("comp", PrimType::COMP, vec![folder("layers", layers)]);
+            vec![folder("assets", vec![film]), folder("comps", vec![comp])]
+        };
+        let ours = [
+            "Board",
+            "Artboard",
+            "Panel",
+            "Shot",
+            "Sequence",
+            "Track",
+            "Clip",
+            // The entries of Essential Graphics are written by what they publish.
+            "EssentialProperty",
+            "EssentialGroup",
+            "EssentialComment",
+        ];
+        let path = bae_model::BezierPath {
+            closed: true,
+            vertices: vec![[0.0, 0.0], [50.0, 0.0], [50.0, 50.0]],
+            in_tangents: vec![[0.0; 2]; 3],
+            out_tangents: vec![[0.0; 2]; 3],
+            ..Default::default()
+        };
+        let none: fn(&str) -> Option<bae_model::EffectDef> = |_| None;
+        let file = Path::new("settings.aep");
+        // (Numbers but for their last digits.)
+        let same = |a: Option<&Value>, b: Option<&Value>| {
+            // A color to a 255th: AE has a byte for each part of these.
+            if let (Some(Value::Color(a)), Some(Value::Color(b))) = (a, b) {
+                return a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.51 / 255.0);
+            }
+            let numbers = |v: &Value| match v {
+                Value::Float(v) => Some(vec![*v]),
+                Value::Int(v) => Some(vec![*v as f64]),
+                Value::Vec2(v) => Some(v.to_vec()),
+                Value::Vec3(v) => Some(v.to_vec()),
+                Value::Bezier(b) => Some(b.vertices.as_flattened().to_vec()),
+                Value::FloatList(v) => Some(v.clone()),
+                Value::Time(t) => Some(vec![t.as_seconds()]),
+                _ => None,
+            };
+            match (a.and_then(numbers), b.and_then(numbers)) {
+                (Some(a), Some(b)) => {
+                    let near = |(a, b): (&f64, &f64)| (a - b).abs() < 1e-5 * a.abs().max(1.0);
+                    a.len() == b.len() && a.iter().zip(&b).all(near)
+                }
+                _ => a == b,
+            }
+        };
+        let (mut asked, mut unnamed, mut lost) = (Vec::new(), Vec::new(), Vec::new());
+        let mut tried = 0;
+        for ty in PrimType::BUILTIN {
+            if ours.contains(&ty.as_str()) {
+                continue;
+            }
+            let more = OTHERS.iter().find(|o| o.0 == ty.as_str());
+            let more = more
+                .map_or(&[][..], |o| o.1)
+                .iter()
+                .map(|attr| (*attr, None));
+            let schema = bae_model::schema::attr_defs(ty);
+            let settings = schema.iter().map(|d| (d.name, Some(d)));
+            for (attr, def) in settings.chain(more) {
+                // Away from the default, as a user sets it.
+                let ty_of = def.map_or(ValueType::String, |d| d.value_type);
+                let now = def.and_then(|d| d.default.to_value());
+                let range = def.and_then(|d| d.range);
+                let next = |v: f64| match range {
+                    Some([_, most]) if v + 1.0 > most => v - 1.0,
+                    _ => v + 1.0,
+                };
+                let refers_to = match (ty.as_str(), attr) {
+                    ("Layer", "source") | (_, "clone:source") => "/assets/Film",
+                    (_, "compositing:mask") => "/comps/comp/layers/layer/masks/mask",
+                    _ => "/comps/comp/layers/other",
+                };
+                let value = match (ty_of, now) {
+                    (_, Some(Value::Bool(b))) => Value::Bool(!b),
+                    (_, Some(Value::Enum(now))) => {
+                        let other = def.unwrap().options.iter().find(|o| **o != now);
+                        Value::Enum(other.map_or(now, |o| (*o).into()))
+                    }
+                    (_, Some(Value::Float(v))) => Value::Float(next(v)),
+                    (_, Some(Value::Int(v))) => Value::Int(next(v as f64) as i64),
+                    (_, Some(Value::Vec2(v))) => Value::Vec2(v.map(next)),
+                    (_, Some(Value::Vec3(v))) => Value::Vec3(v.map(next)),
+                    (_, Some(Value::Color(_))) | (ValueType::Color, _) => {
+                        Value::Color([0.25, 0.5, 0.75, 1.0])
+                    }
+                    (_, Some(Value::Time(t))) => Value::Time(t + Time::from_seconds(1.0)),
+                    (ValueType::Float, _) => Value::Float(1.0),
+                    (ValueType::Int, _) => Value::Int(1),
+                    (ValueType::Bool, _) => Value::Bool(true),
+                    (ValueType::Vec2, _) => Value::Vec2([1.0; 2]),
+                    (ValueType::Vec3, _) => Value::Vec3([1.0; 3]),
+                    (ValueType::Time, _) => Value::Time(Time::from_seconds(1.0)),
+                    (ValueType::FrameRate, _) => {
+                        Value::FrameRate(bae_model::FrameRate::from_fps(12.0))
+                    }
+                    (ValueType::PrimRef, _) => Value::PrimRef(PrimPath::new(refers_to).unwrap()),
+                    (ValueType::Bezier, _) => Value::Bezier(std::sync::Arc::new(path.clone())),
+                    (ValueType::FloatList, _) if attr == "dashes" => Value::FloatList(vec![1.0; 7]),
+                    // (Red to blue, and where: `offset, r, g, b, a`.)
+                    (ValueType::FloatList, _) if attr == "colors" => {
+                        Value::FloatList(vec![0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0])
+                    }
+                    (ValueType::FloatList, _) => Value::FloatList(vec![0.0, 4.0]),
+                    (ValueType::Enum, _) if attr.ends_with("camera:type") => {
+                        Value::Enum("one_node".into())
+                    }
+                    // (A text has its own tests, and a plug-in's bytes nobody reads.)
+                    (ValueType::TextDocument | ValueType::Bytes, _) => continue,
+                    (ValueType::String, _) => match attr {
+                        // (Tested with a proxy; BAE finds the plug-in again.)
+                        "proxy:enabled" | "plugin:id" => continue,
+                        "psd:channel_mask" => Value::Bool(true),
+                        "footage:in" => Value::Time(Time::from_seconds(1.0)),
+                        "footage:out" => Value::Time(Time::from_seconds(2.0)),
+                        "ai:layer" | "ai:layer_count" | "ai:page" | "psd:layer" => Value::Int(1),
+                        "ai:layer_area" => Value::Color([0.0, 0.0, 9.0, 9.0]),
+                        "psd:canvas" => Value::Bool(true),
+                        "file:frame_rate" => Value::FrameRate(bae_model::FrameRate::from_fps(12.0)),
+                        "file:revision" => Value::Int(3),
+                        a if a.starts_with("tracker:camera") || a == "tracker:ground" => {
+                            Value::PrimRef(PrimPath::new(refers_to).unwrap())
+                        }
+                        _ => text("x"),
+                    },
+                    (_, _) => text("x"),
+                };
+                let mut stage = Stage::new();
+                let author = bae_model::AuthorId::system();
+                stage
+                    .transact::<_, bae_model::ModelError>(&author, "one setting", |tx| {
+                        for tree in project(ty, attr, value) {
+                            let path = PrimPath::new(&format!("/{}", tree.name)).unwrap();
+                            tx.apply(bae_model::Op::RestorePrim {
+                                path,
+                                tree,
+                                index: None,
+                            })?;
+                        }
+                        Ok(())
+                    })
+                    .unwrap_or_else(|e| panic!("{ty} {attr}: {e}"));
+                tried += 1;
+                let setting = format!("{ty} {attr}");
+                let model = export::export(&stage, &Default::default());
+                for (_, what) in not_exported(&model) {
+                    if what == tr(OTHER_CONTENT) {
+                        unnamed.push(setting.clone());
+                    }
+                    asked.push(setting.clone());
+                }
+                // Saved, and opened as a new project.
+                let model = aep::with_ids(model, None);
+                let written = aep::without_unwritable(&model, &none);
+                let again = aep::encode(&written, &none).map_err(|e| e.to_string());
+                let again = again.and_then(|bytes| {
+                    let (bytes, left) =
+                        aep::with_kept(&model, &written, None, bytes).map_err(|e| e.to_string())?;
+                    assert_eq!(left, Vec::<String>::new(), "{setting}");
+                    let input = bae_interop_ae::read_project_bytes(file, &bytes);
+                    let input = input.map_err(|e| e.to_string())?;
+                    assert_eq!(input.not_placed, Vec::<String>::new(), "{setting}");
+                    let mut again = Stage::new();
+                    bae_interop_ae::open_document_into(&input, file, &mut again, &none)
+                        .map_err(|e| e.to_string())?;
+                    Ok(again)
+                });
+                let again = match again {
+                    Ok(again) => again,
+                    Err(error) => {
+                        lost.push(format!("{setting}: {error}"));
+                        continue;
+                    }
+                };
+                // (The one of its type, whatever it is called.)
+                let default = def.and_then(|d| d.default.to_value());
+                let at = |stage: &Stage| {
+                    let mut prims = stage.traverse().into_iter();
+                    let named = ["other", "Film", "mask", "assets", "comps"];
+                    prims.find(|p| {
+                        let of = stage.prim(p).is_some_and(|v| v.is_a(ty));
+                        let list = ["layers", "masks", "effects", "contents"].contains(&p.name());
+                        of && !list && !named.contains(&p.name())
+                    })
+                };
+                let value = |stage: &Stage| {
+                    let prim = at(stage).and_then(|p| stage.prim(&p));
+                    prim.and_then(|p| p.value(attr).cloned())
+                        .or(default.clone())
+                };
+                let (then, now) = (value(&stage), value(&again));
+                if !same(then.as_ref(), now.as_ref()) {
+                    lost.push(format!("{setting}: {then:?} is {now:?}"));
+                }
+            }
+        }
+        assert!(tried > 500, "{tried}");
+        asked.sort();
+        println!("{tried} settings");
+        // What is of this computer's file, found again, or for AE another item (its layers have
+        // a copy of the styles, the footage is the part that was kept).
+        let not_kept = [
+            "Layer layer_styles:use_source",
+            // (In the mask's mode.)
+            "Layer text:path_mask_mode",
+            "Effect plugin:version",
+            "Asset file:relative",
+            "Asset file:mtime",
+            "Asset file:hash",
+            "Asset file:trim_start",
+            "Asset file:revision",
+            // (Of a 3D model, which this is not: the importer says it of those.)
+            "Asset model:top_in_layer",
+        ];
+        lost.retain(|l| !not_kept.iter().any(|n| l.starts_with(&format!("{n}: "))));
+        assert!(
+            lost.is_empty() && unnamed.is_empty(),
+            "without a name: {unnamed:?}\n{}",
+            lost.join("\n")
+        );
+        assert_eq!(
+            asked,
+            ["Layer model:after_end", "Layer model:clip", "Stroke dashes",]
+        );
+    }
+
     /// The same content in many places is one line naming three of them; at
     /// most ten lines, then how many places are left.
     #[test]
@@ -1414,8 +1931,10 @@ mod tests {
                 )
             })
             .collect();
-        items.extend((1..=12).map(|i| at(format!("C{i}"), Unwritable::LayerKind(format!("k{i}")))));
-        items.push(at("C1".into(), Unwritable::LayerKind("k1".into())));
+        items.extend(
+            (1..=12).map(|i| at(format!("C{i}"), Unwritable::WorkingSpace(format!("k{i}")))),
+        );
+        items.push(at("C1".into(), Unwritable::WorkingSpace("k1".into())));
         let lines = grouped_lines(
             items
                 .iter()
@@ -2013,7 +2532,24 @@ mod tests {
         std::io::Read::read_to_end(&mut packed, &mut bytes).unwrap();
         std::fs::write(&file, &bytes).unwrap();
         let defs = |m: &str| bae_effects::get(m).map(|b| b.registered_def());
-        let (opened, (source, _)) = load_ae(&file, &defs).unwrap();
+        let (mut opened, (source, _)) = load_ae(&file, &defs).unwrap();
+        // And what only BAE has goes along.
+        let poster = |stage: &Stage| {
+            let comp = bae_motion::query::comps(stage)[0].clone();
+            let time = stage.prim(&comp).unwrap().value("poster_time").cloned();
+            (comp, time)
+        };
+        let time = Some(bae_model::Value::Time(bae_model::Time::from_seconds(0.4)));
+        let set = bae_model::Op::SetValue {
+            path: poster(&opened.project.stage).0,
+            attr: "poster_time".into(),
+            value: time.clone(),
+        };
+        (opened.project.stage)
+            .transact::<_, bae_model::ModelError>(&bae_model::AuthorId::system(), "set", |tx| {
+                tx.apply(set)
+            })
+            .unwrap();
         let said = [
             (aep::Older::V25, "Invert Slice", "the materials"),
             (aep::Older::V24, "the materials", "a 3D mesh"),
@@ -2046,6 +2582,7 @@ mod tests {
             };
             let opened = &opened.project.stage;
             assert_eq!(layers(&again.project.stage), layers(opened));
+            assert_eq!(poster(&again.project.stage).1, time);
         }
     }
 
@@ -2142,6 +2679,15 @@ mod tests {
         assert!(saved.windows(4).any(|w| w == b"EfdG"));
         // Said once.
         assert!(save_ae(&project, &mut source, &aep).unwrap().is_empty());
+        // And BAE has it as it was changed when it opens the file again.
+        let (opened, _) = load_ae(&aep, &defs).unwrap();
+        let stage = &opened.project.stage;
+        let comp = bae_motion::query::comps(stage)[0].clone();
+        let layer = bae_motion::query::comp_layers(stage, &comp).remove(0);
+        let effect = stage.children(&layer.child("effects").unwrap()).remove(0);
+        let odd = stage.prim(&effect).unwrap();
+        let odd = odd.value(&bae_model::effect::param_attr(15)).cloned();
+        assert_eq!(odd, Some(bae_model::Value::String("soft".into())));
     }
 
     /// An image sequence in alphabetical order whose folder cannot be read goes into the AE file

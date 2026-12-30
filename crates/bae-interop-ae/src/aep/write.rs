@@ -289,7 +289,7 @@ pub(super) fn children<'a>(trees: &'a [PrimTree], key: &str) -> &'a [PrimTree] {
         .find(|t| t.name == key)
         .map_or(&[], |t| &t.children)
 }
-fn reference<'a>(t: &'a PrimTree, key: &str) -> Option<&'a str> {
+pub(super) fn reference<'a>(t: &'a PrimTree, key: &str) -> Option<&'a str> {
     value(t, key)?.as_prim_ref().map(|p| p.as_str())
 }
 /// A comp's or footage item's size; 1920 by 1080 for footage BAE never saw
@@ -786,6 +786,11 @@ impl<'a> Index<'a> {
                 }
                 _ => 1,
             };
+            // Its proxy: whether it is used, and that it has one.
+            let proxy = t.children.iter().filter(|_| ty != 1);
+            let proxy = { proxy }.find(|c| c.name == bae_model::asset::PROXY_PRIM);
+            header[22] = u8::from(proxy.is_some() && flag(t, "proxy:enabled", false));
+            header[56] = u8::from(proxy.is_some());
             header[57] = u8::from(comment(t).is_some());
             header[58] = label(t, 0.);
             item.leaf(b"iide", &id.to_le_bytes());
@@ -815,6 +820,9 @@ impl<'a> Index<'a> {
             // have no guide list.
             if ty != 1 {
                 item.list(b"Gide", guides(value(t, "guides")));
+            }
+            if let Some(proxy) = proxy {
+                source(proxy, id, self.ocio.as_deref(), false, &mut item)?;
             }
             out.list(b"Item", item);
             out.0.extend(item_views(ty.into()));
@@ -2131,9 +2139,41 @@ fn psd_layers(path: &str) -> Option<PsdLayers> {
     })
 }
 
-/// `ocio`: the project's configuration, where OCIO manages its colors; `one_frame`: only the
-/// first frame of a sequence in alphabetical order.
+/// A footage item: its source, and what of it the Footage panel begins and ends with. `ocio`:
+/// the project's configuration, where OCIO manages its colors; `one_frame`: only the first
+/// frame of a sequence in alphabetical order.
 fn asset(
+    t: &PrimTree,
+    id: u32,
+    ocio: Option<&bae_color::ocio::Config>,
+    one_frame: bool,
+    out: &mut Chunks,
+) -> Result<()> {
+    source(t, id, ocio, one_frame, out)?;
+    let mut ftgi = [0; 16];
+    word(&mut ftgi, 4, 1);
+    word(&mut ftgi, 8, u32::MAX);
+    word(&mut ftgi, 12, 600);
+    // The Footage panel's in and out point (the end of the last frame, AE 26.2.1); as
+    // above from the first frame to the last.
+    let base = match value(t, "frame_rate") {
+        Some(Value::FrameRate(rate)) => rate.num,
+        _ => 600,
+    };
+    let (first, end) = (time(t, "footage:in", 0.), time(t, "footage:out", 0.));
+    if first > 0. {
+        time_pair(&mut ftgi, 0, first, base);
+    }
+    if end > first && end < time(t, "duration", f64::MAX) {
+        time_pair(&mut ftgi, 8, end, base);
+    }
+    out.leaf(b"ftgi", &ftgi);
+    out.text("");
+    Ok(())
+}
+
+/// The source (`Pin `) of a footage item, or of a proxy.
+fn source(
     t: &PrimTree,
     id: u32,
     ocio: Option<&bae_color::ocio::Config>,
@@ -2147,32 +2187,10 @@ fn asset(
         size(t)
     };
     let file = string(t, "file:original").filter(|f| !f.is_empty());
-    let after = |out: &mut Chunks| {
-        let mut ftgi = [0; 16];
-        word(&mut ftgi, 4, 1);
-        word(&mut ftgi, 8, u32::MAX);
-        word(&mut ftgi, 12, 600);
-        // The Footage panel's in and out point (the end of the last frame, AE 26.2.1); as
-        // above from the first frame to the last.
-        let base = match value(t, "frame_rate") {
-            Some(Value::FrameRate(rate)) => rate.num,
-            _ => 600,
-        };
-        let (first, end) = (time(t, "footage:in", 0.), time(t, "footage:out", 0.));
-        if first > 0. {
-            time_pair(&mut ftgi, 0, first, base);
-        }
-        if end > first && end < time(t, "duration", f64::MAX) {
-            time_pair(&mut ftgi, 8, end, base);
-        }
-        out.leaf(b"ftgi", &ftgi);
-        out.text("");
-    };
     if let Some(Value::Bytes(kept)) = value(t, super::KEPT_SOURCE)
         && let Some(source) = super::kept_source(kept, file)
     {
         out.list(b"Pin ", Chunks(source));
-        after(out);
         return Ok(());
     }
     let mut pin = Chunks::default();
@@ -2488,7 +2506,6 @@ fn asset(
     );
     pin.text("");
     out.list(b"Pin ", pin);
-    after(out);
     Ok(())
 }
 

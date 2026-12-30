@@ -36,6 +36,36 @@ pub struct Interchange {
     pub assets: Vec<AssetEntry>,
     #[serde(default)]
     pub report: ExportReport,
+    /// What of BAE's project has no place in the above: an `.aep` takes it along
+    /// ([`crate::aep::kept`]).
+    #[serde(skip)]
+    pub kept: Vec<Kept>,
+    /// What an `.aep` had of that and there is nothing for any more: it was deleted or
+    /// changed in After Effects.
+    #[serde(skip)]
+    pub not_placed: Vec<String>,
+}
+
+/// Something of a project that After Effects has no place for, in the file's words (its
+/// paths and times) but by BAE's own name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    /// The prim it belongs to (`/comps/Main/layers/Title`).
+    pub of: String,
+    pub what: KeptWhat,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum KeptWhat {
+    /// A setting of it. `instead`: the attributes the file has in its place, which are not
+    /// the project's (the first dashes of a longer pattern).
+    Setting {
+        name: String,
+        spec: Box<bae_model::AttrSpec>,
+        instead: Vec<String>,
+    },
+    /// A prim in it: the `index`th of all that are there.
+    Prim { index: usize, tree: Box<PrimTree> },
 }
 
 impl Interchange {
@@ -53,6 +83,8 @@ impl Interchange {
             prims: Vec::new(),
             assets: Vec::new(),
             report: ExportReport::default(),
+            kept: Vec::new(),
+            not_placed: Vec::new(),
         }
     }
 

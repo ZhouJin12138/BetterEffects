@@ -1333,8 +1333,11 @@ fn a_script_goes_on_in_the_project_it_opens() {
     assert!(query::comps(h.state().doc.stage()).is_empty());
 }
 
-/// An AE project with a value no AE project has a place for: where a clip that was
-/// packed trimmed starts (`file:trim_start`). Returns the item.
+/// What [`with_a_value_of_ours`] is called where it is left out.
+const LONG_DASHES: &str = "dashes after the third";
+
+/// An AE project with a value no AE project has a place for: a stroke with more dashes than AE
+/// has. Returns a layer.
 fn with_a_value_of_ours(h: &mut Ui, dir: &Path) -> PrimPath {
     let file = ae_pictures::from_ae("t2", dir);
     h.state_mut().dialogs.open.push_back(Some(file));
@@ -1342,17 +1345,13 @@ fn with_a_value_of_ours(h: &mut Ui, dir: &Path) -> PrimPath {
         .invoke(Invocation::new(bae_ui::action::ids::OPEN_PROJECT));
     settle(h);
     let stage = h.state().stage();
-    let comp = &query::comps(stage)[0];
-    let source = |l: PrimPath| stage.prim(&l)?.value("source")?.as_prim_ref().cloned();
-    let mut layers = query::comp_layers(stage, comp).into_iter();
-    let item = layers.find_map(source).expect("a layer with a source");
-    set_start(h, &item, 1.0);
-    item
+    let layer = query::comp_layers(stage, &query::comps(stage)[0])[0].clone();
+    crate::files::with_long_dashes(&mut h.state_mut().doc);
+    layer
 }
 
-fn set_start(h: &mut Ui, item: &PrimPath, seconds: f64) {
-    let start = bae_model::Value::Time(bae_model::Time::from_seconds(seconds));
-    let set = json!({"path": item, "attr": "file:trim_start", "value": start});
+fn set_on(h: &mut Ui, layer: &PrimPath, attr: &str, value: bae_model::Value) {
+    let set = json!({"path": layer, "attr": attr, "value": value});
     let set = Invocation::with_params("attr.set", set);
     let done = h.state_mut().doc.run(&set);
     assert!(
@@ -1361,15 +1360,15 @@ fn set_start(h: &mut Ui, item: &PrimPath, seconds: f64) {
     );
 }
 
-/// Nobody is asked about a script's save: what an AE project has no place for
-/// is left out, and said in the script's log and the status bar. What cannot
-/// be saved is the script's error, with the reason.
+/// Nobody is asked about a script's save: what looks different in After Effects
+/// is said in the script's log and the status bar. What cannot be saved is the
+/// script's error, with the reason.
 #[test]
 fn a_script_saves_an_ae_project_and_hears_what_is_not_in_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = desktop(dir.path());
     h.state_mut().alerts = true;
-    let item = with_a_value_of_ours(&mut h, dir.path());
+    let layer = with_a_value_of_ours(&mut h, dir.path());
     let save = |file: &str| format!(r#"app.project.save(new File("{file}"));"#);
     // The script's log (the app takes the report).
     let log = dir.path().join("log.txt");
@@ -1383,7 +1382,7 @@ fn a_script_saves_an_ae_project_and_hears_what_is_not_in_it() {
         std::fs::read_to_string(&log).unwrap_or_default()
     };
     let said = logged(&mut h, &save("out.aep"));
-    assert!(said.contains("file:trim_start"), "{said}");
+    assert!(said.contains(LONG_DASHES), "{said}");
     assert_eq!(
         h.state().doc.location(),
         Some(dir.path().join("out.aep").as_path())
@@ -1391,11 +1390,11 @@ fn a_script_saves_an_ae_project_and_hears_what_is_not_in_it() {
     assert!(!h.state().doc.is_dirty());
     let notes = h.state_mut().doc.take_save_notes();
     assert!(
-        notes.len() == 1 && notes[0].contains("file:trim_start") && !notes[0].contains('\n'),
+        notes.len() == 1 && notes[0].contains(LONG_DASHES) && !notes[0].contains('\n'),
         "{notes:?}"
     );
     // Closing with the changes saved asks nothing either.
-    set_start(&mut h, &item, 4.0);
+    set_on(&mut h, &layer, "label", bae_model::Value::Int(5));
     run(
         &mut h,
         "if (!app.project.close(CloseOptions.SAVE_CHANGES)) throw Error('still open');",
@@ -1528,7 +1527,7 @@ fn an_agent_hears_how_its_scripts_save_went() {
     );
     with_a_value_of_ours(&mut h, dir.path());
     let said = call(&mut h, save("out.aep"));
-    assert!(said.as_str().unwrap().contains("file:trim_start"), "{said}");
+    assert!(said.as_str().unwrap().contains(LONG_DASHES), "{said}");
     assert!(dir.path().join("out.aep").is_file());
     assert_eq!(call(&mut h, save("out.bae")), true);
     assert_eq!(
@@ -1553,7 +1552,7 @@ fn an_agent_hears_how_its_scripts_save_went() {
     let both = call(&mut h, save("two.aep") + ";" + &save("nowhere/out.aep"));
     let both = both.as_str().unwrap();
     assert!(
-        both.contains("file:trim_start") && both.contains("save failed"),
+        both.contains(LONG_DASHES) && both.contains("save failed"),
         "{both}"
     );
     let dialogs = &h.state().dialogs;

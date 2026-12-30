@@ -434,7 +434,7 @@ mod tests {
         let bae = dir.path().join("Unread.bae");
         for asked in [doc.save_a_copy(&bae), doc.save_as(&bae)] {
             let asked = refused(asked);
-            assert!(asked.unread && asked.without.is_some());
+            assert!(asked.why == bae_host::aep::Why::NotRead && asked.without.is_some());
             for said in ["Outer › middle layer", "Middle › inner layer", "“Level”"] {
                 assert!(asked.text.contains(said), "{}", asked.text);
             }

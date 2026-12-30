@@ -288,16 +288,7 @@ impl Samples {
     /// bytes sorted by weight, deflated. Runs on the analysis' thread.
     pub fn pack(&self) -> Vec<u8> {
         let mut head = vec![FORMAT];
-        put(&mut head, self.frames() as u32);
-        for i in 0..self.frames() {
-            let frame = self.frame(i);
-            put(&mut head, frame.len() as u32);
-            let mut last = 0;
-            for s in frame {
-                put(&mut head, fold(s.id.wrapping_sub(last) as i32));
-                last = s.id;
-            }
-        }
+        self.put_ids(&mut head);
         let count = self.all.len();
         let mut planes = vec![0; count * 8];
         let mut tracks = Tracks::default();
@@ -317,12 +308,57 @@ impl Samples {
         out.write_all(&planes).expect("into memory");
         out.finish().expect("into memory")
     }
+    /// The positions to a 16th of a pixel, finer than a point is measured to, in about a
+    /// quarter of the room of [`Self::pack`]: how many of these steps each is from where its
+    /// last two point. For a file that is to stay small; BAE before 0.2.9 does not read it.
+    pub fn pack_in_steps(&self) -> Vec<u8> {
+        let mut raw = vec![IN_STEPS];
+        self.put_ids(&mut raw);
+        let count = self.all.len();
+        let mut low = vec![0; count * 2];
+        let mut high = [Vec::new(), Vec::new()];
+        let mut tracks = Tracks::default();
+        for (n, s) in self.all.iter().enumerate() {
+            let at = s.pixel.map(|v| (v * STEPS).round() as i32);
+            let way = tracks.way(s.id);
+            for (axis, (v, guess)) in at.into_iter().zip(way.guess()).enumerate() {
+                let off = fold(v.wrapping_sub(guess));
+                low[axis * count + n] = off as u8;
+                put(&mut high[axis], off >> 8);
+            }
+            way.push(at);
+        }
+        raw.extend(low);
+        raw.extend(high.concat());
+        let mut out = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(6));
+        out.write_all(&raw).expect("into memory");
+        out.finish().expect("into memory")
+    }
+    /// How many frames there are, and each one's ids.
+    fn put_ids(&self, out: &mut Vec<u8>) {
+        put(out, self.frames() as u32);
+        for i in 0..self.frames() {
+            let frame = self.frame(i);
+            put(out, frame.len() as u32);
+            let mut last = 0;
+            for s in frame {
+                put(out, fold(s.id.wrapping_sub(last) as i32));
+                last = s.id;
+            }
+        }
+    }
     /// None when `bytes` are damaged or of a newer version.
     pub fn unpack(bytes: &[u8]) -> Option<Self> {
+        /// Of hours of footage; a damaged or made-up file may say anything.
+        const LARGEST: u64 = 1 << 30;
         let mut raw = Vec::new();
-        let read = flate2::read::ZlibDecoder::new(bytes).read_to_end(&mut raw);
+        let decoder = flate2::read::ZlibDecoder::new(bytes);
+        let read = decoder.take(LARGEST).read_to_end(&mut raw);
         read.ok()?;
-        let mut head = raw.split_first().filter(|(v, _)| **v == FORMAT)?.1;
+        let (format, mut head) = raw.split_first()?;
+        if ![FORMAT, IN_STEPS].contains(format) {
+            return None;
+        }
         let frames = take(&mut head)? as usize;
         let (mut ids, mut ends) = (Vec::new(), Vec::new());
         for _ in 0..frames {
@@ -334,6 +370,10 @@ impl Samples {
             ends.push(ids.len() as u32);
         }
         let count = ids.len();
+        if *format == IN_STEPS {
+            let all = in_steps(&ids, head)?;
+            return Some(Self { all, ends });
+        }
         if head.len() != count * 8 {
             return None;
         }
@@ -358,6 +398,31 @@ impl Samples {
 }
 /// The first byte of [`Samples::pack`].
 const FORMAT: u8 = 1;
+/// And of [`Samples::pack_in_steps`], of which a pixel has so many.
+const IN_STEPS: u8 = 2;
+const STEPS: f32 = 16.0;
+/// The samples called `ids`, from what [`Samples::pack_in_steps`] says of their positions.
+fn in_steps(ids: &[u32], positions: &[u8]) -> Option<Vec<Sample>> {
+    let (low, mut high) = positions.split_at_checked(ids.len().checked_mul(2)?)?;
+    let (low_x, low_y) = low.split_at(ids.len());
+    let mut offs = [low_x, low_y].map(|low| low.iter().map(|b| u32::from(*b)).collect::<Vec<_>>());
+    for off in offs.iter_mut().flatten() {
+        *off |= take(&mut high)?.checked_shl(8)?;
+    }
+    let mut tracks = Tracks::default();
+    let samples = ids.iter().enumerate().map(|(n, id)| {
+        let way = tracks.way(*id);
+        let guess = way.guess();
+        let at: [i32; 2] =
+            std::array::from_fn(|axis| guess[axis].wrapping_add(unfold(offs[axis][n])));
+        way.push(at);
+        Sample {
+            id: *id,
+            pixel: at.map(|v| v as f32 / STEPS),
+        }
+    });
+    high.is_empty().then(|| samples.collect())
+}
 /// Small numbers of either sign as small ones without.
 fn fold(v: i32) -> u32 {
     ((v << 1) ^ (v >> 31)) as u32
@@ -657,6 +722,56 @@ pub fn recorded(effect: &PrimView<'_>) -> Option<Arc<Recorded>> {
     // Without a thread whoever needs them first reads them.
     drop(started);
     Some(recorded)
+}
+
+/// The attributes `attrs` of an effect with the positions of its recording in little room
+/// ([`Samples::pack_in_steps`]), for a file that is to stay small. They have another name then,
+/// and the link says so; cameras and points are as they were. [`from_small_file`] is the way
+/// back.
+pub fn for_small_file(attrs: &mut bae_model::AttrMap) {
+    repack(attrs, FORMAT, |samples| samples.pack_in_steps());
+}
+
+/// `attrs`, which [`for_small_file`] made, as every version of BAE reads them.
+pub fn from_small_file(attrs: &mut bae_model::AttrMap) {
+    repack(attrs, IN_STEPS, Samples::pack);
+}
+
+fn repack(attrs: &mut bae_model::AttrMap, of: u8, pack: impl Fn(&Samples) -> Vec<u8>) {
+    /// By the names of those they were made of: a project is saved again and again.
+    static DONE: Mutex<Vec<(String, String, Bytes)>> = Mutex::new(Vec::new());
+    let Some(mut link) = Link::read(attrs.get(LINK).and_then(|a| a.value.as_ref())) else {
+        return;
+    };
+    let Some(id) = link.measured.take() else {
+        return;
+    };
+    let was = measured_attr(&id);
+    let Some(Value::Bytes(packed)) = attrs.get(&was).and_then(|a| a.value.clone()) else {
+        return;
+    };
+    let mut first = [0];
+    let mut decoder = flate2::read::ZlibDecoder::new(&packed[..]);
+    if decoder.read_exact(&mut first).is_err() || first != [of] {
+        return;
+    }
+    let known = DONE.lock().unwrap().iter().find(|d| d.0 == id).cloned();
+    let made = known.or_else(|| {
+        let bytes = pack(&Samples::unpack(&packed)?);
+        let done = (id.clone(), check(&bytes), Bytes::from(bytes));
+        let mut all = DONE.lock().unwrap();
+        all.truncate(SPARE);
+        all.insert(0, done.clone());
+        Some(done)
+    });
+    let Some((_, now, bytes)) = made else {
+        return;
+    };
+    link.measured = Some(now.clone());
+    attrs.remove(&was);
+    let bytes = AttrSpec::with_value(Value::Bytes(bytes));
+    attrs.insert(measured_attr(&now).into(), bytes);
+    attrs.insert(LINK.into(), AttrSpec::with_value(link.value()));
 }
 
 /// The keyframes [`DISPLAY_POINTS`] evaluates from: a token per frame.

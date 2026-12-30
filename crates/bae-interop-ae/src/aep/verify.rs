@@ -218,7 +218,7 @@ pub fn missing(doc: &Interchange, written: &[u8], keyframes: bool) -> Option<Mis
 }
 
 /// A file as it is when it is opened again.
-pub struct ReadBack(Interchange);
+pub struct ReadBack(pub(super) Interchange);
 
 impl ReadBack {
     pub fn of(written: &[u8]) -> Result<ReadBack, Missing> {

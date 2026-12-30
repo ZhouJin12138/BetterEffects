@@ -21,7 +21,7 @@ use bae_model::{
     AttrSpec, FrameRate, PrimPath, PrimSpec, PrimTree, PrimType, Specifier, Stage, Time, Value,
 };
 
-use crate::format::{AssetEntry, Generator, Interchange, ReportItem};
+use crate::format::{AssetEntry, Generator, Interchange, Kept, KeptWhat, ReportItem};
 use crate::mapping::{self, Conv, Layout};
 use crate::names::{self, Segment};
 use crate::time;
@@ -86,6 +86,10 @@ pub fn export_mapped(
             {
                 ex.source_styles.insert(path.clone(), styles.clone());
             }
+            let trim = static_value(t, bae_model::asset::attrs::TRIM_START);
+            if let Some(trim) = trim.and_then(Value::as_time).filter(|t| *t > Time::ZERO) {
+                ex.trims.insert(path.clone(), trim);
+            }
             let clips = static_value(t, bae_model::asset::MODEL_CLIPS);
             if let Some(clips) = clips.and_then(Value::as_str) {
                 let clips = bae_model::asset::parse_model_clips(clips);
@@ -148,7 +152,8 @@ pub fn export_mapped(
         let mut out = ex.prim(&item.tree, &ty, &item.path, &ctx);
         out.name = item.path.rsplit('/').next().unwrap_or_default().to_owned();
         if ty != "Comp" {
-            out.children.clear();
+            out.children
+                .retain(|c| c.name == bae_model::asset::PROXY_PRIM);
         }
         if let Some(folder) = &item.folder {
             out.spec.attrs.insert(
@@ -181,6 +186,7 @@ pub fn export_mapped(
     doc.assets = ex.manifest;
     doc.report.unsupported = ex.unsupported;
     doc.report.warnings = ex.warnings;
+    doc.kept = ex.kept;
     doc.report.stats = Some(serde_json::json!({
         "comps": ex.stats[0], "layers": ex.stats[1], "keyframes": ex.stats[2], "properties": ex.stats[3],
     }));
@@ -207,6 +213,10 @@ struct Exporter {
     manifest: Vec<AssetEntry>,
     unsupported: Vec<ReportItem>,
     warnings: Vec<ReportItem>,
+    /// What the file has no place for ([`Exporter::keep`]).
+    kept: Vec<Kept>,
+    /// The kind of the layer that is being written.
+    layer_kind: String,
     /// comps, layers, keyframes, properties.
     stats: [u64; 4],
     /// BAE path → prim type.
@@ -223,6 +233,9 @@ struct Exporter {
     source_styles: HashMap<String, PrimTree>,
     /// 3D models (BAE path) → the animations in their files.
     model_clips: HashMap<String, Vec<(String, f64)>>,
+    /// Footage (BAE path) whose file is only the part a package kept → the
+    /// item's time of the file's first frame (`file:trim_start`).
+    trims: HashMap<String, Time>,
 }
 
 /// What a prim's times are relative to.
@@ -304,42 +317,164 @@ fn unset_layer_defaults(tree: &PrimTree, layout: Layout) -> Vec<(bae_model::Attr
         .collect()
 }
 
-/// What BAE keeps for its own viewers and panels that has no place in an
-/// AE file: the comp's and a layer's marker lock, the comp's poster frame, a
-/// layer's Hide Locked Masks, notes on a PSD's layer. Left out without a report, which would stop
-/// "Save as AE project".
-fn kept_out_of_ae(prim_type: &str, attr: &str) -> bool {
+/// What an `.aep` needs neither among AE's settings nor among those BAE keeps in it
+/// ([`Exporter::keep`]): BAE has it again by itself when it opens the file.
+fn made_again(prim_type: &str, attr: &str) -> bool {
     matches!(
         (prim_type, attr),
-        ("Comp", "markers_locked" | "poster_time")
+        // The plug-in providing an effect, found by the effect's matchName, and which
+        // controls it shows, which the plug-in is asked.
+        (
+            "Effect",
+            "plugin:id" | "plugin:version" | bae_model::effect::AEX_CONTROLS_ATTR
+        )
             // (A layer showing its footage's styles gets a copy, `prim_in`.)
-            | ("Layer", "markers_locked" | "hide_locked_masks" | bae_model::layer_styles::USE_SOURCE)
+            | ("Layer", bae_model::layer_styles::USE_SOURCE)
             // (What it says is in the mask's mode by now, `none_along_text`.)
             | ("Layer", "text:path_mask_mode")
-            // What BAE read of a PSD's layer, which AE reads from the file:
-            // whether to show its styles, and a type layer's text.
+            // Where in the item a file begins that is only the part a package kept: for AE
+            // the item is that part, and its layers are moved by it (`on_trimmed_file`).
+            | ("Asset", bae_model::asset::attrs::TRIM_START)
+            // Of the file on this computer.
+            | ("Asset", "file:hash")
+            // The importer sees to it that a 3D model is where AE has it.
+            | ("Asset", "model:top_in_layer")
+            // Written with the proxy (`prim_in`); of one that is gone.
+            | ("Asset" | "Comp", bae_model::asset::PROXY_ENABLED)
+    )
+}
+
+/// Whether the picture in AE is another one without it, so that the user is told before
+/// the project is saved ([`ReportItem`]). BAE keeps it in the file either way.
+fn is_seen(prim_type: &str, attr: &str) -> bool {
+    // Notes between BAE's own prims: which layers a VR comp's editor made, whose frozen
+    // Roto Brush frames these are, what Content-Aware Fill made and how far it reached.
+    // The rows and columns of a data file, and the start of a movie's timecode: AE reads
+    // both from the file. What the 3D Camera Tracker found: its camera and its nulls are
+    // layers.
+    const NOTES: &[&str] = &["vr:", "roto:", "vision:", "data:", "timecode:", "tracker:"];
+    if NOTES.iter().any(|group| attr.starts_with(group)) {
+        return false;
+    }
+    !matches!(
+        (prim_type, attr),
+        ("Comp", "markers_locked" | "poster_time")
+            | ("Layer", "markers_locked" | "hide_locked_masks")
+            // How BAE took a PSD's layer apart: the layer it is clipped to (a track
+            // matte), and that its masks are masks of their own.
+            | (
+                "Layer",
+                "psd:clip_base" | "psd:separate_mask" | "psd:separate_vectors"
+            )
+            // What BAE read of a PSD's layer, which AE reads from the file: whether to
+            // show its styles, and a type layer's text.
             | ("Asset", "psd:ignore_styles" | "psd:text" | "psd:text_origin")
-            // Where the middle of a 3D model is: a layer of it has it as its
-            // Anchor Point. Where its only top node is: the layers have it. Its
-            // animations, which AE finds in the file, and where BAE looks for
-            // its pictures.
+            // Where the middle of a 3D model is: a layer of it has it as its Anchor
+            // Point. Where its only top node is: the layers have it. Its animations,
+            // which AE finds in the file, and where BAE looks for its pictures.
             | (
                 "Asset",
                 "model:anchor"
                     | "model:position"
                     | "model:scale"
                     | "model:orientation"
-                    | "model:top_in_layer"
                     | "model:clips"
                     | "model:pictures"
             )
-            // The plug-in providing an effect: AE finds it by the effect's
-            // matchName. And which controls it shows, which AE asks it.
-            | (
-                "Effect",
-                "plugin:id" | "plugin:version" | bae_model::effect::AEX_CONTROLS_ATTR
-            )
     )
+}
+
+/// On a mask: it is the pixel mask of a PSD's layer, a picture and not a path.
+const PIXEL_MASK: &str = "psd:channel_mask";
+
+/// Whether `t` is a pixel mask.
+fn of_a_picture(t: &PrimTree) -> bool {
+    static_value(t, PIXEL_MASK).and_then(Value::as_bool) == Some(true)
+}
+
+/// Whether a pixel mask is as the PSD has it, for one layer: AE cuts the layer by it when it
+/// reads the file (AE 26.2.1), so the picture is the same. The mask of a group AE leaves out;
+/// that one says which layer of the file it is of.
+fn is_the_files_own(mask: &PrimTree) -> bool {
+    let is = |attr: &str, as_it_comes: Value| {
+        mask.spec.attrs.get(attr).is_none_or(|a| {
+            let still = a.keyframes.is_empty() && a.expression.is_none();
+            still && a.value.as_ref().is_none_or(|v| *v == as_it_comes)
+        })
+    };
+    !(mask.spec.attrs).contains_key(bae_model::psd::LayerImage::KEY)
+        && is("mode", Value::Enum("add".into()))
+        && is("inverted", Value::Bool(false))
+        && is("opacity", Value::Float(100.0))
+        && is("feather", Value::Vec2([0.0; 2]))
+        && is("expansion", Value::Float(0.0))
+}
+
+/// A stroke's dash pattern kept as one list (from an Illustrator file, or of an earlier
+/// version), as AE has it: Dash, Gap, Dash 2 … Gap 3, and whether that is all of it. (AE has
+/// no more than those six, and no pattern whose length changes.)
+fn dashes_apart(spec: &AttrSpec) -> (Vec<(&'static str, AttrSpec)>, bool) {
+    const PLACES: [&str; 6] = ["dash_1", "gap_1", "dash_2", "gap_2", "dash_3", "gap_3"];
+    let list = |v: &Value| match v {
+        Value::FloatList(l) => Some(l.clone()),
+        _ => None,
+    };
+    let keys = spec.keyframes.values().map(|k| &k.value);
+    let lists: Vec<Vec<f64>> = spec.value.iter().chain(keys).filter_map(list).collect();
+    let shortest = lists.iter().map(Vec::len).min().unwrap_or(0);
+    let longest = lists.iter().map(Vec::len).max().unwrap_or(0);
+    let count = shortest.min(PLACES.len());
+    let whole = count == longest && spec.expression.is_none();
+    let one = |v: &Value, n: usize| list(v).map(|l| Value::Float(l[n]));
+    let of = |n: usize| {
+        let keyframes = spec.keyframes.iter().filter_map(|(t, k)| {
+            let mut k = k.clone();
+            k.value = one(&k.value, n)?;
+            Some((*t, k))
+        });
+        AttrSpec {
+            value: spec.value.as_ref().and_then(|v| one(v, n)),
+            keyframes: keyframes.collect(),
+            expression: None,
+        }
+    };
+    let apart = (0..count).map(|n| (PLACES[n], of(n)));
+    (apart.collect(), whole)
+}
+
+/// Footage whose file is only the part a package kept, as long as from its first frame on.
+fn trimmed_item(item: &PrimTree) -> Option<PrimTree> {
+    let trim = static_value(item, bae_model::asset::attrs::TRIM_START)?.as_time()?;
+    let whole = static_value(item, "duration")?.as_time()?;
+    let rest = whole - trim;
+    let mut item = item.clone();
+    let rest = AttrSpec::with_value(Value::Time(rest.max(Time::ZERO)));
+    item.spec.attrs.insert("duration".into(), rest);
+    Some(item)
+}
+
+/// A layer of footage whose file begins at `trim` of the item, as AE shows it from that
+/// file: the layer begins that much later, and Time Remap says the file's times. Its in
+/// and out point and its keyframes stay where they are in the comp.
+fn on_trimmed_file(layer: &PrimTree, trim: Time, start: Time, stretch: f64) -> PrimTree {
+    let mut moved = layer.clone();
+    let late = Time((trim.0 as f64 * stretch / 100.0).round() as i64);
+    let attrs = &mut moved.spec.attrs;
+    let begins = AttrSpec::with_value(Value::Time(start + late));
+    attrs.insert("start_time".into(), begins);
+    if let Some(remap) = attrs.get_mut("time_remap") {
+        let earlier = |v: &mut Value| {
+            if let Value::Time(t) = v {
+                *t -= trim;
+            }
+        };
+        remap.value.iter_mut().for_each(earlier);
+        remap
+            .keyframes
+            .values_mut()
+            .for_each(|k| earlier(&mut k.value));
+    }
+    moved
 }
 
 fn shared_setting(prim_type: &str, attr: &str) -> bool {
@@ -470,6 +605,7 @@ fn shared_setting(prim_type: &str, attr: &str) -> bool {
         "cue_point_name",
         "label",
         "protected_region",
+        "segment",
     ];
     // All of a tracker's settings: `aep::trackers` writes the ones AE has.
     const TRACKER: &[&str] = &[
@@ -792,6 +928,59 @@ impl Exporter {
         });
     }
 
+    /// Keeps `name` of the prim `path`, for which the file has no place among AE's settings;
+    /// `instead`: the attributes it has in its place. (At its default there is nothing to
+    /// keep.)
+    fn keep(
+        &mut self,
+        prim_type: &str,
+        path: &str,
+        name: &str,
+        spec: &AttrSpec,
+        ctx: &Ctx,
+        instead: Vec<String>,
+    ) {
+        let still = spec.keyframes.is_empty() && spec.expression.is_none();
+        let default = bae_model::schema::attr_def(&PrimType::parse(prim_type), name)
+            .and_then(|def| def.default.to_value());
+        if still && (spec.value.is_none() || spec.value == default) && instead.is_empty() {
+            return;
+        }
+        self.kept.push(Kept {
+            of: path.to_owned(),
+            what: KeptWhat::Setting {
+                name: name.to_owned(),
+                spec: Box::new(self.in_the_file(spec, ctx)),
+                instead,
+            },
+        });
+    }
+
+    /// `spec` as it is, with the file's references and times of keyframes.
+    fn in_the_file(&self, spec: &AttrSpec, ctx: &Ctx) -> AttrSpec {
+        let keys = spec.keyframes.iter().map(|(t, k)| {
+            let mut k = k.clone();
+            k.value = self.follow(k.value);
+            (ctx.key_time(*t), k)
+        });
+        AttrSpec {
+            value: spec.value.clone().map(|v| self.follow(v)),
+            keyframes: keys.collect(),
+            expression: spec.expression.clone(),
+        }
+    }
+
+    /// A prim AE has nothing like, with all that is in it, as it is.
+    fn whole(&self, tree: &PrimTree, ctx: &Ctx) -> PrimTree {
+        let mut out = tree.clone();
+        for a in out.spec.attrs.values_mut() {
+            *a = self.in_the_file(a, ctx);
+        }
+        let children = tree.children.iter();
+        out.children = children.map(|c| self.whole(c, ctx)).collect();
+        out
+    }
+
     /// One prim and (inside a comp) its descendants.
     fn prim(&mut self, tree: &PrimTree, prim_type: &str, path: &str, ctx: &Ctx) -> PrimTree {
         self.prim_in(tree, prim_type, path, ctx, false)
@@ -823,10 +1012,21 @@ impl Exporter {
                 .zip(chosen)
                 .and_then(|(clips, chosen)| bae_model::asset::model_clip(clips, chosen))
                 .map(|i| i as i64 + 1);
+            let kind = static_value(tree, "kind").and_then(Value::as_str);
+            kind.unwrap_or("solid").clone_into(&mut self.layer_kind);
             self.stats[1] += 1;
         } else if prim_type == "Comp" {
             self.stats[0] += 1;
         }
+        // Its footage is only the part a package kept: AE begins at the file's first frame.
+        let trimmed = (prim_type == "Layer")
+            .then(|| static_value(tree, "source").and_then(Value::as_prim_ref))
+            .flatten()
+            .and_then(|source| self.trims.get(source.as_str()).copied())
+            .zip(ctx.layer)
+            .map(|(trim, (start, stretch))| on_trimmed_file(tree, trim, start, stretch))
+            .or_else(|| (prim_type == "Asset").then(|| trimmed_item(tree)).flatten());
+        let tree = trimmed.as_ref().unwrap_or(tree);
         let mut attrs = bae_model::AttrMap::new();
         let aims = prim_type == "Layer"
             && matches!(
@@ -859,12 +1059,11 @@ impl Exporter {
                     Some(out) => {
                         attrs.insert(name.clone(), out);
                     }
-                    None => self.unsupported(
-                        "no_ae_equivalent",
-                        path,
-                        Some(name),
-                        "AE has no property for this Essential Graphics entry",
-                    ),
+                    None => {
+                        let why = "AE has no property for this Essential Graphics entry";
+                        self.unsupported("no_ae_equivalent", path, Some(name), why);
+                        self.keep(prim_type, path, name, spec, &ctx, Vec::new());
+                    }
                 }
                 continue;
             }
@@ -883,19 +1082,49 @@ impl Exporter {
                     Some(ae) => {
                         attrs.insert(name.clone(), AttrSpec::with_value(Value::String(ae)));
                     }
-                    None => self.unsupported(
-                        "no_ae_equivalent",
-                        path,
-                        Some(attr),
-                        "AE has no property for this Essential Graphics entry",
-                    ),
+                    None => {
+                        let why = "AE has no property for this Essential Graphics entry";
+                        self.unsupported("no_ae_equivalent", path, Some(attr), why);
+                        self.keep(prim_type, path, name, spec, &ctx, Vec::new());
+                    }
+                }
+                continue;
+            }
+            // A dash pattern in one list: AE's dashes and gaps. (With some of its own the
+            // stroke shows those.)
+            if name == "dashes" && matches!(prim_type, "Stroke" | "GradientStroke") {
+                let own = |a: &bae_model::AttrName| a.starts_with("dash_") || a.starts_with("gap_");
+                if tree
+                    .spec
+                    .attrs
+                    .keys()
+                    .any(|a| own(a) && a.as_str() != "dash_offset")
+                {
+                    continue;
+                }
+                let (apart, whole) = dashes_apart(spec);
+                let mut instead = Vec::new();
+                for (place, one) in &apart {
+                    if let Some((name, spec)) = self.attr(prim_type, place, one, path, layout, &ctx)
+                    {
+                        instead.push(name.clone());
+                        attrs.insert(name.into(), spec);
+                    }
+                }
+                if !whole {
+                    let why = "AE has three dashes and three gaps";
+                    self.unsupported("no_ae_equivalent", path, Some(name), why);
+                    self.keep(prim_type, path, name, spec, &ctx, instead);
                 }
                 continue;
             }
             // AE keeps a camera's or light's Point of Interest where other
             // layers keep the anchor point (they have none).
             let name = match (aims, name.as_str()) {
-                (true, "transform:anchor_point") => continue,
+                (true, "transform:anchor_point") => {
+                    self.keep(prim_type, path, name, spec, &ctx, Vec::new());
+                    continue;
+                }
                 (true, "transform:point_of_interest") => "transform:anchor_point",
                 // AE has the auto-orient for it (below).
                 (true, "camera:type") => continue,
@@ -933,31 +1162,53 @@ impl Exporter {
         {
             attrs.insert("match_name".into(), AttrSpec::with_value(Value::String(mn)));
         }
+        let proxy = |c: &PrimTree| {
+            let asset = c.spec.prim_type.as_ref() == Some(&PrimType::ASSET);
+            asset && c.name == bae_model::asset::PROXY_PRIM
+        };
         let mut children = Vec::new();
         // A text animator's selectors: in its `selectors` group, as AE has
         // them (in BAE they are the animator's own children).
         let mut selectors = Vec::new();
         // Folders and assets are flat items; a comp's prims follow it.
         if !matches!(prim_type, "Folder" | "Asset" | "Project") || container {
-            for c in &tree.children {
+            for (index, c) in tree.children.iter().enumerate() {
                 let cty = c.spec.prim_type.as_ref().map_or("", PrimType::as_str);
                 let cpath = format!("{path}/{}", c.name);
+                if proxy(c) {
+                    continue;
+                }
                 if cty.is_empty() || cty == "Folder" {
                     // BAE's layers / masks / effects … folders: the file's untyped containers.
                     children.push(self.prim_in(c, "", &cpath, &ctx, true));
                 } else if prim_type == "TextAnimator" && cty == "TextSelector" {
                     selectors.push(self.prim(c, cty, &cpath, &ctx));
-                } else if exportable(cty) {
+                } else if exportable(cty) && !of_a_picture(c) {
                     children.push(self.prim(c, cty, &cpath, &ctx));
                 } else {
-                    self.unsupported(
-                        "no_ae_equivalent",
-                        &cpath,
-                        None,
-                        &format!("{cty} is not exported to AE"),
-                    );
+                    if !(of_a_picture(c) && is_the_files_own(c)) {
+                        let what = of_a_picture(c).then_some(PIXEL_MASK);
+                        let why = format!("{cty} is not exported to AE");
+                        self.unsupported("no_ae_equivalent", &cpath, what, &why);
+                    }
+                    let tree = Box::new(self.whole(c, &ctx));
+                    self.kept.push(Kept {
+                        of: path.to_owned(),
+                        what: KeptWhat::Prim { index, tree },
+                    });
                 }
             }
+        }
+        // The stand-in file of a footage item or comp, and whether it is used.
+        if let Some(c) = tree.children.iter().find(|c| proxy(c)) {
+            let place = format!("{path}/{}", c.name);
+            let mut stand_in = self.prim(c, "Asset", &place, &ctx);
+            self.asset_file(&mut stand_in, &place);
+            children.push(stand_in);
+            let used = static_value(tree, bae_model::asset::PROXY_ENABLED);
+            let used = used.and_then(Value::as_bool) == Some(true);
+            let used = AttrSpec::with_value(Value::Bool(used));
+            attrs.insert(bae_model::asset::PROXY_ENABLED.into(), used);
         }
         if !selectors.is_empty() {
             children.push(PrimTree {
@@ -1097,7 +1348,7 @@ impl Exporter {
         if prim_type == "PaintStroke" && name == "clone:position" {
             return None;
         }
-        if kept_out_of_ae(prim_type, name) {
+        if made_again(prim_type, name) {
             return None;
         }
         // The animation a 3D model plays: AE has its number.
@@ -1169,12 +1420,22 @@ impl Exporter {
         }
         if let Some(m) = property_of_attr(prim_type, name, layout) {
             let segments: Vec<Segment> = m.ae.iter().map(|s| Segment::new(*s)).collect();
+            // (A value AE has not for it: a blend mode that shapes there do not have.)
+            let values = spec.keyframes.values().map(|k| &k.value);
+            let mut values = spec.value.iter().chain(values);
+            if values.any(|v| m.conv.export(v).is_none()) {
+                self.keep(prim_type, path, name, spec, ctx, Vec::new());
+                return None;
+            }
             let mut out = self.property(spec, m.conv, ctx);
+            let name_there = names::encode(&segments);
             if !crate::import::keeps_keyframes(m) && !out.keyframes.is_empty() {
                 // A discrete BAE attribute keeps one value in AE.
                 out.keyframes.clear();
+                let instead = vec![name_there.clone()];
+                self.keep(prim_type, path, name, spec, ctx, instead);
             }
-            return Some((names::encode(&segments), out));
+            return Some((name_there, out));
         }
         // Gradient colors: AE scripts can neither read nor set them, but they
         // travel under AE's name (§7 `gradient_colors`) for Lottie and for a
@@ -1193,7 +1454,10 @@ impl Exporter {
             }
         }
         if let Some(s) = mapping::setting_of_attr(prim_type, name) {
-            let v = spec.value.as_ref().and_then(|v| s.export(v))?;
+            let Some(v) = spec.value.as_ref().and_then(|v| s.export(v)) else {
+                self.keep(prim_type, path, name, spec, ctx, Vec::new());
+                return None;
+            };
             return Some((s.ae.to_owned(), AttrSpec::with_value(v)));
         }
         if shared_setting(prim_type, name) {
@@ -1210,15 +1474,21 @@ impl Exporter {
             ));
         }
         // An option of another shape than the mesh layer's: it shows none.
+        self.keep(prim_type, path, name, spec, ctx, Vec::new());
         if name.starts_with("mesh:") && matches!(layout, Layout::Mesh(_)) {
             return None;
         }
-        self.unsupported(
-            "no_ae_equivalent",
-            path,
-            Some(name),
-            "AE has no property or setting for this attribute",
-        );
+        // (What only other kinds of layers have is not seen here either: a mesh's radius on a
+        // solid.)
+        let def = bae_model::schema::attr_def(&PrimType::parse(prim_type), name);
+        let of_others = def.is_some_and(|def| {
+            let kind = self.layer_kind.as_str();
+            prim_type == "Layer" && !def.kinds.is_empty() && !def.kinds.contains(&kind)
+        });
+        if is_seen(prim_type, name) && !of_others {
+            let why = "AE has no property or setting for this attribute";
+            self.unsupported("no_ae_equivalent", path, Some(name), why);
+        }
         None
     }
 
@@ -1391,17 +1661,16 @@ fn relative_path(from: &Path, to: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
 
-    /// A plug-in effect names its plug-in (`plugin:id`, `plugin:version`):
-    /// AE finds the plug-in by the effect's matchName, so they stay out of
-    /// the project without making it unsavable.
+    /// A plug-in effect names its plug-in (`plugin:id`, `plugin:version`): AE and BAE find the
+    /// plug-in by the effect's matchName, so they stay out of the project.
     #[test]
     fn a_plugin_effects_provider_is_left_to_its_match_name() {
-        assert!(kept_out_of_ae("Effect", "plugin:id"));
-        assert!(kept_out_of_ae("Effect", "plugin:version"));
-        assert!(kept_out_of_ae("Effect", "aex:controls"));
-        assert!(!kept_out_of_ae("Effect", "state"));
-        assert!(!kept_out_of_ae("Effect", "param:0050"));
-        assert!(!kept_out_of_ae("Layer", "plugin:id"));
+        assert!(made_again("Effect", "plugin:id"));
+        assert!(made_again("Effect", "plugin:version"));
+        assert!(made_again("Effect", "aex:controls"));
+        assert!(!made_again("Effect", "state"));
+        assert!(!made_again("Effect", "param:0050"));
+        assert!(!made_again("Layer", "plugin:id"));
     }
 
     use super::*;

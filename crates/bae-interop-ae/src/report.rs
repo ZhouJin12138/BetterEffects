@@ -22,6 +22,10 @@ pub struct ImportReport {
     /// again once its window is active, and the item takes the file's size.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed_footage: Vec<PrimPath>,
+    /// What an `.aep` BAE saved had of BAE's own ([`crate::aep::with_kept`]) and there is
+    /// nothing for any more: that was deleted or changed in After Effects.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_placed: Vec<String>,
 }
 
 /// How much was imported.
@@ -75,6 +79,7 @@ impl ImportReport {
             counts: Counts::default(),
             entries: Vec::new(),
             changed_footage: Vec::new(),
+            not_placed: Vec::new(),
         }
     }
 

@@ -32,9 +32,12 @@ fn everything(stage: &Stage) -> BTreeMap<String, Vec<String>> {
         .collect()
 }
 
-/// AE's ids of what is in the AE project `file`, as [`everything`] has them.
+/// AE's ids of what is in the AE project `file`, as [`everything`] has them. (Not that of a
+/// proxy: AE has none for it.)
 fn ids_in(file: &Path) -> Vec<String> {
-    let stage = everything(open(file).state().stage());
+    let mut stage = everything(open(file).state().stage());
+    let proxy = format!("/{}", bae_model::asset::PROXY_PRIM);
+    stage.retain(|path, _| !path.ends_with(&proxy));
     let attrs = stage.into_values().flatten();
     attrs.filter(|a| a.starts_with("ae_id: ")).collect()
 }
@@ -48,7 +51,10 @@ fn lost(h: &mut Ui, theirs: &[String], file: &Path) -> Vec<String> {
     if let Err(e) = doc.save_a_copy(file) {
         // Said, and nothing is lost.
         let e = format!("{e:#}");
-        assert!(e.contains("cannot be saved as an AE project yet"), "{e}");
+        assert!(
+            e.contains("These will look different in After Effects"),
+            "{e}"
+        );
         return Vec::new();
     }
     // For After Effects to open (`tools/ae/open_all.jsx`).

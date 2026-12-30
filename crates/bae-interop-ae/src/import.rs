@@ -227,6 +227,19 @@ pub fn plan_import(
         }
     }
     let mut files = files.into_iter();
+    // The proxies' files, looked for as the footage's.
+    let proxy_of = |t: &PrimTree| {
+        let is_proxy = |c: &PrimTree| c.name == bae_model::asset::PROXY_PRIM;
+        t.children.iter().position(is_proxy)
+    };
+    let proxies: Vec<(PrimPath, &PrimTree)> = (items.iter())
+        .filter_map(|(old, tree, _)| {
+            let proxy = &tree.children[proxy_of(tree)?];
+            Some((old.child(&proxy.name).ok()?, proxy))
+        })
+        .collect();
+    let of_proxies: Vec<_> = proxies.iter().map(|(old, tree)| (old, *tree)).collect();
+    let mut of_proxies = search.find_all(&of_proxies).into_iter().zip(&proxies);
     for (old, tree, kind) in &items {
         let new = &placed[old];
         let mut t = (*tree).clone();
@@ -249,6 +262,10 @@ pub fn plan_import(
             }
             _ => ctx.rewrite_tree(&mut t, &[], None),
         }
+        if let Some(i) = proxy_of(&t) {
+            let (file, (old, _)) = of_proxies.next().expect("one for each proxy");
+            crate::relink::relink(&mut t.children[i], old, doc, file, &mut ctx.report);
+        }
         if *kind == "comp" {
             ctx.report.comps.push(new.clone());
         }
@@ -268,6 +285,7 @@ pub fn plan_import(
     }
     // AE's project panel order: folders first, then by name.
     sort_items(&mut top);
+    masks_of_files(&mut top);
 
     ctx.exporter_report();
     let mut definitions = Vec::new();
@@ -280,6 +298,7 @@ pub fn plan_import(
             .filter(|(k, _)| crate::aep::is_kept(k));
         definitions.extend(kept.filter_map(|(k, a)| Some((k.to_string(), a.value.clone()?))));
     }
+    ctx.report.not_placed.clone_from(&doc.not_placed);
     ctx.report.sort();
     Ok(ImportPlan {
         folder,
@@ -418,6 +437,51 @@ fn sort_items(t: &mut PrimTree) {
             sort_items(c);
         }
     }
+}
+
+/// Gives the pixel masks that an `.aep` kept ([`crate::aep::with_kept`]) their file: a PSD of
+/// that name which the project has, for the `.aep` says nothing of where it was.
+fn masks_of_files(top: &mut PrimTree) {
+    use bae_model::asset::attrs::{MTIME, ORIGINAL, RELATIVE, SIZE};
+    type Files = HashMap<String, Vec<(String, AttrSpec)>>;
+    let text = |t: &PrimTree, attr: &str| {
+        let value = t.spec.attrs.get(attr).and_then(|a| a.value.as_ref());
+        value.and_then(Value::as_str).map(str::to_owned)
+    };
+    let name = |path: &str| path.rsplit(['/', '\\']).next().map(str::to_owned);
+    fn all(t: &mut PrimTree, see: &mut dyn FnMut(&mut PrimTree)) {
+        see(t);
+        t.children.iter_mut().for_each(|c| all(c, see));
+    }
+    let of_type = |t: &PrimTree, ty: &PrimType| t.spec.prim_type.as_ref() == Some(ty);
+    // (Only a mask of a PSD names a file and says no more of it.)
+    let nameless = |t: &PrimTree| {
+        of_type(t, &PrimType::MASK) && text(t, RELATIVE).is_some() && text(t, ORIGINAL).is_none()
+    };
+    let mut any = false;
+    all(top, &mut |t| any |= nameless(t));
+    if !any {
+        return;
+    }
+    let mut files = Files::new();
+    all(top, &mut |t| {
+        let file = text(t, ORIGINAL).or(text(t, RELATIVE));
+        if let Some(file) = file.and_then(|f| name(&f))
+            && of_type(t, &PrimType::ASSET)
+        {
+            let attrs = [RELATIVE, ORIGINAL, SIZE, MTIME].into_iter();
+            let attrs = attrs.filter_map(|a| Some((a.to_owned(), t.spec.attrs.get(a)?.clone())));
+            files.insert(file, attrs.collect());
+        }
+    });
+    all(top, &mut |t| {
+        if nameless(t)
+            && let Some(file) = text(t, RELATIVE).and_then(|f| name(&f))
+            && let Some(attrs) = files.get(&file)
+        {
+            t.spec.attrs.extend(attrs.iter().cloned());
+        }
+    });
 }
 
 /// The folder an item is in (`folder`, or `ae:parentFolder` as AE writes it).
@@ -642,8 +706,15 @@ impl Importer<'_> {
     fn layer(&mut self, t: &mut PrimTree, ae: FrameRate, bae: FrameRate, crumbs: &[String]) {
         // AE's layer styles become BAE's own (timed with the layer below, as
         // its effects are).
+        let of_styles = |name: &str| name.starts_with(crate::aep::KEPT_STYLE);
+        let kept: Vec<(String, AttrSpec)> = (t.spec.attrs.iter())
+            .filter(|(name, _)| of_styles(name))
+            .map(|(name, a)| (name[crate::aep::KEPT_STYLE.len()..].to_owned(), a.clone()))
+            .collect();
+        t.spec.attrs.retain(|name, _| !of_styles(name));
         if let Some(mut styles) = crate::ae_styles::take_over(&mut t.spec.attrs) {
             self.styles_of_psd(t, &mut styles);
+            styles.spec.attrs.extend(kept);
             t.children
                 .retain(|c| c.name != bae_model::layer_styles::PRIM);
             t.children.push(styles);

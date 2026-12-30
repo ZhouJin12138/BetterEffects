@@ -12,6 +12,7 @@ use std::sync::Arc;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::ColdSort as _;
 use crate::attr::AttrSpec;
 
 /// The name of an attribute. All prims with an attribute of that name share it.
@@ -392,11 +393,26 @@ impl<'de> Deserialize<'de> for AttrMap {
                 self,
                 mut map: A,
             ) -> Result<AttrMap, A::Error> {
-                let mut out = AttrMap::new();
+                let mut out: Vec<(AttrName, AttrSpec)> = Vec::new();
+                let mut sorted = true;
                 while let Some(name) = map.next_key::<String>()? {
-                    out.insert(name.into(), map.next_value()?);
+                    let name = AttrName::from(name);
+                    sorted &= out.last().is_none_or(|(last, _)| *last < name);
+                    out.push((name, map.next_value()?));
                 }
-                Ok(out)
+                if !sorted {
+                    // (Put in their places one by one, a very long list would take minutes.)
+                    out.cold_sort_by(|a, b| a.0.cmp(&b.0));
+                    // Of two of one name the later one counts.
+                    out.dedup_by(|later, kept| {
+                        let same = later.0 == kept.0;
+                        if same {
+                            std::mem::swap(later, kept);
+                        }
+                        same
+                    });
+                }
+                Ok(AttrMap::of_sorted(out))
             }
         }
         deserializer.deserialize_map(Visitor)
@@ -422,6 +438,20 @@ impl JsonSchema for AttrMap {
 mod tests {
     use super::*;
     use crate::Value;
+
+    /// Read in any order, and of two of one name the later one, as a B-tree is.
+    #[test]
+    fn it_is_read_in_any_order() {
+        let one =
+            |name: &str, n: i64| format!(r#""{name}":{{"value":{{"type":"int","value":{n}}}}}"#);
+        let names = ["b", "a", "c", "a", "c", "c", "b", "d"];
+        let all: Vec<String> = names.iter().zip(1..).map(|(a, n)| one(a, n)).collect();
+        let json = format!("{{{}}}", all.join(","));
+        let ours: AttrMap = serde_json::from_str(&json).unwrap();
+        let theirs: BTreeMap<String, AttrSpec> = serde_json::from_str(&json).unwrap();
+        assert_eq!(ours, AttrMap::from(theirs));
+        assert_eq!((ours.len(), &ours["a"].value), (4, &Some(Value::Int(4))));
+    }
 
     /// The same as a B-tree, whatever is done with it.
     #[test]

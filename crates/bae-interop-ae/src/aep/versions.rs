@@ -88,8 +88,8 @@ fn write(c: &Chunk<'_>, out: &mut Chunks, base: u32) {
             write_all(c, &mut inside, base);
             out.list(kind, inside);
         }
-        // Of every marker since: this bit is on.
-        None if c.is(b"NmHd") && c.data.len() > 3 => {
+        // Every marker since is a Comment Marker (4) or a Segmentation Marker (8).
+        None if c.is(b"NmHd") && c.data.get(3).is_some_and(|flags| flags & 12 == 0) => {
             let mut head = c.data.to_vec();
             head[3] |= 4;
             out.leaf(b"NmHd", &head);

@@ -868,7 +868,11 @@ const ZH: &[(&str, &str)] = &[
         "“{detail}” takes too long on this graphics card and could hang the computer. Its plug-in was switched off: Window > Plug-in Market > Installed.",
         "“{detail}”在这块显卡上太慢，可能卡住电脑，它的插件已停用。在“窗口 > 插件市场 > 已安装”里能看到。",
     ),
-    ("Save Anyway", "仍然保存"),
+    ("Save Anyway", "照样保存"),
+    (
+        "{n} settings of BAE's are not in the project any more: what they belonged to was deleted or changed in After Effects.",
+        "有 {n} 项 BAE 自己的设置没有接回来：它们所在的图层或效果在 AE 里删掉或改过了。",
+    ),
 ];
 
 /// Adds the shell strings to the translation table (without changing the

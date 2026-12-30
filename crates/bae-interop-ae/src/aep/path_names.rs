@@ -11,6 +11,7 @@
 //! keeps what it does not know there. A file without such names is not touched.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use bae_model::{PrimPath, PrimTree, PrimType, Value};
 
@@ -18,10 +19,9 @@ use super::write::{children, string};
 use crate::Interchange;
 use crate::import::unique_name;
 
-/// Where the list is, and its namespace.
+/// The namespace of what BAE has in the metadata, and the element with the list.
 const NAMESPACE: &str = "http://ns.bae/aep/1.0/";
-const OPEN: &str = "<bae:paths>";
-const CLOSE: &str = "</bae:paths>";
+const PATHS: &str = "paths";
 
 /// Where a prim is (`l37/effects/0`: the first effect of the layer with that id),
 /// the name the user sees, and that of its path. (Another name there: another
@@ -31,7 +31,7 @@ type Named = (String, String, String);
 /// `file`, an `.aep` of `doc` ([`super::with_ids`]) that `back` was read from, with
 /// the names of the paths of `doc` it would be opened without.
 pub(super) fn keep(doc: &Interchange, back: &Interchange, file: Vec<u8>) -> Vec<u8> {
-    let bare = without(file);
+    let bare = without_element(file, PATHS);
     let mut list = Vec::new();
     let theirs: HashMap<String, &PrimTree> = numbered(back).collect();
     for (id, ours) in numbered(doc) {
@@ -221,18 +221,9 @@ fn retarget(t: &mut PrimTree, to: &impl Fn(&PrimPath) -> Option<PrimPath>) {
     t.children.iter_mut().for_each(|c| retarget(c, to));
 }
 
-/// Where the metadata after the file's body starts.
-fn body_end(file: &[u8]) -> Option<usize> {
-    let len = u32::from_be_bytes(file.get(4..8)?.try_into().ok()?) as usize;
-    len.checked_add(8).filter(|end| *end <= file.len())
-}
-
 /// The list in `file`, if there is one.
 fn listed(file: &[u8]) -> Option<Vec<Named>> {
-    let xmp = std::str::from_utf8(&file[body_end(file)?..]).ok()?;
-    let start = xmp.find(OPEN)? + OPEN.len();
-    let end = start + xmp[start..].find(CLOSE)?;
-    let text = xmp[start..end]
+    let text = element(file, PATHS)?
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
@@ -241,38 +232,79 @@ fn listed(file: &[u8]) -> Option<Vec<Named>> {
     serde_json::from_str(&text).ok()
 }
 
-/// `file` without a list.
-fn without(mut file: Vec<u8>) -> Vec<u8> {
-    let Some(body) = body_end(&file) else {
-        return file;
-    };
-    let cut = std::str::from_utf8(&file[body..]).ok().and_then(|xmp| {
-        let (open, close) = (xmp.find(OPEN)?, xmp.find(CLOSE)? + CLOSE.len());
-        // (With what it stands in, when it is alone there, as BAE writes it.)
-        let (before, after) = (&xmp[..open], &xmp[close..]);
-        let alone = format!("<rdf:Description rdf:about=\"\" xmlns:bae=\"{NAMESPACE}\">");
-        match before.ends_with(&alone) && after.starts_with("</rdf:Description>") {
-            true => Some((open - alone.len(), close + "</rdf:Description>".len())),
-            false => Some((open, close)),
-        }
-    });
-    if let Some((from, to)) = cut {
-        file.drain(body + from..body + to);
-    }
-    file
-}
-
 /// `file` with the list `json`.
-fn put(mut file: Vec<u8>, json: &str) -> Vec<u8> {
-    let Some(body) = body_end(&file) else {
-        return file;
-    };
+fn put(file: Vec<u8>, json: &str) -> Vec<u8> {
     let text = json
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
+    with_element(file, PATHS, &text)
+}
+
+/// Where the metadata after the file's body starts.
+fn body_end(file: &[u8]) -> Option<usize> {
+    let len = u32::from_be_bytes(file.get(4..8)?.try_into().ok()?) as usize;
+    len.checked_add(8).filter(|end| *end <= file.len())
+}
+
+/// Where BAE's element `name` is in the metadata `xmp`: all of it, and the text in it.
+fn place(xmp: &str, name: &str) -> Option<(Range<usize>, Range<usize>)> {
+    let (open, close) = (format!("<bae:{name}>"), format!("</bae:{name}>"));
+    let from = xmp.find(&open)?;
+    let text = from + open.len();
+    let end = text + xmp[text..].find(&close)?;
+    Some((from..end + close.len(), text..end))
+}
+
+/// The text of BAE's element `name` in the metadata of `file`.
+pub(super) fn element<'f>(file: &'f [u8], name: &str) -> Option<&'f str> {
+    let xmp = std::str::from_utf8(&file[body_end(file)?..]).ok()?;
+    let (_, text) = place(xmp, name)?;
+    Some(&xmp[text])
+}
+
+/// `file` without BAE's element `name`.
+pub(super) fn without_element(mut file: Vec<u8>, name: &str) -> Vec<u8> {
+    let Some(body) = body_end(&file) else {
+        return file;
+    };
+    let cut = std::str::from_utf8(&file[body..]).ok().and_then(|xmp| {
+        let (whole, _) = place(xmp, name)?;
+        // (With what it stands in, when it is alone there, as BAE writes it.)
+        let (before, after) = (&xmp[..whole.start], &xmp[whole.end..]);
+        let alone = format!("<rdf:Description rdf:about=\"\" xmlns:bae=\"{NAMESPACE}\">");
+        match before.ends_with(&alone) && after.starts_with("</rdf:Description>") {
+            true => Some((
+                whole.start - alone.len(),
+                whole.end + "</rdf:Description>".len(),
+            )),
+            false => Some((whole.start, whole.end)),
+        }
+    });
+    if let Some((from, to)) = cut {
+        file.drain(body + from..body + to);
+        // (Metadata there was none of before BAE's.)
+        if file[body..] == *packet("").as_bytes() {
+            file.truncate(body);
+        }
+    }
+    file
+}
+
+/// Metadata with only `part` in it.
+fn packet(part: &str) -> String {
+    format!(
+        "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">{part}</rdf:RDF></x:xmpmeta>\n<?xpacket end=\"w\"?>"
+    )
+}
+
+/// `file` with BAE's element `name`, which it has not; `text` is escaped.
+pub(super) fn with_element(mut file: Vec<u8>, name: &str, text: &str) -> Vec<u8> {
+    let Some(body) = body_end(&file) else {
+        return file;
+    };
     let part = format!(
-        "<rdf:Description rdf:about=\"\" xmlns:bae=\"{NAMESPACE}\">{OPEN}{text}{CLOSE}</rdf:Description>"
+        "<rdf:Description rdf:about=\"\" xmlns:bae=\"{NAMESPACE}\"><bae:{name}>{text}</bae:{name}></rdf:Description>"
     );
     let end = std::str::from_utf8(&file[body..])
         .ok()
@@ -284,10 +316,7 @@ fn put(mut file: Vec<u8>, json: &str) -> Vec<u8> {
             file.extend(rest);
         }
         None if file.len() == body => {
-            let packet = format!(
-                "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">{part}</rdf:RDF></x:xmpmeta>\n<?xpacket end=\"w\"?>"
-            );
-            file.extend(packet.as_bytes());
+            file.extend(packet(&part).as_bytes());
         }
         // Something else is there: it stays.
         None => {}
@@ -315,17 +344,17 @@ mod tests {
             let list = listed(&with).unwrap();
             assert_eq!(serde_json::to_string(&list).unwrap(), json);
             // Another one takes its place.
-            let again = put(without(with.clone()), json);
+            let again = put(without_element(with.clone(), PATHS), json);
             assert_eq!(again, with);
         }
-        assert_eq!(without(put(file(ae), json)), file(ae));
+        assert_eq!(without_element(put(file(ae), json), PATHS), file(ae));
         // As AE writes what it read: among its own.
         let theirs = format!(
-            "<rdf:RDF><rdf:Description {NAMESPACE}><b/>{OPEN}[]{CLOSE}</rdf:Description></rdf:RDF>"
+            "<rdf:RDF><rdf:Description {NAMESPACE}><b/><bae:paths>[]</bae:paths></rdf:Description></rdf:RDF>"
         );
         assert_eq!(
-            without(file(&theirs)),
-            file(&theirs.replace(&format!("{OPEN}[]{CLOSE}"), ""))
+            without_element(file(&theirs), PATHS),
+            file(&theirs.replace("<bae:paths>[]</bae:paths>", ""))
         );
         // Something that is no metadata is left alone.
         assert_eq!(put(file("abc"), json), file("abc"));
