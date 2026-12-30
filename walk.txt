@@ -1,0 +1,31 @@
+prepared after 39 s
+window -8 -8 1928 1040 in front: True
+RESULT ok  Ctrl+O (opens a project) on the welcome page
+comps: ['/Eyes_1', '/Eyes_2']
+window -8 -8 1928 1040 in front: True
+scene: {"changed":["/assets","/assets/picture_png","/Folder","/comps","/comps/MOUSE","/comps/MOUSE/layers","/comps/MOUSE/layers/Green","/assets/solids","/assets/solids/Green","/comps/MOUSE/layers/Green/masks","/comps/MOUSE/layers/Green/masks/Mask_1","/comps/MOUSE/layers/Red","/assets/solids/Red","/comps/MO
+RESULT ok  menu: the command is there, by its name, without a mark: ('Window', False, True)
+RESULT ok  panel: the plug-in fills it: ['pixels of its own true', 'panel 7 true', 'command 0 true']
+RESULT ok  menu: the plug-in is told that its command was chosen
+RESULT ok  panel: it is there and has the name the plug-in gave it
+RESULT ok  menu: the command has its mark while the panel is there
+window -8 -8 1928 1040 in front: True
+RESULT ok  panel: BAE goes on behind it
+RESULT ok  menu: chosen again, it closes the panel: ['panel 7 true', 'command 0 true', 'command 0 false']
+RESULT ok  panel: it is gone
+RESULT ok  menu: and so is the mark
+window -8 -8 1928 1040 in front: True
+RESULT ok  key: Ctrl+Space opens the plug-in's window
+RESULT ok  key: it puts an effect on: ["key '\\r'", 'applied ADBE Eyedropper Fill 0', 'closed']
+RESULT ok  key: the layer has it: 'Blue 1 label 1, Words 0 label 1, Red 2 label 1, Green 0 label 1'
+RESULT ok  key: BAE has the keys again
+RESULT ok  key: one Ctrl+Z takes it back: 'Blue 1 label 1, Words 0 label 1, Red 2 label 1, Green 0 label 1' to 'Blue 0 label 1, Words 0 label 1, Red 2 label 1, Green 0 label 1'
+RESULT ok  idle: its script runs: ['script 0 done']
+RESULT ok  idle: the project has the change: 'Named By It 0 label 3, Words 0 label 1, Red 2 label 1, Green 0 label 1'
+RESULT ok  idle: BAE has the keys again
+RESULT ok  idle: one Ctrl+Z takes it back: 'Named By It 0 label 3, Words 0 label 1, Red 2 label 1, Green 0 label 1' to 'Blue 0 label 1, Words 0 label 1, Red 2 label 1, Green 0 label 1'
+RESULT ok  BAE is there
+RESULT ok  BAE ends
+RESULT ok  the plug-in is told that BAE ends
+RESULT failed: 0
+walked: 0
