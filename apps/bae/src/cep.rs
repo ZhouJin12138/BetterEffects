@@ -183,6 +183,17 @@ impl Frame {
         ended.retain(|panel| open.contains(panel));
     }
 
+    /// A frame begins: where the one before had the pages is over. (Nobody may have taken that:
+    /// while an edge of the main window is dragged Windows lets only frames come.)
+    pub fn begin(&self) {
+        self.drawn.lock().unwrap().placements.clear();
+    }
+
+    /// Where this frame has the pages.
+    pub fn placements(&self) -> Vec<Placement> {
+        self.drawn.lock().unwrap().placements.clone()
+    }
+
     /// This frame's, emptying it for the next.
     pub fn take(&self) -> Drawn {
         std::mem::take(&mut self.drawn.lock().unwrap())

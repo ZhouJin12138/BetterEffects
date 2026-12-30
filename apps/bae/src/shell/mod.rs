@@ -391,6 +391,10 @@ fn look_for_misplaced(proxy: Proxy, dirs: AppDirs) {
 
 /// A smoke test stops as failed if no frame completes for this long.
 const SMOKE_STALL_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a frame whose extension pages move is waited for: they are to move with it.
+#[cfg(any(target_os = "macos", windows))]
+const PAGES_WAIT: Duration = Duration::from_millis(30);
+
 /// Live-resize mode ends this long after the last `Resized` event.
 const LIVE_RESIZE_SETTLE: Duration = Duration::from_millis(250);
 /// Preferences ▸ Project ▸ Collaboration: how long a collaborator is away
@@ -4448,6 +4452,12 @@ impl Shell {
         let heard = self.heard.take();
         let before_ui = Instant::now();
         bae_ui::keymap::note_presses(&view.egui_ctx, &input.events);
+        #[cfg(any(target_os = "macos", windows))]
+        let cep_frame = self.app.resource::<Arc<crate::cep::Frame>>().cloned();
+        #[cfg(any(target_os = "macos", windows))]
+        if let Some(frame) = &cep_frame {
+            frame.begin();
+        }
         let output = view.egui_ctx.run_ui(input, |ui| {
             invocations = workspace.ui(ui, status, document, resources);
             // A project dropped where no panel took it opens (#866).
@@ -4658,6 +4668,20 @@ impl Shell {
             }
             self.cep.any_closed(&open).then_some(open)
         };
+        // Where this frame has the extensions' pages, and the windows they are in.
+        #[cfg(any(target_os = "macos", windows))]
+        let mut pages = cep_frame
+            .filter(|_| !hidden && !self.cep.is_idle())
+            .map(|frame| frame.placements())
+            .filter(|placements| !placements.is_empty());
+        #[cfg(any(target_os = "macos", windows))]
+        let page_windows = {
+            let (main, floats) = (view.window.clone(), self.floats.clone());
+            move |id: egui::ViewportId| match id {
+                egui::ViewportId::ROOT => Some(main.clone()),
+                id => floats.borrow().window(id).cloned(),
+            }
+        };
         let session = self.app.resource::<bae_ui_motion::SharedSession>();
         let (width, height) = view.surface.size();
         let background = view.egui_ctx.global_style().visuals.panel_fill;
@@ -4695,6 +4719,17 @@ impl Shell {
                 if let Some(open) = page_closed {
                     let _ = view.gpu.wait_idle_at_most(Duration::from_millis(250));
                     self.cep.hide_closed(&open);
+                }
+                #[cfg(any(target_os = "macos", windows))]
+                if let Some(placements) = pages.take() {
+                    let began = Instant::now();
+                    let zoom = view.egui_ctx.zoom_factor();
+                    let moved = self.cep.follow(&page_windows, zoom, &placements, || {
+                        let _ = view.gpu.wait_idle_at_most(PAGES_WAIT);
+                    });
+                    if moved > 0 {
+                        tracing::trace!(moved, took = ?began.elapsed(), "pages go with the frame");
+                    }
                 }
                 frame.present();
                 drew = before.elapsed();
@@ -4745,6 +4780,12 @@ impl Shell {
                         .apply_textures(&view.gpu, ui_output.textures_delta);
                 }
             }
+        }
+        // (No frame of the main window's: covered, or behind.)
+        #[cfg(any(target_os = "macos", windows))]
+        if let Some(placements) = pages.take() {
+            let zoom = view.egui_ctx.zoom_factor();
+            self.cep.follow(&page_windows, zoom, &placements, || {});
         }
         if native_floating {
             if !device_lost && !hidden {
