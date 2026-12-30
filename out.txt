@@ -1,0 +1,10 @@
+total 29816
+drwxr-xr-x 1 runneradmin 197121        0 Dec 30 06:01 BAE-0.2.11-x86_64-windows
+-rw-r--r-- 1 runneradmin 197121 30524227 Dec 30 06:01 BAE-0.2.11-x86_64-windows.zip
+RESULT -p bae-interop-edit ok 297 s ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered|ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtere|ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered|ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered|ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtere|
+RESULT -p bae-media --lib splice ok 357 s ok. 3 passed; 0 failed; 0 ignored; 0 measured; 247 filter|
+RESULT -p bae-ui-motion --lib live ok 600 s ok. 14 passed; 0 failed; 0 ignored; 0 measured; 1188 filt|
+RESULT -p bae-shell --lib ok 952 s ok. 605 passed; 0 failed; 15 ignored; 0 measured; 0 filte|
+RESULT -p bae-agent --test command_schemas ok 174 s ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered|
+RESULT -p bae-media --lib ok 29 s ok. 241 passed; 0 failed; 9 ignored; 0 measured; 0 filter|
+RESULT clippy ok 181 s
