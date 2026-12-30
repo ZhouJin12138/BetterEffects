@@ -1,0 +1,36 @@
+name: windows c1a
+# The real windows of a Windows package that another run made (or is making: it is waited for).
+on: { push: { branches: ['tmp/train-c1a'] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: train-c1a-window, cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+jobs:
+  window:
+    name: window / ${{ matrix.test }}
+    runs-on: windows-latest
+    timeout-minutes: 110
+    strategy: { fail-fast: false, matrix: { test: [card_gone, press_keys, paste_keys, market_typing, close_one_panel, no_card_styles] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 'f4d092959640d4ca33d439717a181a34305ec290' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          # (The runs that make it, with the name it has there: whichever has it first.)
+          for i in $(seq 160); do for one in 52659215128:bae-x86_64-pc-windows-msvc-91bb99f43f-1; do gh run download "${one%:*}" --repo "$GITHUB_REPOSITORY" -n "${one#*:}" -D package 2> /dev/null && { echo "the package of $one"; exit 0; }; rm -rf package; done; sleep 15; done; exit 1
+      - if: matrix.test == 'panels_remember' || matrix.test == 'market_built_in'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          # (A workspace of the last release is opened: its full package, not the update beside it.)
+          gh release download v0.2.10 --repo "$GITHUB_REPOSITORY" -p 'BAE-0.2.10-x86_64-windows.zip' -D last; python -m zipfile -e last/*.zip before; b=$(find "$PWD/before" -name bae.exe | head -1); [ -n "$b" ]; echo "BAE_BEFORE=$(cygpath -w "$b")" >> "$GITHUB_ENV"
+      - shell: pwsh
+        run: |
+          $zip = (Get-ChildItem package -Recurse -Filter 'BAE-*-x86_64-windows.zip')[0].FullName
+          Expand-Archive -LiteralPath $zip -DestinationPath program
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          pip install pillow comtypes --quiet
+          $env:BAE_PACKAGE = $zip
+          python tools/windows/run_all.py program/bae.exe out ${{ matrix.test }}
+          exit $LASTEXITCODE
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'window-tests-${{ matrix.test }}', path: "out/**/*.png\nout/**/*.txt\nout/**/*.ffx", if-no-files-found: warn, retention-days: 14 }
