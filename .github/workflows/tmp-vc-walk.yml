@@ -1,0 +1,27 @@
+name: tmp vc walk
+on: { push: { branches: ['tmp/vc-walk'] } }
+permissions: { contents: write, actions: read }
+concurrency: { group: 'vc-walk', cancel-in-progress: true }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0, CARGO_PROFILE_RELEASE_LTO: 'false', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', CARGO_PROFILE_RELEASE_DEBUG: line-tables-only }
+jobs:
+  walk:
+    runs-on: windows-latest
+    timeout-minutes: 170
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/vc-src, persist-credentials: false } # 21c3a9a1eea0793660c84122931f404b2106c32b
+      - run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: x86_64-pc-windows-msvc-build, cache-all-crates: true, save-if: false }
+      - run: |
+          cargo build --release --locked -p bae && mkdir -p program && cp target/release/bae.exe program/ && (cp target/release/*.dll program/ 2>/dev/null || true)
+      - continue-on-error: true
+        run: |
+          cargo test --release --locked -p bae-cep 2>&1 | tail -80 | tee pipes.txt
+      - run: |
+          pip install pillow comtypes numpy --quiet; powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force"
+      - uses: actions/checkout@v4
+        with: { path: kit, persist-credentials: false }
+      - env: { TOKEN: '${{ github.token }}', REPO: '${{ github.repository }}', PYTHONUTF8: '1' }
+        run: python -u kit/live.py
