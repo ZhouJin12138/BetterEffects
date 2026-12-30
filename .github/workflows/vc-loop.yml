@@ -1,0 +1,31 @@
+name: tmp vc linux loop
+on: { push: { branches: ['tmp/vc-loop'] } }
+permissions: { contents: write }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 1, CARGO_PROFILE_TEST_DEBUG: line-tables-only, CARGO_PROFILE_DEV_DEBUG: line-tables-only }
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/vc-src, fetch-depth: 1 }
+      - run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: tmp-vc-loop, cache-on-failure: true }
+      - run: 'sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libudev-dev pkg-config libwayland-dev libxkbcommon-dev libfontconfig1-dev libfreetype-dev fonts-liberation >/dev/null; sudo rm -rf /usr/share/dotnet /usr/local/lib/android; df -h / | tail -1'
+      - name: checks what comes to tmp/vc-src
+        run: |
+          last=; begun=$SECONDS; changed=$SECONDS; O="$RUNNER_TEMP/out"
+          while [ $((SECONDS-begun)) -lt 5400 ] && [ $((SECONDS-changed)) -lt 120 ]; do
+            now=$(git ls-remote origin refs/heads/tmp/vc-src | cut -f1)
+            if [ -n "$now" ] && [ "$now" != "$last" ]; then
+              last=$now
+              git fetch -q --depth 1 origin "$now" && git reset -q --hard "$now"
+              rm -rf "$O"; mkdir -p "$O"; echo "$now" > "$O/of"
+              bash .github/vc.sh "$O" > "$O/said.txt" 2>&1 || true
+              bash .github/give.sh "$O" out; tail -5 "$O/said.txt"; echo "done $now after $((SECONDS-changed)) s"; changed=$SECONDS
+            fi
+            sleep 10
+          done
+        env: { TOKEN: '${{ github.token }}' }
