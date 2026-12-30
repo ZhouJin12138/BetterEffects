@@ -1,0 +1,39 @@
+name: against c1v
+# A Windows package beside the one that was released last: projects of each opened in the other, the same effects and scenes drawn by both.
+on: { push: { branches: ['tmp/train-c1v'] } }
+permissions: { contents: read, actions: read }
+defaults: { run: { shell: bash } }
+jobs:
+  against:
+    name: against / ${{ matrix.what }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { what: [projects, effects] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 'f4d092959640d4ca33d439717a181a34305ec290' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for one in 52659215128:bae-x86_64-pc-windows-msvc-91bb99f43f-1; do gh run download "${one%:*}" --repo "$GITHUB_REPOSITORY" -n "${one#*:}" -D package 2> /dev/null && { echo "the package of $one"; break; }; rm -rf package; done
+          last=v0.2.10; gh release download "$last" --repo "$GITHUB_REPOSITORY" -p "BAE-${last#v}-x86_64-windows.zip" -D last # (Not the update beside it.)
+          python - <<'P'
+          import glob, zipfile
+          for where, to in (("package/**/BAE-*-x86_64-windows.zip", "now"), ("last/*.zip", "before")):
+              zipfile.ZipFile(glob.glob(where, recursive=True)[0]).extractall(to)
+          P
+          echo "NOW=$(find now -name bae.exe | head -1)" >> "$GITHUB_ENV"; echo "BEFORE=$(find before -name bae.exe | head -1)" >> "$GITHUB_ENV"; pip install pillow --quiet
+      - env: { PYTHONUTF8: '1' }
+        run: |
+          mkdir -p out; "$NOW" --version || true; "$BEFORE" --version || true
+          case ${{ matrix.what }} in
+            projects) python tools/versions/versions.py check "$NOW" "$BEFORE" --out "$(pwd -W)/out/projects" 2>&1 | tee out/said.txt;;
+            effects) python tools/windows/shipped_shaders.py "$NOW" out/effects --own --than "$BEFORE" 2>&1 | tee out/said.txt;;
+            scenes) python tools/windows/shipped_shaders.py "$NOW" out/scenes --own --than "$BEFORE" --scenes tools/windows/shipped_scenes.jsx 2>&1 | tee out/said.txt;;
+            itself) # (One program beside itself: what differs then says nothing about a new version. The layer styles without a graphics card, 12-29.)
+              only=("style bevel down" "style inner bevel smooth" "style inner glow" "style inner glow from the centre" "style inner shadow" "style satin" "style satin not inverted" "style emboss smooth" "style pillow emboss smooth")
+              for n in 1 2; do echo "== the last release twice, $n"; python tools/windows/shipped_shaders.py "$BEFORE" out/last-$n --own --than "$BEFORE" --scenes tools/windows/shipped_scenes.jsx --only "${only[@]}"; done 2>&1 | tee out/said.txt
+              echo "== the candidate twice" | tee -a out/said.txt; python tools/windows/shipped_shaders.py "$NOW" out/new --own --than "$NOW" --scenes tools/windows/shipped_scenes.jsx --only "${only[@]}" 2>&1 | tee -a out/said.txt;;
+          esac; exit "${PIPESTATUS[0]}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'against-${{ matrix.what }}', path: "out/said.txt\nout/*/sheet.png\nout/projects/**", if-no-files-found: warn, retention-days: 14 }
