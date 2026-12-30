@@ -3,15 +3,25 @@
 use super::*;
 
 /// A frame of the panel, and what it draws.
-fn drawn(
+pub(super) fn drawn(
     h: &Harness,
     panel: &mut ProjectPanel,
+    events: Vec<Event>,
+) -> Vec<egui::epaint::ClippedShape> {
+    drawn_in(h, panel, 700.0, events)
+}
+
+/// The same, `width` wide.
+pub(super) fn drawn_in(
+    h: &Harness,
+    panel: &mut ProjectPanel,
+    width: f32,
     events: Vec<Event>,
 ) -> Vec<egui::epaint::ClippedShape> {
     let mut requests = PanelRequests::default();
     let id = PanelId::new("project");
     let raw = RawInput {
-        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(700.0, 900.0))),
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 900.0))),
         events,
         ..Default::default()
     };
@@ -25,7 +35,10 @@ fn drawn(
 }
 
 /// Where each text that begins with `with` is, and where it is cut off.
-fn texts(shapes: &[egui::epaint::ClippedShape], with: &str) -> Vec<(String, Rect, Rect)> {
+pub(super) fn texts(
+    shapes: &[egui::epaint::ClippedShape],
+    with: &str,
+) -> Vec<(String, Rect, Rect)> {
     let text = |s: &egui::epaint::ClippedShape| match &s.shape {
         egui::Shape::Text(t) if t.galley.text().starts_with(with) => {
             let place = t.galley.rect.translate(t.pos.to_vec2());
@@ -231,6 +244,8 @@ fn column_headers_can_be_dragged_to_reorder() {
     let fps_i = order.iter().position(|&t| t == "Frame Rate").unwrap();
     let type_i = order.iter().position(|&t| t == "Type").unwrap();
     assert!(fps_i < type_i, "{order:?}");
+    // (A click sorts, a drag does not.)
+    assert_eq!(saved["sort"]["by"], "Name");
 }
 
 /// Escape gives the column back that is being dragged: letting go of the button after it moves
