@@ -36,6 +36,7 @@ use crate::gpu_frame::{FrameBuffers, FramePasses};
 use crate::learned::{AtOnce, Found};
 use crate::several::{CHEAP, Dearer, Of, Span, TRIAL, place, size_of};
 
+mod crowd;
 pub mod dialog;
 pub mod drawn;
 mod excess;
@@ -44,6 +45,7 @@ mod moments;
 mod own_blur;
 pub mod scripts;
 
+pub use crowd::PROCESSES_ENV;
 pub use idle::idle;
 
 /// How much memory the plug-in took that a failed effect's `message` says was stopped for
@@ -103,6 +105,8 @@ pub struct Plugin {
     rests: Arc<std::sync::atomic::AtomicU64>,
     /// That runner's process (0: none yet).
     pid: std::sync::atomic::AtomicU32,
+    /// The same from its start on, before it has answered ([`crowd`]).
+    process: std::sync::atomic::AtomicU32,
     /// [`Self::draws_off_the_card`] when it was last looked at.
     off_card: std::sync::atomic::AtomicBool,
     /// The most any runner of its held.
@@ -147,6 +151,8 @@ struct State {
     used: Option<Instant>,
     /// How long after the ones before them the last frames came.
     gaps: [Duration; 8],
+    /// What it takes to have the runner back once it is gone.
+    again: crowd::Again,
     /// When a frame that failed was last asked for again ([`ONCE_MORE`]).
     once_more: Option<Instant>,
     /// It did not start for want of the graphics card's memory: not before then.
@@ -468,7 +474,7 @@ fn room_for_runner() -> bool {
 /// the queue is empty, or when memory got short and others still run.
 fn warm_up_queued() {
     // (Later, when a frame needs it, it starts in any case.)
-    let room = || room_for_runner() && (!ONE_BY_ONE || card_has_room());
+    let room = || room_for_runner() && (!ONE_BY_ONE || card_has_room()) && crowd::has_room();
     loop {
         let next = {
             let mut queue = WARM_UP_QUEUE.lock();
@@ -751,6 +757,7 @@ fn start_reclaimer() {
             loop {
                 std::thread::sleep(RECLAIM_EVERY);
                 reclaim_idle(Instant::now());
+                crowd::shrink();
             }
         });
     if let Err(e) = spawned {
@@ -1134,6 +1141,7 @@ impl Plugin {
             holds: Default::default(),
             rests: Default::default(),
             pid: Default::default(),
+            process: Default::default(),
             off_card: Default::default(),
             peak: Default::default(),
             weighs: Default::default(),
@@ -1231,7 +1239,9 @@ impl Plugin {
         // first seconds; an export's is not.
         let runner = state.runner.as_mut().unwrap();
         runner.set_wanted(bae_render::effect::frame_wanted());
+        let called = Instant::now();
         let result = call(runner, &mut state.memory, &mut state.last_input);
+        state.again.called(called.elapsed());
         if let Some(runner) = state.runner.as_mut() {
             runner.set_wanted(None);
         }
@@ -1337,6 +1347,7 @@ impl Plugin {
         if others_run(&plugins_open(), self) && card_is_full() {
             make_room(self);
         }
+        crowd::make_way(self);
         let mut runner = self.start_runner().map_err(|e| e.to_string())?;
         let mut loaded = runner.load(&self.path, self.effect);
         // What it says or does for want of the graphics card's memory differs with
@@ -1352,6 +1363,7 @@ impl Plugin {
         match loaded {
             Ok(info) => {
                 (state.idle, state.idled) = (info.idle, None);
+                state.again.started(started.elapsed());
                 timing!(
                     "{}: runner started and loaded in {}",
                     self.name,
@@ -1370,6 +1382,8 @@ impl Plugin {
                 return Err(e.to_string());
             }
         }
+        let order = std::sync::atomic::Ordering::Relaxed;
+        self.process.store(runner.pid(), order);
         state.runner = Some(runner);
         state.memory = None;
         Ok(())
@@ -1467,6 +1481,7 @@ impl Plugin {
         if let Some(runner) = state.runner.as_mut() {
             warm.run(runner);
         }
+        state.again.warmed_up(loaded.elapsed());
         state.note_use(Instant::now());
         start_reclaimer();
         timing!(
@@ -3739,7 +3754,7 @@ fn flush(ctx: &mut EncodeContext<'_>) -> Result<(), String> {
             submission_index: Some(index),
             timeout: None,
         })
-        .map(drop)
+        .map(|_| crowd::gpu_is_done())
         .map_err(|e| format!("waiting for the GPU: {e}"))
 }
 
@@ -4752,7 +4767,7 @@ mod tests {
 
     /// A process that stands in for a runner: it runs until its input
     /// closes (when the runner is dropped).
-    fn stand_in() -> Runner {
+    pub(super) fn stand_in() -> Runner {
         #[cfg(windows)]
         let program = std::path::Path::new(r"C:\Windows\System32\more.com");
         #[cfg(not(windows))]
@@ -4937,6 +4952,26 @@ mod tests {
     fn running(plugins: &[Arc<Plugin>]) -> Vec<bool> {
         let runs = |p: &Arc<Plugin>| p.state.lock().runner.is_some();
         plugins.iter().map(runs).collect()
+    }
+
+    /// One too many: the one nobody used for longest ends, not one that draws; it is not there
+    /// any more for its next frame, and nobody hears of it.
+    #[test]
+    fn a_process_ends_for_another() {
+        let now = Instant::now();
+        let plugins = opened(4, now.checked_sub(Duration::from_secs(60)).unwrap());
+        for plugin in &plugins {
+            let state = plugin.state.lock();
+            let pid = state.runner.as_ref().unwrap().pid();
+            let order = std::sync::atomic::Ordering::Relaxed;
+            plugin.process.store(pid, order);
+        }
+        let drawing = plugins[0].state.lock();
+        assert!(crowd::end_one(&plugins).is_some());
+        drop(drawing);
+        assert_eq!(running(&plugins), [true, false, true, true]);
+        assert!(crowd::end_one(&plugins).is_some());
+        assert_eq!(running(&plugins), [false, false, true, true]);
     }
 
     /// The computer that stood still had a card of 24 GB, of which a renderer held 20:

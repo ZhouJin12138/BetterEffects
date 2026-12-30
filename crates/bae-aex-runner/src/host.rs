@@ -9015,6 +9015,64 @@ pub(crate) mod tests {
         module.forget(instance);
     }
 
+    /// What a process holds with the plug-ins the file `BAE_MANY` names in it, one a line, after
+    /// each of them drew a frame of 1080p in 16 bits. `cargo test -p bae-aex-runner --lib
+    /// many_in_one_process -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, with plug-ins that are installed"]
+    fn many_in_one_process() {
+        let named = std::fs::read_to_string(std::env::var("BAE_MANY").unwrap()).unwrap();
+        let held = || {
+            let held = bae_platform::process::memory_of_pid(std::process::id());
+            held.unwrap_or(0) >> 20
+        };
+        let (width, height) = (1920, 1080);
+        let mut when = still_frame();
+        when.layer.bounds = [0.0, 0.0, 1920.0, 1080.0];
+        let context = FrameContext::default();
+        let mut all = Vec::new();
+        println!("before: {} MB", held());
+        for (id, path) in (1..).zip(named.lines()) {
+            let module = match Module::load(Path::new(path), 0) {
+                Ok(module) => module,
+                Err(e) => {
+                    println!("{path}: {e}");
+                    continue;
+                }
+            };
+            let size = [width as i32, height as i32];
+            let instance = module.instance(id, &when, size, &Default::default());
+            let mut instance = instance.unwrap();
+            let mut pixels = [0x80_u8; 8].repeat(width * height);
+            let mut out = vec![0_u8; pixels.len()];
+            let world = |pixels| World {
+                width: width as u32,
+                height: height as u32,
+                depth: Depth::Sixteen,
+                origin: [0, 0],
+                pixels,
+            };
+            let drawn = module.render(
+                &mut instance,
+                &when,
+                &[],
+                &mut world(&mut pixels),
+                &mut [],
+                &mut [],
+                &[],
+                &context,
+                &mut world(&mut out),
+            );
+            let name = Path::new(path).file_stem().unwrap_or_default();
+            println!("{}: {:?}, {} MB", name.display(), drawn.is_ok(), held());
+            all.push((module, instance));
+        }
+        println!("{} in one process: {} MB", all.len(), held());
+        for (module, instance) in all {
+            module.forget(instance);
+        }
+    }
+
     /// A SmartFX effect with a layer parameter that starts on its own layer: 100 times the
     /// red of what PF_CHECKOUT_PARAM gives it, 10 times that of the SmartFX checkout, and
     /// the red of its input.

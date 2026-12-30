@@ -2959,11 +2959,13 @@ impl Runner {
 /// and global setdowns, as AE does at quit) and exit.
 const SETDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 
-impl Drop for Runner {
-    fn drop(&mut self) {
+impl Runner {
+    /// Ends the process and waits for that. The frame memory stays until this is dropped: the
+    /// GPU may still read what the runner drew into it.
+    pub fn end(&mut self) {
         // The end of its input: the runner sets the plug-in down and exits.
         drop(self.stdin.take());
-        if self.alive {
+        if std::mem::replace(&mut self.alive, false) {
             let end = std::time::Instant::now() + SETDOWN_TIMEOUT;
             while std::time::Instant::now() < end {
                 match self.child.try_wait() {
@@ -2975,6 +2977,12 @@ impl Drop for Runner {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        self.end();
     }
 }
 
