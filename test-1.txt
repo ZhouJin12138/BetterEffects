@@ -1,0 +1,30 @@
+   Compiling bae-prefs v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-prefs)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.94s
+     Running unittests src/lib.rs (target/debug/build/bae-prefs/028759b353102d5d/out/bae_prefs-028759b353102d5d)
+
+running 22 tests
+test ae::tests::recent_projects_are_read ... ok
+test ae::tests::shortcuts_the_user_changed_are_found ... ok
+test ae::tests::preferences_that_need_two_keys_are_read ... ok
+test ae::tests::preferences_are_read ... ok
+test ae::tests::values_are_read_as_ae_writes_them ... ok
+test expr_themes::tests::all_factory_palettes_and_saved_colors_round_trip ... ok
+test i18n::tests::text_defaults_have_chinese ... ok
+test schema::unsupported_tests::preferences_have_a_place_in_the_dialog ... ok
+test schema::unsupported_tests::unsupported_settings_come_from_the_generated_pages ... ok
+test tests::ae_defaults ... ok
+test ae::tests::templates_are_read ... ok
+test ae::tests::what_is_different_is_offered ... ok
+test tests::enable_conditions ... ok
+test tests::every_string_translated ... ok
+test tests::lenient_reading ... ok
+test tests::keys_unique_and_defaults_valid ... ok
+test ae::tests::every_key_is_read ... ok
+test tests::set_validates ... ok
+test tests::custom_skins_are_kept_with_the_file_and_a_reset ... ok
+test tests::store_notifies ... ok
+test tests::pages_in_ae_order ... ok
+test tests::measured_limits_follow_the_machine_until_the_user_sets_a_value ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
