@@ -1,0 +1,40 @@
+name: tmp quick loop
+on: { push: { branches: ['tmp/quick-loop'] } }
+permissions: { contents: write }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 1, CARGO_PROFILE_TEST_DEBUG: line-tables-only, CARGO_PROFILE_DEV_DEBUG: line-tables-only }
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/quick-src, fetch-depth: 1 }
+      - run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: quick-loop }
+      - run: 'sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libudev-dev pkg-config libwayland-dev libxkbcommon-dev libfontconfig1-dev libfreetype-dev fonts-liberation >/dev/null'
+      - name: checks what comes to tmp/quick-src
+        run: |
+          begun=$SECONDS; changed=$SECONDS; O="$RUNNER_TEMP/out"; done_=; of=
+          newest() { git ls-remote origin refs/heads/tmp/quick-src | cut -f1; }
+          while [ $((SECONDS-begun)) -lt 5400 ] && [ $((SECONDS-changed)) -lt 1500 ]; do
+            now=$(newest || true); next=
+            if [ -n "$now" ]; then
+              [ "$now" = "$of" ] || { of=$now; done_=; git fetch -q --depth 1 origin "$now" && git reset -q --hard "$now"; }
+              # (One part after the other; what comes meanwhile goes first. With errors in the first the others wait for it to be mended.)
+              for part in $(cat .github/quick-more); do case " $done_ " in *" $part "*) ;; *) next=$part; break;; esac; done
+            fi
+            if [ -n "$next" ]; then
+              done_="$done_ $next"
+              git fetch -q --depth 1 origin tmp/quick-$next-out && [ "$(git show FETCH_HEAD:of)" = "$now" ] && continue
+              git fetch -q --depth 1 origin "$now" && git reset -q --hard "$now"
+              rm -rf "$O"; mkdir -p "$O"; echo "$now" > "$O/of"
+              PART=$next bash .github/quick.sh "$O" > "$O/said.txt" 2>&1 || done_="lint mac test size"
+              (cd "$O" && git init -q -b out && git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com' && git add -A . && git commit -q -m "of $now" && git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -q -f "https://github.com/$GITHUB_REPOSITORY" out:refs/heads/tmp/quick-$next-out)
+              rm -rf "$O/.git"; tail -5 "$O/said.txt"; echo "$next of $now after $((SECONDS-changed)) s"; changed=$SECONDS; continue
+            fi
+            [ "$(cat .github/quick-more)" = size ] && break
+            sleep 15
+          done
+        env: { TOKEN: '${{ github.token }}' }
