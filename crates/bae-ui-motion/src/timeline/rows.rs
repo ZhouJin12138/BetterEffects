@@ -1831,6 +1831,42 @@ impl TimelinePanel {
                 });
             }
         }
+        // Its own pick whip under the layer's, with an expression or without (AE 26.2.1): what it is
+        // dropped on is what the property follows from then on.
+        if animatable && !locked && cols.visible(Column::Parent) {
+            let whip = Rect::from_min_size(
+                pos2(l + cols.x(Column::Parent) + PARENT_PAD, cy - 7.0),
+                vec2(14.0, 14.0),
+            );
+            icons::paint(ui.painter(), whip, Icon::Pickwhip, color::ICON);
+            let tip = tr("Property Pick Whip");
+            let resp = ui
+                .interact(
+                    Rect::from_x_y_ranges(whip.left() - 2.0..=whip.right() + 4.0, rect.y_range()),
+                    id.with("link"),
+                    Sense::drag(),
+                )
+                .labeled(
+                    egui::WidgetType::Button,
+                    &bae_ui::a11y::context(&[&prop_name, tip]),
+                );
+            #[cfg(test)]
+            self.last_links
+                .push((path.clone(), attr.to_owned(), whip.center()));
+            if resp.drag_started_by(egui::PointerButton::Primary) {
+                let w = crate::expr::Whip {
+                    path: path.clone(),
+                    attr: attr.to_owned(),
+                    insert: None,
+                };
+                egui::DragAndDrop::set_payload(ui.ctx(), w.clone());
+                self.drag = Some(Drag::ExprWhip {
+                    whip: w,
+                    origin: whip.center(),
+                });
+            }
+            resp.on_hover_text(tip);
+        }
         // Keyframes (layer bar mode; the Graph Editor draws its own).
         if !self.graph_mode {
             self.key_track(

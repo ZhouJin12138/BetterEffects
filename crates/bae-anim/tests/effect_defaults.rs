@@ -32,6 +32,9 @@ impl bae_anim::EffectParams for Controls {
     fn name(&self, match_name: &str, id: u32) -> Option<String> {
         (match_name == SLIDER && id == 1).then(|| "Slider".to_owned())
     }
+    fn default_name(&self, match_name: &str, shown: &str) -> Option<String> {
+        (match_name == SLIDER && shown == "滑块控制").then(|| "Slider Control".to_owned())
+    }
     fn count(&self, match_name: &str) -> Option<usize> {
         (match_name == SLIDER).then_some(1)
     }
@@ -185,6 +188,45 @@ fn a_parameter_left_at_its_default_reads_as_the_default() {
     assert_eq!(zero.rotation.z, 0.0);
     assert_eq!(tiny.position.x, 125.25);
     assert_eq!(tiny.rotation.z, 0.25 * 7.0);
+}
+
+/// In Chinese the app shows `Slider Control` as 滑块控制, as After Effects does, and that is what
+/// people write; the project has the English name. One with a name of its own has only that.
+#[test]
+fn an_effect_is_found_by_the_name_it_is_shown_with() {
+    bae_anim::set_effect_params(Arc::new(Controls));
+    let mut stage = Stage::new();
+    let text = |s: &str| AttrSpec::with_value(Value::String(s.into()));
+    stage
+        .transact(&AuthorId::new("user:test").unwrap(), "build", |tx| {
+            prim(tx, "/comps", PrimType::FOLDER);
+            prim(tx, "/comps/main", PrimType::COMP);
+            let long = AttrSpec::with_value(Value::Time(Time::from_seconds(1.0)));
+            apply(tx, "/comps/main", "duration", long);
+            prim(tx, "/comps/main/layers", PrimType::FOLDER);
+            layer(tx, "Ctrl", Some(1.0));
+            let fx = "/comps/main/layers/Ctrl/effects";
+            for (id, name, v) in [("a", "Slider Control", 20.0), ("b", "Slider Control 2", 300.0)] {
+                let at = format!("{fx}/{id}");
+                prim(tx, &at, PrimType::EFFECT);
+                apply(tx, &at, "match_name", text(SLIDER));
+                apply(tx, &at, "name", text(name));
+                apply(tx, &at, "param:0001", AttrSpec::with_value(Value::Float(v)));
+            }
+            let sum = AttrSpec {
+                value: Some(Value::Float(0.0)),
+                expression: Some(Expression::new(
+                    r#"effect("滑块控制")("滑块") + thisComp.layer("Ctrl").effect("滑块控制 2")(1) + effect("Slider Control")("滑块") * 100"#,
+                )),
+                ..Default::default()
+            };
+            apply(tx, "/comps/main/layers/Ctrl", "transform:rotation", sum);
+            Ok::<_, bae_model::ModelError>(())
+        })
+        .unwrap();
+    let ec = evaluate_comp(&stage, &p("/comps/main"), Time::ZERO).unwrap();
+    assert!(ec.errors.is_empty(), "{:?}", ec.errors);
+    assert_eq!(ec.layers[0].transform.rotation.z, 20.0 + 300.0 + 2000.0);
 }
 
 /// What an effect has besides its parameters is for the plug-in that renders it;

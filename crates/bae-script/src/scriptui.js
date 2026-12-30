@@ -791,6 +791,7 @@
       font: gr && gr.font ? { size: fontSize(gr.font), bold: styled(gr.font, 1, /bold/i), italic: styled(gr.font, 2, /italic/i) } : null,
       hover: !!draw || heard("mouseover") || heard("mouseout"),
       presses: !!draw || heard("mousedown") || heard("mouseup"),
+      moves: heard("mousemove"),
       keys: heard("keydown") || heard("keyup"), focus: node.active && node.window._focus || null,
       activates: asks("onActivate") || asks("onDeactivate"), enters: asks("onEnterKey"), doubles: asks("onDoubleClick"),
       children: node.children.filter(function (c) { return c.visible && (tabs ? c === node.selection : c._box || c._bounds); })
@@ -863,7 +864,7 @@
       }
       if (/^mouse/.test(event.kind)) {
         if (event.kind === "mouseover" || event.kind === "mouseout") c._over = event.kind === "mouseover";
-        else c._pressed = event.kind === "mousedown";
+        else if (event.kind !== "mousemove") c._pressed = event.kind === "mousedown";
         try { listen(c, event.kind, g.ScriptUI.environment.keyboardState, event.value); } catch (e) {
           if (!open()) throw e;
           error = describe(e);

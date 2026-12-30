@@ -225,6 +225,7 @@ pub(crate) const ZH: &[(&str, &str)] = &[
         "Expression pick whip (insert reference to target)",
         "表达式关联器（将参考插入目标）",
     ),
+    ("Property Pick Whip", "属性关联器"),
     ("Frame Blending", "帧混合"),
     ("Switch", "开关"),
     ("Time Ruler", "时间标尺"),

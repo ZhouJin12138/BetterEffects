@@ -5,7 +5,8 @@
 use std::sync::Arc;
 
 use crate::ast::*;
-use crate::lexer::{LexError, Lexer, Tok, Token};
+use crate::builtins::xml;
+use crate::lexer::{LexError, Lexer, Tok, Token, XmlPiece};
 
 /// A syntax error and the line it is on.
 #[derive(Clone, Debug, PartialEq)]
@@ -98,6 +99,33 @@ fn parse_here(src: &str, host: bool) -> R<Script> {
         host,
         deep: p.deepest > DEEP,
     })
+}
+
+fn text(s: &str) -> Expr {
+    Expr::Lit(Lit::String(s.encode_utf16().collect()))
+}
+
+/// What the engine does for an operator of XML ([`xml`]).
+pub(crate) fn call(what: &str, args: Vec<Expr>) -> Expr {
+    Expr::Call(Box::new(Expr::Name(what.into())), args)
+}
+
+/// `object.(condition)`: the condition is asked of each node, whose names it sees.
+pub(crate) fn filtered(object: Expr, condition: Expr, line: u32) -> Expr {
+    let stmt = |kind| Stmt { line, kind };
+    let item = Expr::Name(xml::ITEM.into());
+    let body = Box::new(stmt(StmtKind::Return(Some(condition))));
+    let function = Function {
+        name: None,
+        params: vec![xml::ITEM.into()],
+        body: vec![stmt(StmtKind::With { object: item, body })],
+        line: 0,
+        text: None,
+    };
+    call(
+        xml::FILTER,
+        vec![object, Expr::Function(Arc::new(function))],
+    )
 }
 
 /// Trees of more levels are taken care of on a large stack.
@@ -831,6 +859,80 @@ impl<'s> Parser<'s> {
         Ok(args)
     }
 
+    /// What comes after `object.`: a name, or one of XML's (`@name`, `*`, `space::name`, a
+    /// condition).
+    fn member(&mut self, object: Expr) -> R<Expr> {
+        if self.eat("@")? {
+            if self.eat("[")? {
+                let name = self.expression(false)?;
+                self.expect("]")?;
+                let name = Expr::Binary(BinaryOp::Add, Box::new(text("@")), Box::new(name));
+                return Ok(Expr::Index(Box::new(object), Box::new(name)));
+            }
+            return Ok(Expr::Member(Box::new(object), self.xml_name("@")?));
+        }
+        if self.eat("(")? {
+            let condition = self.expression(false)?;
+            self.expect(")")?;
+            return Ok(filtered(object, condition, self.cur.line));
+        }
+        let any = self.is("*");
+        let name = if any {
+            self.xml_name("")?
+        } else {
+            self.property_name()?
+        };
+        if self.eat("::")? {
+            let space = if any { text("*") } else { Expr::Name(name) };
+            let of = self.xml_name("")?;
+            return Ok(call(xml::OF_NAMESPACE, vec![object, space, text(&of)]));
+        }
+        Ok(Expr::Member(Box::new(object), name))
+    }
+
+    /// `name` or `*`, with `prefix` before it.
+    fn xml_name(&mut self, prefix: &str) -> R<Name> {
+        let name: Name = match self.eat("*")? {
+            true => "*".into(),
+            false => self.property_name()?,
+        };
+        Ok(match prefix.is_empty() {
+            true => name,
+            false => format!("{prefix}{name}").into(),
+        })
+    }
+
+    /// An XML literal: its text with the values in it, read when it is reached.
+    fn xml(&mut self) -> R<Expr> {
+        let pieces = self.lx.xml()?;
+        self.cur = self.lx.next()?;
+        let mut args = Vec::new();
+        for piece in pieces {
+            args.push(match piece {
+                XmlPiece::Text(piece) => text(&piece),
+                XmlPiece::Value {
+                    text,
+                    attribute,
+                    in_tag,
+                } => {
+                    let mut inner = Parser::new(&self.lx.source()[text])?;
+                    inner.host = self.host;
+                    inner.depth = self.depth;
+                    let value = inner.expression(false)?;
+                    if inner.cur.tok != Tok::Eof {
+                        return inner.unexpected();
+                    }
+                    match (attribute, in_tag) {
+                        (true, _) => call(xml::ATTRIBUTE, vec![value]),
+                        (false, true) => value,
+                        (false, false) => call(xml::TEXT, vec![value]),
+                    }
+                }
+            });
+        }
+        Ok(call(xml::MADE, args))
+    }
+
     /// `new`, member access, calls.
     fn call_or_member(&mut self) -> R<Expr> {
         let mut expr = if self.eat_kw("new")? {
@@ -848,8 +950,11 @@ impl<'s> Parser<'s> {
         loop {
             self.link(&mut links)?;
             if self.eat(".")? {
-                let name = self.property_name()?;
-                expr = Expr::Member(Box::new(expr), name);
+                expr = self.member(expr)?;
+            } else if self.eat("..")? {
+                let prefix = if self.eat("@")? { "@" } else { "" };
+                let name = text(&self.xml_name(prefix)?);
+                expr = call(xml::BELOW, vec![expr, name]);
             } else if self.eat("[")? {
                 let index = self.expression(false)?;
                 self.expect("]")?;
@@ -881,8 +986,11 @@ impl<'s> Parser<'s> {
         loop {
             self.link(&mut links)?;
             if self.eat(".")? {
-                let name = self.property_name()?;
-                expr = Expr::Member(Box::new(expr), name);
+                expr = self.member(expr)?;
+            } else if self.eat("..")? {
+                let prefix = if self.eat("@")? { "@" } else { "" };
+                let name = text(&self.xml_name(prefix)?);
+                expr = call(xml::BELOW, vec![expr, name]);
             } else if self.eat("[")? {
                 let index = self.expression(false)?;
                 self.expect("]")?;
@@ -951,7 +1059,13 @@ impl<'s> Parser<'s> {
                 self.cur = self.lx.next()?;
                 Ok(Expr::RegExp { pattern, flags })
             }
-            Tok::Punct("<") => self.error("XML literals are not supported yet"),
+            Tok::Punct("<") => self.xml(),
+            // (`@id` in the condition of `x.(@id == 1)`.)
+            Tok::Punct("@") => {
+                self.advance()?;
+                let name = self.xml_name("@")?;
+                Ok(Expr::Member(Box::new(Expr::Name(xml::ITEM.into())), name))
+            }
             _ => self.unexpected(),
         }
     }

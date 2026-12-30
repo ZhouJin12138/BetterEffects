@@ -63,6 +63,23 @@ pub fn working_gamma(stage: &Stage) -> f64 {
     }
 }
 
+/// The project's XMP packet, where scripts keep things of their own.
+pub const XMP: &str = "ae:xmpPacket";
+
+/// The project's XMP packet; without one, an empty one.
+pub fn xmp_packet(stage: &Stage) -> String {
+    text(stage, XMP).unwrap_or_else(|| {
+        concat!(
+            "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n",
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"BetterEffects\">\n",
+            " <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n",
+            "  <rdf:Description rdf:about=\"\"/>\n </rdf:RDF>\n</x:xmpmeta>\n",
+            "<?xpacket end=\"w\"?>"
+        )
+        .into()
+    })
+}
+
 /// How the project's colours are managed, in After Effects' JSON ([`Management`]).
 const COLORS: &str = "ae:colorManagement";
 /// What the composition is seen through with OCIO, in After Effects' JSON.
@@ -200,6 +217,9 @@ pub struct ProjectSettingsParams {
     /// bpc every effect's result is clamped and rounded, as in After Effects.
     #[serde(default)]
     pub gpu_acceleration: Option<bool>,
+    /// The project's XMP packet (`app.project.xmpPacket` in scripts); empty = none.
+    #[serde(default)]
+    pub xmp_packet: Option<String>,
 }
 
 impl Command for SetProjectSettings {
@@ -239,7 +259,7 @@ impl Command for SetProjectSettings {
         if !tx.stage().has_prim(&path) {
             create(tx, &path, PrimType::PROJECT, None)?;
         }
-        let edits: [(&str, Option<Value>); 9] = [
+        let edits: [(&str, Option<Value>); 10] = [
             (COLORS, colors.json.map(Value::String)),
             (DISPLAY, colors.display.map(Value::String)),
             ("bit_depth", p.bit_depth.map(Value::Enum)),
@@ -252,6 +272,7 @@ impl Command for SetProjectSettings {
             ),
             ("time_display", p.time_display.map(Value::Enum)),
             ("expression_engine", p.expression_engine.map(Value::Enum)),
+            (XMP, p.xmp_packet.map(Value::String)),
         ];
         for (attr, value) in edits {
             if let Some(v) = value {

@@ -531,8 +531,8 @@
     for (var i = 0; i < FEATHER.length; i++) this[FEATHER[i]] = [];
   }
   function KeyframeEase(speed, influence) {
-    if (!Number.isFinite(speed) || !Number.isFinite(influence) || influence < 0.1 || influence > 100)
-      throw new RangeError("invalid keyframe speed or influence");
+    if (!Number.isFinite(speed) || !Number.isFinite(influence)) throw new RangeError("invalid keyframe speed or influence");
+    if (influence < 0.1 || influence > 100) g.__refuse("Constructor", 2, "Value " + influence + " out of range 0.1 to 100.");
     this.speed = speed;
     this.influence = influence;
   }
@@ -796,7 +796,8 @@
       },
     },
     frameDuration: {
-      get: function () { var r = this._i().frameRate; return r > 0 ? 1 / r : 0; },
+      // (A still's is a second: AE. Exporters know a still by it.)
+      get: function () { var r = this._i().frameRate; return r > 0 ? 1 / r : 1; },
       set: function () { rateOf(this, "frameDuration"); },
     },
     pixelAspect: {
@@ -1298,20 +1299,39 @@
   INTERP[6613] = "bezier";
   INTERP[6614] = "hold";
 
-  function keyData(p, i) {
-    var k = member(keysOf(p), i - 1);
+  function keyData(p, i, name) {
+    var k = member(keysOf(p), i - 1), count = k ? 0 : size(keysOf(p));
+    if (!k && name && count) g.__refuse(name, 1, "Value " + i + " out of range 1 to " + count + ".");
     if (!k) throw new RangeError("invalid keyframe index");
     return k;
   }
-  // A linear segment's speed per ease dimension (one, along the path, for
-  // spatial values).
-  function segmentSpeeds(a, b, dims) {
-    var dt = b.time - a.time, va = [].concat(a.value), vb = [].concat(b.value);
-    if (dims === 1 && va.length > 1) {
-      var sum = 0;
-      for (var d = 0; d < va.length; d++) sum += (vb[d] - va[d]) * (vb[d] - va[d]);
-      return [Math.sqrt(sum) / dt];
+  // Only a place has a path, and keys that rove on it.
+  function needsPath(p) {
+    if (!/_SPATIAL$/.test(propInfo(p).valueType))
+      throw new Error("After Effects error: This property does not have a spatial PropertyValueType (ThreeD_SPATIAL or TwoD_SPATIAL).");
+  }
+  // How long the way from `a` to `b` is with those tangents. A curve is measured in 127 steps, as
+  // AE does it (26.2.1: four curves to the last of six digits).
+  function wayBetween(a, out, into, b) {
+    var curved = out.concat(into).some(function (v) { return v; }), steps = curved ? 127 : 1, way = 0, last = a;
+    for (var i = 1; i <= steps; i++) {
+      var t = i / steps, u = 1 - t, sum = 0;
+      var here = i === steps ? b : a.map(function (v, d) {
+        return u * u * u * v + 3 * u * u * t * (v + (out[d] || 0)) + 3 * u * t * t * (b[d] + (into[d] || 0)) + t * t * t * b[d];
+      });
+      for (var d = 0; d < here.length; d++) sum += (here[d] - last[d]) * (here[d] - last[d]);
+      way += Math.sqrt(sum);
+      last = here;
     }
+    return way;
+  }
+  // A linear segment's speed per ease dimension: one along the path for a place, for a colour one in
+  // steps of 255, for a path 1 whatever the time.
+  function segmentSpeeds(a, b, dims, type) {
+    if (type === "SHAPE") return [1];
+    var dt = b.time - a.time, va = [].concat(a.value), vb = [].concat(b.value);
+    if (type === "COLOR") return [wayBetween(va, [], [], vb) * 255 / dt];
+    if (dims === 1 && va.length > 1) return [wayBetween(va, a.spatial_out || [], b.spatial_in || [], vb) / dt];
     return va.slice(0, dims).map(function (v, d) { return (vb[d] - v) / dt; });
   }
   function editKey(p, i, fields) {
@@ -1334,12 +1354,13 @@
     // neighbours' slope); without one it reads as the curve uses it, 0 and
     // 33.33%.
     Property.prototype["key" + side + "TemporalEase"] = function (i) {
-      var k = keyData(this, i), e = k["ease_" + field];
-      if (e.length) return e.map(function (v) { return readEase(v.speed, v.influence); });
-      var keys = keysOf(this), type = interpolationOf(this, k, field);
+      var k = keyData(this, i, "key" + side + "TemporalEase"), e = k["ease_" + field], type = interpolationOf(this, k, field);
+      // (An ease from before the side was made linear or hold is none any more.)
+      if (e.length && type === "bezier") return e.slice(0, k.dimensions).map(function (v) { return readEase(v.speed, v.influence); });
+      var keys = keysOf(this);
       var a = side === "In" ? member(keys, i - 2) : k, b = side === "In" ? k : member(keys, i);
       var speeds = type === "linear" && a && b && a.interp_out !== "hold" && b.interp_in !== "hold"
-        ? segmentSpeeds(a, b, k.dimensions) : [];
+        ? segmentSpeeds(a, b, k.dimensions, propInfo(this).valueType) : [];
       var influence = type === "bezier" ? 100 / 3 : 100 / 6;
       return Array.from({length: k.dimensions}, function (_, d) {
         return readEase(speeds[d] || 0, influence);
@@ -1354,6 +1375,7 @@
    ["Roving", "roving", "roving"]].forEach(function (o) {
     Property.prototype["key" + o[0]] = function (i) { return keyData(this, i)[o[1]]; };
     Property.prototype["set" + o[0] + "AtKey"] = function (i, on) {
+      if (!/^Temporal/.test(o[0])) needsPath(this);
       var fields = {};
       fields[o[2]] = !!on;
       editKey(this, i, fields);
@@ -1367,6 +1389,7 @@
     };
   });
   Property.prototype.setSpatialTangentsAtKey = function (i, inTangent, outTangent) {
+    needsPath(this);
     var pad = function (t) { return [Number(t[0]) || 0, Number(t[1]) || 0, Number(t[2]) || 0]; };
     keyData(this, i);
     editKey(this, i, { spatial_in: pad(inTangent), spatial_out: pad(outTangent === undefined ? inTangent : outTangent) });
@@ -1456,10 +1479,16 @@
     return this._parent.property("ADBE Position_" + dimension);
   };
   Property.prototype.setTemporalEaseAtKey = function (i, incoming, outgoing) {
-    var dims = keyData(this, i).dimensions;
+    var dims = keyData(this, i, "setTemporalEaseAtKey").dimensions, info = propInfo(this);
     outgoing = outgoing === undefined ? incoming : outgoing;
-    if (incoming.length !== dims || outgoing.length !== dims) throw new RangeError("invalid number of ease dimensions");
-    editKey(this, i, { ease_in: incoming, ease_out: outgoing, interp_in: "bezier", interp_out: "bezier" });
+    if (!info.interpolates)
+      throw new Error("After Effects error: Can not set temporal ease. BEZIER interpolation required for ease, but not permitted for this property.");
+    [incoming, outgoing].forEach(function (eases, at) {
+      if (eases.length !== dims) g.__refuse("setTemporalEaseAtKey", at + 2, "Value array does not have " + dims + " elements.");
+    });
+    // What goes one way, along a path or between two colours, does not go back on it.
+    var ahead = function (e) { return { speed: info.spatial ? Math.max(0, e.speed) : e.speed, influence: e.influence }; };
+    editKey(this, i, { ease_in: Array.prototype.map.call(incoming, ahead), ease_out: Array.prototype.map.call(outgoing, ahead), interp_in: "bezier", interp_out: "bezier" });
   };
   var markersChosen = new Map();
   function markerProperty(owner) {
@@ -2095,7 +2124,10 @@
       canAddProperty: function (name) { return name === "ADBE Mask Atom" || name === "Mask"; },
       addProperty: function (name) {
         if (!masks.canAddProperty(name)) throw new Error("unknown mask type " + name);
-        var path = H("invoke", {id: "mask.create", params: {layer: layer._p, kind: "rect"} }).mask;
+        // As large as what the layer shows, 1 × 1 where that has no size of its own (AE 26.2.1).
+        var s = layer.source || (layer.nullLayer ? { width: 100, height: 100 } : null), w = s ? s.width : 1, h = s ? s.height : 1, none = [[0, 0], [0, 0], [0, 0], [0, 0]];
+        var path = H("invoke", { id: "mask.create", params: { layer: layer._p, kind: "path",
+          path: { vertices: [[0, 0], [0, h], [w, h], [w, 0]], in_tangents: none, out_tangents: none, closed: true } } }).mask;
         return mask(memberAt(rows(), path));
       }
     });
@@ -2589,6 +2621,12 @@
     return new AVLayer(path);
   };
 
+  // The place of the layer another one moves beside.
+  function besideOther(layer, other) {
+    if (other._p === layer._p) throw new Error("After Effects error: Can not move a layer before or after itself.");
+    return other.index;
+  }
+
   var layerSetter = function (field) {
     return function (v) { H("setLayer", { path: this._p, field: field, value: toHost(v) }); };
   };
@@ -2708,11 +2746,11 @@
     moveToBeginning: function () { H("moveLayer", { path: this._p, index: 0 }); },
     moveToEnd: function () { H("moveLayer", { path: this._p, index: 1e9 }); },
     moveBefore: function (other) {
-      var a = this.index, b = other.index;
+      var a = this.index, b = besideOther(this, other);
       H("moveLayer", { path: this._p, index: a < b ? b - 2 : b - 1 });
     },
     moveAfter: function (other) {
-      var a = this.index, b = other.index;
+      var a = this.index, b = besideOther(this, other);
       H("moveLayer", { path: this._p, index: a < b ? b - 1 : b });
     },
     _table: function () { return GROUPS[this._i().kind] || OTHER_GROUPS; },
@@ -2837,7 +2875,15 @@
     threeDLayer: { get: function () { return this._i().threeD; }, set: function (v) { layerSetter("threeD").call(this, !!v); } },
     adjustmentLayer: { get: function () { return this._i().adjustment; }, set: function (v) { layerSetter("adjustment").call(this, !!v); } },
     motionBlur: { get: function () { return this._i().motionBlur; }, set: function (v) { layerSetter("motionBlur").call(this, !!v); } },
-    collapseTransformation: { get: function () { return this._i().collapseTransformation; }, set: function (v) { layerSetter("collapseTransformation").call(this, !!v); } },
+    // Text and shapes are always drawn anew at their size (AE), and say so.
+    collapseTransformation: {
+      get: function () { return this instanceof TextLayer || this instanceof ShapeLayer || this._i().collapseTransformation; },
+      set: function (v) {
+        if (!this.canSetCollapseTransformation)
+          throw new Error("After Effects error: Can not set collapseTransformation on Layer \u201c" + this.name + "\u201d. Check layer.canSetCollapseTransformation before setting.");
+        layerSetter("collapseTransformation").call(this, !!v);
+      },
+    },
     audioEnabled: { get: function () { return this._i().audioEnabled; }, set: function (v) { layerSetter("audioEnabled").call(this, !!v); } },
     hasAudio: { get: function () { var s = this.source; return !!s && itemHasAudio(s); } },
     audioActive: { get: function () { return this.audioActiveAtTime(this.time); } },
@@ -3069,6 +3115,16 @@
     },
     get ocioConfigurationFile() { return H("projectSettings").ocioConfiguration; },
     set ocioConfigurationFile(v) { H("setProjectSettings", { ocioConfiguration: String(v) }); },
+    // What scripts keep in the project (XMP, `lib:AdobeXMPScript`).
+    // There is always a packet, and what is none does not become one.
+    get xmpPacket() {
+      return H("xmpPacket") || '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n' +
+        '   <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n      <rdf:Description rdf:about=""\n' +
+        '            xmlns:dc="http://purl.org/dc/elements/1.1/"\n            xmlns:xmp="http://ns.adobe.com/xap/1.0/">\n' +
+        '         <dc:format>application/vnd.adobe.aftereffects.project</dc:format>\n' +
+        '         <xmp:CreatorTool>BetterEffects</xmp:CreatorTool>\n      </rdf:Description>\n   </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>';
+    },
+    set xmpPacket(v) { H("setProjectSettings", { xmpPacket: /<rdf:RDF[\s>]/.test(String(v)) ? String(v) : "" }); },
     get workingSpace() { return H("projectSettings").workingSpace; },
     // One it does not know is None to AE too, without a word.
     set workingSpace(v) {
@@ -3247,12 +3303,69 @@
   g.BlendingMode = Object.freeze(modes);
   g.KeyframeInterpolationType = KeyframeInterpolationType;
   g.Item = Item;
-  g.BridgeTalk = {
-    appName: "aftereffects",
-    get appLocale() { return app.isoLanguage; },
-    appVersion: app.version,
-    appSpecifier: "aftereffects-" + parseInt(app.version, 10)
-  };
+  // Messages to other Adobe programs, for whom BAE is not there: each of them is one that is not
+  // installed, as they are to an After Effects that is alone (26.2.1). What a script sends to After
+  // Effects itself runs here, at once.
+  function BridgeTalk() {
+    this.sender = "";
+    this.target = "";
+    this.timeout = 0;
+    this.type = "ExtendScript";
+    this.body = "";
+    this.headers = {};
+  }
+  (function () {
+    function here(specifier) { return /^aftereffects(-|$)/i.test(String(specifier)); }
+    function answer(message, handler, type, body) {
+      if (typeof message[handler] !== "function") return;
+      var back = new BridgeTalk();
+      back.type = type;
+      back.sender = message.target;
+      back.target = BridgeTalk.appSpecifier;
+      back.body = String(body);
+      message[handler](back);
+    }
+    var methods = {
+      send: function (timeout) {
+        if (!here(this.target)) {
+          // (Only who waits for the answer hears why.)
+          if (timeout > 0) answer(this, "onError", "Error", "ERROR: TARGET COULD NOT BE LAUNCHED");
+          return false;
+        }
+        var result;
+        try { result = BridgeTalk.onReceive(this); } catch (e) { answer(this, "onError", "Error", e.message); return true; }
+        answer(this, "onResult", "Result", result === undefined ? "" : result);
+        return true;
+      },
+      sendResult: function () { return false; },
+      pump: function () { return false; },
+      toString: function () { return "[object BridgeTalk]"; }
+    };
+    for (var name in methods) Object.defineProperty(BridgeTalk.prototype, name, { value: methods[name], writable: true });
+    __lib.named(BridgeTalk.prototype, "BridgeTalk");
+    var own = {
+      appName: "aftereffects", appVersion: parseInt(app.version, 10) + ".0", appInfo: "", appInstance: "", appStatus: "IDLE"
+    };
+    own.appSpecifier = own.appName + "-" + own.appVersion;
+    for (name in own) Object.defineProperty(BridgeTalk, name, { value: own[name], enumerable: true });
+    Object.defineProperty(BridgeTalk, "appLocale", { get: function () { return app.isoLanguage; }, enumerable: true });
+    var calls = {
+      onReceive: function (message) { return (0, eval)(message.body); },
+      isRunning: here, isInstalled: here, launch: here,
+      getSpecifier: function (name) { return here(name) ? BridgeTalk.appSpecifier : null; },
+      getDisplayName: function (name) { return here(name) ? "Adobe After Effects" : null; },
+      getAppPath: function () { return ""; },
+      getTargets: function () { return []; },
+      getStatus: function (name) { return name === undefined || here(name) ? "IDLE" : "ISNOTINSTALLED"; },
+      ping: function (name) { return here(name) ? "" : "ISNOTINSTALLED"; },
+      bringToFront: function (name) { if (here(name)) app.activate(); },
+      loadAppScript: function () { return false; },
+      updateConnectorCache: function () {},
+      pump: function () { return false; }
+    };
+    for (name in calls) Object.defineProperty(BridgeTalk, name, { value: calls[name], writable: name === "onReceive", enumerable: name === "onReceive" });
+  })();
+  g.BridgeTalk = BridgeTalk;
   g.FolderItem = FolderItem;
   g.AVItem = AVItem;
   g.FootageItem = FootageItem;
@@ -3284,7 +3397,7 @@
     ShapeLayer: ShapeLayer, CameraLayer: CameraLayer, LightLayer: LightLayer, Property: Property,
     PropertyGroup: PropertyGroup, MaskPropertyGroup: MaskPropertyGroup, SolidSource: SolidSource, FileSource: FileSource,
     PlaceholderSource: PlaceholderSource, KeyframeEase: KeyframeEase, Shape: Shape, TextDocument: TextDocument,
-    MarkerValue: MarkerValue, Viewer: Viewer,
+    MarkerValue: MarkerValue, Viewer: Viewer, Layer: Layer,
   };
   for (var c in classes) __lib.named(classes[c].prototype, c);
   // Whether an object is still in the project. AE has two of them (26.2.1): `isValid` is

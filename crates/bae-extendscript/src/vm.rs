@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use crate::ast::{BinaryOp, UnaryOp};
+use crate::builtins::xml;
 use crate::compile::PropCache;
 use crate::compile::{Code, Op, Reg, Slot};
 use crate::heap::*;
@@ -101,6 +102,8 @@ pub struct Realm {
     /// `Function.prototype.call`: a call through it to a script function
     /// runs that function directly.
     pub function_call: Obj,
+    /// `XML` and `XMLList`: `instanceof` asks what kind an object is.
+    pub xml: [Obj; 2],
 }
 
 /// Atoms the VM uses itself.
@@ -340,6 +343,7 @@ impl Vm {
             date_proto,
             object_to_source: global,
             function_call: global,
+            xml: [global; 2],
             dollar: global,
             unit_value_ctor: global,
             unit_value_proto: global,
@@ -573,8 +577,11 @@ impl Vm {
     /// The class of an object as scripts see it: what the host named those of its own
     /// (`__lib.named`: `CompItem`, `Group`), else ECMAScript's.
     pub fn class_name(&self, o: Obj) -> String {
+        if let Kind::Xml(_) = self.heap.get(o).kind {
+            return "XML".into();
+        }
         match self.named_by_host(o) {
-            Some(name) => name.to_rust(),
+            Some((_, name)) => name.to_rust(),
             None => self.heap.get(o).class.name().into(),
         }
     }
@@ -590,19 +597,28 @@ impl Vm {
         (object.registered || !own).then_some(o)
     }
 
-    fn named_by_host(&self, o: Obj) -> Option<&Str> {
+    /// The host's class `o` is of: its prototype and its name.
+    fn named_by_host(&self, o: Obj) -> Option<(Obj, &Str)> {
         let mut from = self.first_registered(o);
         while let Some(at) = from {
-            let object = self.heap.get(at);
-            if object.registered
-                && let Some(Value::String(name)) =
-                    self.host_lib.members.get(&(at, self.names.class))
-            {
-                return Some(name);
+            if let Some(name) = self.host_class(at) {
+                return Some((at, name));
             }
-            from = object.proto;
+            from = self.heap.get(at).proto;
         }
         None
+    }
+
+    /// The name of the host's class with this prototype.
+    fn host_class(&self, prototype: Obj) -> Option<&Str> {
+        if !self.heap.get(prototype).registered {
+            return None;
+        }
+        let key = (prototype, self.names.class);
+        match self.host_lib.members.get(&key) {
+            Some(Value::String(name)) => Some(name),
+            _ => None,
+        }
     }
 
     pub fn type_of(&self, v: &Value) -> &'static str {
@@ -618,6 +634,7 @@ impl Vm {
                     "object"
                 }
                 Kind::Closure { .. } | Kind::Native { .. } | Kind::RegExp(_) => "function",
+                Kind::Xml(_) => "xml",
                 _ => "object",
             },
         }
@@ -664,6 +681,9 @@ impl Vm {
             return Ok(v.clone());
         };
         let o = *o;
+        if let Kind::Xml(x) = &self.heap.get(o).kind {
+            return Ok(str_value(&xml::text(x)));
+        }
         let order = if string_hint {
             [self.names.to_string, self.names.value_of]
         } else {
@@ -1017,6 +1037,10 @@ impl Vm {
     /// `__class__`, `reflect`, a function's `arity`), read when nothing
     /// along the prototype chain has the name.
     fn extra_property(&mut self, o: Obj, key: Key) -> Result<Value, Value> {
+        if let Kind::Xml(x) = &self.heap.get(o).kind {
+            let x = x.clone();
+            return Ok(xml::get(self, &x, key));
+        }
         let Key::Atom(a) = key else {
             return Ok(Value::Undefined);
         };
@@ -1077,6 +1101,9 @@ impl Vm {
             Kind::String(s) => {
                 out.extend((0..s.units.len()).map(|i| self.key_value(Key::Index(i as u32))));
             }
+            Kind::Xml(x) => {
+                out.extend((0..x.nodes.len()).map(|i| self.key_value(Key::Index(i as u32))));
+            }
             _ => {}
         }
         for (k, p) in object.props.iter() {
@@ -1132,6 +1159,9 @@ impl Vm {
     }
 
     pub fn has_property(&self, o: Obj, key: Key) -> bool {
+        if let Kind::Xml(x) = &self.heap.get(o).kind {
+            return xml::has(self, x, key);
+        }
         let mut cur = Some(o);
         while let Some(c) = cur {
             if self.get_own(c, key).is_some() {
@@ -1227,6 +1257,10 @@ impl Vm {
     fn put_plain(&mut self, o: Obj, key: Key, v: Value) -> Result<(), Value> {
         let length = self.names.length;
         let mut grew = 0;
+        if let Kind::Xml(x) = &self.heap.get(o).kind {
+            let x = x.clone();
+            return xml::put(self, &x, key, &v);
+        }
         let object = self.heap.get_mut(o);
         match (&mut object.kind, key) {
             (
@@ -1370,6 +1404,9 @@ impl Vm {
     }
 
     pub fn delete(&mut self, o: Obj, key: Key) -> bool {
+        if let Kind::Xml(x) = &self.heap.get(o).kind {
+            return xml::delete(self, x, key);
+        }
         let object = self.heap.get_mut(o);
         if let (Kind::Array { elems, .. }, Key::Index(i)) = (&mut object.kind, key)
             && (i as usize) < elems.len()
@@ -1408,6 +1445,9 @@ impl Vm {
                         own.push((Key::Index(i as u32), true));
                     }
                 }
+                Kind::Xml(x) => {
+                    own.extend((0..x.nodes.len()).map(|i| (Key::Index(i as u32), true)));
+                }
                 _ => {}
             }
             for (k, p) in object.props.iter() {
@@ -1431,6 +1471,11 @@ impl Vm {
     pub fn add(&mut self, a: &Value, b: &Value) -> Result<Value, Value> {
         if let (Value::Number(x), Value::Number(y)) = (a, b) {
             return Ok(Value::Number(x + y));
+        }
+        if let (Value::Object(_), Value::Object(_)) = (a, b)
+            && let (Some(x), Some(y)) = (xml::of(self, a), xml::of(self, b))
+        {
+            return Ok(xml::add(self, &x, &y));
         }
         let pa = self.to_primitive(a, self.is_date(a))?;
         let pb = self.to_primitive(b, self.is_date(b))?;
@@ -1462,7 +1507,14 @@ impl Vm {
         use Value::*;
         Ok(match (a, b) {
             (Undefined | Hole | Null, Undefined | Hole | Null) => true,
-            (Undefined | Hole | Null, _) | (_, Undefined | Hole | Null) => false,
+            // (An empty list of XML is as good as undefined.)
+            (Undefined | Hole | Null, v) | (v, Undefined | Hole | Null) => {
+                xml::of(self, v).is_some_and(|x| x.nodes.is_empty())
+            }
+            (Object(x), Object(y)) if x != y => match (xml::of(self, a), xml::of(self, b)) {
+                (Some(x), Some(y)) => xml::equal(&x, &y),
+                _ => false,
+            },
             (Number(x), String(_)) => *x == self.to_number(b)?,
             (String(_), Number(y)) => self.to_number(a)? == *y,
             (Bool(_), _) => {
@@ -1510,10 +1562,18 @@ impl Vm {
         let Value::Object(mut o) = v.clone() else {
             return Ok(false);
         };
+        if let Kind::Xml(_) = self.heap.get(o).kind {
+            return Ok(matches!(f, Value::Object(f) if self.realm.xml.contains(f)));
+        }
         let proto = self.get_value(f, Key::Atom(self.names.prototype))?;
         let Value::Object(proto) = proto else {
             return self.throw(ErrorKind::Type, "the function has no prototype object");
         };
+        // An object of the host's is of its own class only, whatever ours are derived from: in AE
+        // a text layer is no AVLayer and a mask no PropertyGroup.
+        if self.in_script() && self.host_class(proto).is_some() {
+            return Ok(self.named_by_host(o).is_some_and(|(own, _)| own == proto));
+        }
         while let Some(p) = self.heap.get(o).proto {
             if p == proto {
                 return Ok(true);
@@ -3196,6 +3256,19 @@ impl Vm {
                 self.stack[dst] = r?;
                 Ok(None)
             }
+            Kind::Xml(callee) if !construct => {
+                let callee = callee.clone();
+                self.reentry += 1;
+                let r = xml::call(self, &callee, &this, &args);
+                self.reentry -= 1;
+                match r {
+                    Some(r) => {
+                        self.stack[dst] = r?;
+                        Ok(None)
+                    }
+                    None => fail(self, f),
+                }
+            }
             _ if !construct => {
                 let called = Key::Atom(self.names.called);
                 let called = self.get(o, called)?;
@@ -3401,8 +3474,13 @@ impl Vm {
             Ok(c) => c,
             Err(e) => return self.throw(ErrorKind::Syntax, &e.message),
         };
-        let caller = self.frames.last().unwrap();
-        let (this, variables) = (caller.this.clone(), caller.variables);
+        self.run_in(code, self.frames.len() - 1)
+    }
+
+    /// Runs eval code in the scope of the frame `at`.
+    fn run_in(&mut self, code: Rc<Code>, at: usize) -> Result<Value, Value> {
+        let caller = &self.frames[at];
+        let (this, variables, scope) = (caller.this.clone(), caller.variables, caller.scope);
         // Declarations go to the caller's variable object.
         for a in &code.vars {
             if self.get_own(variables, Key::Atom(*a)).is_none() {
@@ -3437,6 +3515,24 @@ impl Vm {
             Err(message) => return self.throw(ErrorKind::Syntax, &message),
         };
         self.run_global(&script)
+    }
+
+    /// Runs a script file another script loads (`$.evalFile`): in the scope of the function that
+    /// does it, like `eval` (AE 26.2.1: it sees the function's variables, and what it declares is
+    /// the function's), else at global scope.
+    pub fn run_loaded(&mut self, script: &crate::ast::Script) -> Result<Value, Value> {
+        let caller = self.frames.iter().rposition(|f| !f.code.host);
+        let within = caller.filter(|at| {
+            let code = &self.frames[*at].code;
+            code.dynamic || code.is_eval
+        });
+        let Some(at) = within else {
+            return self.run_global(script);
+        };
+        match crate::compile::compile_eval(script, &mut self.atoms) {
+            Ok(code) => self.run_in(code, at),
+            Err(e) => self.throw(ErrorKind::Syntax, &e.message),
+        }
     }
 
     /// Runs a script at global scope from inside another (`$.evalFile`,

@@ -379,6 +379,7 @@ fn new_engine(bridge: Bridge, interrupt: Arc<AtomicBool>) -> Result<Engine, Stri
 
 /// An error as the QuickJS path words it: `TypeError at line 3: …`.
 fn describe(err: &ScriptError, stopped_after: Option<Duration>) -> String {
+    PLACE.set(place(err).filter(|_| stopped_after.is_none()));
     if let Some(limit) = stopped_after {
         return format!(
             "the script was stopped after {:.1} seconds",
@@ -394,6 +395,37 @@ fn describe(err: &ScriptError, stopped_after: Option<Duration>) -> String {
     } else {
         format!("{name}: {message}")
     }
+}
+
+thread_local! {
+    /// Where the last error of this thread was ([`crate::ScriptReport::error_at`]).
+    static PLACE: std::cell::Cell<Option<String>> = const { std::cell::Cell::new(None) };
+}
+
+/// Where the error was that ended this thread's last run, once.
+pub(crate) fn last_place() -> Option<String> {
+    PLACE.take()
+}
+
+/// The file's name, the line and what is in it. (Not of a JSXBIN script: its text is hidden on
+/// purpose.)
+fn place(err: &ScriptError) -> Option<String> {
+    const LONGEST: usize = 200;
+    if err.line == 0 || err.jsxbin {
+        return None;
+    }
+    let path = std::path::Path::new(&err.file);
+    let name = path.file_name()?.to_string_lossy();
+    let text = std::fs::read(path).ok()?;
+    let text = String::from_utf8_lossy(&text);
+    if crate::jsxbin::is_jsxbin(&text) {
+        return None;
+    }
+    // (AE's own line ends: a file of an old Mac has only returns.)
+    let lines = text.replace("\r\n", "\n").replace('\r', "\n");
+    let line = lines.lines().nth(err.line as usize - 1)?.trim();
+    let line: String = line.chars().take(LONGEST).collect();
+    Some(format!("{name}:{}: {line}", err.line))
 }
 
 /// The run's end: its result as JSON (objects give null, as the QuickJS

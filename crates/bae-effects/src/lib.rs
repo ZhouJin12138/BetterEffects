@@ -71,6 +71,10 @@ use bae_plugin::declarative::DeclarativeEffect;
 use bae_plugin::manifest::{ParamType, ShaderStyle};
 use bae_render::{Effect, EffectLibrary, EffectParams, GpuImage, IRect, RenderError};
 
+pub use bae_anim::shown_sets::{
+    ChannelRange as HueSaturationRange, GroupSliders, shown_by, stored_channels, stored_shown,
+    switch_stored_channel, with_stored,
+};
 pub use blur::Shape as BlurShape;
 pub use catalog::{BoxText, EffectInfo, Form, box_text, category_zh, layer_stage_id};
 pub use categories::color::ocio::{embed_color_file, ocio_menu};
@@ -81,104 +85,6 @@ pub use effects::color::colorama::{
     output_cycle as colorama_output_cycle, output_cycle_value as colorama_output_cycle_value,
 };
 pub use effects::color::curve_settings::{self as curves, CurveSettings};
-pub use effects::color::hue_saturation::ChannelRange as HueSaturationRange;
-
-/// Effects whose controls show one of several stored sets (AE's Hue/Saturation
-/// ranges, Levels' channels): the selector, the data and the shown parameters.
-pub fn stored_channels(match_name: &str) -> Option<(u32, u32, std::ops::RangeInclusive<u32>)> {
-    match match_name {
-        "ADBE HUE SATURATION" => Some((2, 3, 4..=6)),
-        "ADBE Easy Levels2" | "ADBE Easy Levels" => Some((1, 2, 3..=7)),
-        _ => None,
-    }
-}
-
-/// The values BAE's numbers in a [`stored_channels`] effect's data keep for
-/// slot `slot` (0-based), read at some time; `None` for AE's bytes or no
-/// data. While the data is keyframed they are what the controls show.
-pub fn stored_shown(match_name: &str, data: Option<&Value>, slot: usize) -> Option<Vec<f64>> {
-    if !matches!(data, Some(Value::FloatList(_))) {
-        return None;
-    }
-    match match_name {
-        "ADBE HUE SATURATION" => {
-            HueSaturationRange::from_value(data).map(|c| c.values[slot.min(6)].to_vec())
-        }
-        "ADBE Easy Levels2" | "ADBE Easy Levels" => {
-            Some(effects::color::levels::channels_in(data)[slot.min(4)].to_vec())
-        }
-        _ => None,
-    }
-}
-
-/// A [`stored_channels`] effect's data with slot `slot` (0-based) set to
-/// `shown`, as BAE's numbers.
-pub fn with_stored(
-    match_name: &str,
-    data: Option<&Value>,
-    slot: usize,
-    shown: &[f64],
-) -> Option<Value> {
-    match match_name {
-        "ADBE HUE SATURATION" => {
-            let mut c = HueSaturationRange::from_value(data).unwrap_or_default();
-            for (k, v) in shown.iter().take(3).enumerate() {
-                c.values[slot.min(6)][k] = *v;
-            }
-            Some(c.to_value())
-        }
-        "ADBE Easy Levels2" | "ADBE Easy Levels" => {
-            Some(effects::color::levels::with_channel(data, slot, shown))
-        }
-        _ => None,
-    }
-}
-
-/// The selector of a [`stored_channels`] effect going from `from` to `to`
-/// (1-based) while the controls show `shown`: the data to write (none while
-/// it is keyframed, as it keeps every slot; else numbers keeping `shown` for
-/// `from`), and the values to show for `to`.
-pub fn switch_stored_channel(
-    match_name: &str,
-    data: Option<&Value>,
-    keyed: bool,
-    from: usize,
-    shown: &[f64],
-    to: usize,
-) -> Option<(Option<Value>, Vec<f64>)> {
-    let (from, to) = (from.max(1) - 1, to.max(1) - 1);
-    if keyed && let Some(values) = stored_shown(match_name, data, to) {
-        return Some((None, values));
-    }
-    let data = with_stored(match_name, data, from, shown)?;
-    let values = stored_shown(match_name, Some(&data), to)?;
-    Some((Some(data), values))
-}
-
-/// Selective Color's four sliders on top: they show the colour group its menu
-/// selects, and Details has every group's. A slider that is set stands for its
-/// group (as earlier versions kept it); with all four at 0 Details counts.
-#[derive(Clone, Copy, Debug)]
-pub struct GroupSliders;
-
-impl GroupSliders {
-    /// The menu of colour groups.
-    pub const MENU: u32 = 2;
-    /// The sliders on top.
-    pub const SLIDERS: [u32; 4] = [3, 4, 5, 6];
-
-    /// Those of effect `match_name`, if it has any.
-    pub fn of(match_name: &str) -> Option<Self> {
-        (match_name == "ADBE SelectiveColor").then_some(Self)
-    }
-
-    /// The parameters in Details the sliders show with item `group` (from 1)
-    /// of the menu.
-    pub fn details(self, group: f64) -> [u32; 4] {
-        let first = 9 + 6 * ((group as u32).clamp(1, 9) - 1);
-        [0, 1, 2, 3].map(|k| first + k)
-    }
-}
 
 /// Parameters of an effect as AE keeps what BAE keeps another way, for an AE
 /// project; `value`: what the effect has of a parameter, unkeyed.

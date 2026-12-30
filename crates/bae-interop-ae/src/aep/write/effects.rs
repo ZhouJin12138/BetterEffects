@@ -840,6 +840,21 @@ impl Chunks {
         // written as a name of its own: AE 26.2.1 in Chinese turns off
         // `effect("Slider Control")(1)` when it shows 滑块控制.
         let name = name(effect);
+        // One may call it as BAE shows it in Chinese, whose project has the English name.
+        let shown = (!defs.is_quoted(name))
+            .then(|| {
+                let names = defs.default_names(mn);
+                let number = names.iter().find_map(|kind| {
+                    let number = name.strip_prefix(kind.as_str())?;
+                    let digits = number.strip_prefix(' ').unwrap_or(number);
+                    let second = digits.len() < number.len() && digits.parse::<u32>().is_ok();
+                    (number.is_empty() || second).then_some(number)
+                })?;
+                let mut shown = names.iter().map(|kind| format!("{kind}{number}"));
+                shown.find(|n| defs.is_quoted(n))
+            })
+            .flatten();
+        let name = shown.as_deref().unwrap_or(name);
         let renamed = defs.is_quoted(name)
             || def.as_ref().is_none_or(|d| d.name != name)
                 && !defs.default_names(mn).iter().any(|n| n == name);

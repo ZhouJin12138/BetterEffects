@@ -26,7 +26,7 @@ impl ScriptApplication for Echo {
     fn call(&self, _: &RunScope, _: &Stage, operation: &str, args: &Json) -> Result<Json, String> {
         let mut sent = self.0.lock().unwrap();
         match operation {
-            "socketOpen" => Ok(json!(7)),
+            "socketOpen" => Ok(json!({"id": 7, "host": args["address"]})),
             "socketWrite" => {
                 sent.push(args["text"].as_str().unwrap().to_owned());
                 Ok(json!(true))
@@ -266,6 +266,35 @@ fn a_script_draws_its_controls() {
     let clicked = desk.run(json!({"window": window.id, "event": event}));
     assert_eq!(clicked.alerts, ["mousedown12,7,mouseup true"]);
     assert_eq!(desk.control("button")["draw"].as_array().unwrap().len(), 3);
+}
+
+/// A curve editor's handle: held, it follows the pointer, also beside its control, and lets go.
+#[test]
+fn a_handle_follows_the_pointer_until_it_is_let_go() {
+    let source = r#"var w = new Window("palette", "T"), g = w.add("group"), said = [], held = false; g.preferredSize = [120, 40];
+        g.addEventListener("mousedown", function (e) { held = true; });
+        g.addEventListener("mousemove", function (e) { said.push((held ? "drag " : "over ") + e.clientX + "," + e.clientY); });
+        g.addEventListener("mouseup", function (e) { held = false; alert(said.join("; ") + "; up " + e.clientX + "," + e.clientY); });
+        w.show();"#;
+    let mut desk = Desk::new(false);
+    let opened = desk.run(json!({"source": source, "interactive": true}));
+    assert_eq!(opened.error, None);
+    let group = desk.control("group");
+    let listens = ["hover", "presses", "moves"].map(|of| group[of] == true);
+    assert_eq!(listens, [false, true, true]);
+    let id = group["id"].clone();
+    for (kind, at) in [
+        ("mousemove", json!([5, 6])),
+        ("mousedown", json!([5, 6])),
+        ("mousemove", json!([40, 9])),
+        ("mousemove", json!([-20, -8])),
+    ] {
+        desk.event(&id, kind, at);
+    }
+    let window = desk.windows.windows().remove(0);
+    let up = json!({"id": id, "kind": "mouseup", "value": [-21, -8]});
+    let last = desk.run(json!({"window": window.id, "event": up}));
+    assert_eq!(last.alerts, ["over 5,6; drag 40,9; drag -20,-8; up -21,-8"]);
 }
 
 /// The keys, the focus, lists with columns, and `onClose`, which can keep the window.

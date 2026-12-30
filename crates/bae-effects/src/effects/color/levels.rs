@@ -15,55 +15,12 @@ use crate::catalog::DefBuilder;
 use crate::gpu::UniformWriter;
 use crate::params::Params;
 use crate::target::{EffectTarget, TargetEffect};
+pub(crate) use bae_anim::shown_sets::LEVELS as DEFAULT;
+use bae_anim::shown_sets::{channels_in, numbers};
 use bae_model::{EffectDef, ParamKind, Value};
 use bae_render::{Effect, EffectParams, EncodeContext, GpuImage, IRect, RenderEffect, RenderError};
 
 pub(super) const UNIFORM_BYTES: usize = 16 + 10 * 16 + 16;
-
-pub(crate) const DEFAULT: [f64; 5] = [0.0, 1.0, 1.0, 0.0, 1.0];
-/// Where the channels' settings start in the Histogram data.
-const FIRST: usize = 8;
-
-/// The five channels' settings (RGB, Red, Green, Blue, Alpha) in AE's
-/// Histogram data; defaults where there is none.
-pub fn channels(data: Option<&[u8]>) -> [[f64; 5]; 5] {
-    std::array::from_fn(|c| {
-        std::array::from_fn(|i| {
-            let at = FIRST + c * 20 + i * 4;
-            data.and_then(|d| d.get(at..at + 4))
-                .map_or(DEFAULT[i], |b| {
-                    f64::from(f32::from_be_bytes([b[0], b[1], b[2], b[3]]))
-                })
-        })
-    })
-}
-
-/// The five channels' settings in an instance's data: BAE's 25 numbers or
-/// AE's bytes; defaults where there is none.
-pub fn channels_in(data: Option<&Value>) -> [[f64; 5]; 5] {
-    match data {
-        Some(Value::FloatList(v)) => std::array::from_fn(|c| {
-            std::array::from_fn(|i| v.get(c * 5 + i).copied().unwrap_or(DEFAULT[i]))
-        }),
-        Some(Value::Bytes(b)) => channels(Some(b)),
-        _ => channels(None),
-    }
-}
-
-/// Data as BAE keeps it (25 numbers) for these settings.
-pub fn numbers(c: &[[f64; 5]; 5]) -> Value {
-    Value::FloatList(c.iter().flatten().copied().collect())
-}
-
-/// `data` (numbers, AE's bytes or none) as numbers with `values` as channel
-/// `c`'s settings.
-pub fn with_channel(data: Option<&Value>, c: usize, values: &[f64]) -> Value {
-    let mut all = channels_in(data);
-    for (i, v) in values.iter().take(5).enumerate() {
-        all[c.min(4)][i] = *v;
-    }
-    numbers(&all)
-}
 
 #[derive(Debug)]
 pub(crate) struct Levels(pub EffectDef);
@@ -210,31 +167,5 @@ impl Levels {
         }
         super::dispatch(target, "levels", &u, &[&input], &out, roi.size())?;
         Ok(out)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_channel_is_written_where_it_is_read() {
-        let data = with_channel(None, 1, &[0.0, 0.6, 1.0, 0.0, 1.0]);
-        let c = channels_in(Some(&data));
-        assert_eq!(c[1], [0.0, 0.6, 1.0, 0.0, 1.0]);
-        assert_eq!(c[0], DEFAULT);
-        // AE's bytes become numbers on the first edit.
-        let mut bytes = vec![0u8; FIRST + 100];
-        for (k, v) in [0.0f32, 0.5, 1.0, 0.0, 1.0]
-            .iter()
-            .cycle()
-            .take(25)
-            .enumerate()
-        {
-            bytes[FIRST + 4 * k..FIRST + 4 * k + 4].copy_from_slice(&v.to_be_bytes());
-        }
-        let edited = with_channel(Some(&Value::Bytes(bytes.into())), 4, &DEFAULT);
-        assert_eq!(channels_in(Some(&edited))[2], [0.0, 0.5, 1.0, 0.0, 1.0]);
-        assert_eq!(channels_in(Some(&edited))[4], DEFAULT);
     }
 }

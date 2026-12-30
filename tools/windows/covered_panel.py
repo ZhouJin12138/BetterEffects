@@ -16,7 +16,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bae_window import HOME_NEW_PROJECT, U, Bae, Results, click, until  # noqa: E402
-from extension_pages import make, where  # noqa: E402
+from extension_pages import RESIZE, make, where  # noqa: E402
 from panel_checks import unsigned  # noqa: E402
 from press_keys import press  # noqa: E402
 from use_mouse import Mouse  # noqa: E402
@@ -25,7 +25,7 @@ COLORS = {"green": (0, 255, 0), "blue": (0, 0, 255)}
 SIDE = 260
 PAGE = """<!doctype html><meta charset="utf-8"><style>html, body {{ margin: 0; height: 100%; background: rgb{color}; }}</style>
 <script>var n = 0, file = {file}; cep.fs.writeFile(file, "0");
-addEventListener("mousedown", function () {{ cep.fs.writeFile(file, String(++n)); }});</script>"""
+addEventListener("mousedown", function () {{ cep.fs.writeFile(file, String(++n)); }}); """ + RESIZE + "</script>"
 
 
 class Screen:

@@ -1,9 +1,9 @@
 use super::{Desktop, Result};
 use bae_app::Registry;
 use bae_script::{ScriptWindow, ScriptWindows};
-use bae_ui::files::{OpenRequest, SharedFilePicker};
+use bae_ui::files::SharedFilePicker;
 use bae_ui::{
-    ActionHandler, ActionInfo, Invocation, MenuContext, MenuItemSpec, PanelContext, PanelKind, tr,
+    ActionHandler, ActionInfo, Invocation, MenuContext, MenuItemSpec, PanelContext, PanelKind,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -190,23 +190,12 @@ impl Actions {
                     .finish_later(w.id, move || sockets.call(None, &op, &args))?;
                 Ok(None)
             }
-            Some("folder") => {
-                let picker = cx
-                    .resources
-                    .get::<SharedFilePicker>()
-                    .ok_or("file picker unavailable")?;
-                let title = args["title"].as_str().unwrap_or(tr("Select a folder"));
-                Ok(Some(json!(picker.0.pick_folder(title))))
-            }
-            Some("pickFile") => {
-                let request = OpenRequest {
-                    title: args["title"].as_str().unwrap_or(tr("Open")).into(),
-                    ..Default::default()
-                };
-                Ok(Some(json!(
-                    SharedFilePicker::open(cx.resources, &request)
-                        .into_iter()
-                        .next()
+            Some(op @ ("folder" | "pickFile" | "saveFile")) => {
+                let picker = cx.resources.get::<SharedFilePicker>();
+                Ok(Some(super::pick(
+                    picker.ok_or("file picker unavailable")?,
+                    op,
+                    args,
                 )))
             }
             Some("menu") => {

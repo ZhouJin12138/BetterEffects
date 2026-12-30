@@ -106,6 +106,14 @@ impl bae_anim::EffectParams for ParamNames {
         def.param(id).map(|p| p.name.clone())
     }
 
+    fn default_name(&self, match_name: &str, shown: &str) -> Option<String> {
+        let def = self.0.def(match_name)?;
+        let info = self.0.info(match_name);
+        (info.is_some_and(|i| i.name_zh == shown)
+            || bae_i18n::translation(&def.name) == Some(shown))
+        .then(|| def.name.clone())
+    }
+
     fn count(&self, match_name: &str) -> Option<usize> {
         Some(ae_params(&*self.0.def(match_name)?).count())
     }

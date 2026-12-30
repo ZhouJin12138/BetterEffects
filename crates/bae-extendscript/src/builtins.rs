@@ -18,6 +18,7 @@ mod regexp;
 mod source;
 mod unit_value;
 mod vector;
+pub mod xml;
 
 pub(crate) use dollar::{dollar_property, find_file, run_file};
 pub(crate) use host_lib::{HostLib, MapData};
@@ -78,6 +79,7 @@ pub fn install(vm: &mut Vm) {
     function(vm);
     array(vm);
     vector::install(vm);
+    xml::install(vm);
     string(vm);
     regexp::install(vm);
     date::install(vm);

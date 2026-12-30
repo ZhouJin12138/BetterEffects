@@ -39,6 +39,7 @@ use crate::commands::{SetAssetFiles, write_stored_file};
 use crate::container::{ASSETS_DIR, PackageReader};
 use crate::error::{PackageError, io_err};
 use crate::fonts::{self, Embedding, FONTS_DIR, FontFinder, installed_font_finder};
+use crate::packet;
 use crate::report::{
     AssetReport, AssetStatus, FontReport, FontStatus, PackageReport, PackageStats, ReportKind,
     TrimReport, Warning, WarningCode,
@@ -1225,6 +1226,12 @@ fn drop_paths(tree: &mut PrimTree, file_name: &dyn Fn(&str) -> Option<String>) {
         {
             // From where the project was; not from where the package goes.
             attr.value = None;
+        }
+        if name == packet::PACKET
+            && let Some(Value::String(text)) = &attr.value
+        {
+            attr.value = packet::without_people(text, file_name).map(Value::String);
+            continue;
         }
         attr.value.iter_mut().for_each(short);
         attr.keyframes

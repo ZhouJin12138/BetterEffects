@@ -20,6 +20,12 @@ pub(crate) fn host_js() -> &'static str {
     TEXT.get_or_init(|| inflate(include_bytes!(concat!(env!("OUT_DIR"), "/host.js.deflate"))))
 }
 
+/// Adobe's XMP library for scripts (`xmp.js`), which one asks for with `ExternalObject`.
+pub(crate) fn xmp_js() -> &'static str {
+    static TEXT: OnceLock<String> = OnceLock::new();
+    TEXT.get_or_init(|| inflate(include_bytes!(concat!(env!("OUT_DIR"), "/xmp.js.deflate"))))
+}
+
 /// A script `build.rs` deflated into `$OUT_DIR`, inflated (once per caller's
 /// `OnceLock`).
 fn inflate(deflated: &[u8]) -> String {
@@ -32,12 +38,13 @@ fn inflate(deflated: &[u8]) -> String {
 }
 
 /// Before [`host_js`] in the host module: `__lib.indexed` (the native
-/// engine's 1-based collections) as a Proxy, and `__lib.named` (the class of
-/// the objects with a prototype).
+/// engine's 1-based collections) as a Proxy, `__lib.run` (more host code) and
+/// `__lib.named` (the class of the objects with a prototype).
 const PRELUDE_HEAD: &str = concat!(
     "var __lib = { indexed: function (base, at) { return new Proxy(base, { get: function (t, k) {",
     " return typeof k === 'string' && /^[0-9]+$/.test(k) ? at(Number(k)) : t[k]; } }); },\n",
     " missing: function () {},\n",
+    " run: function (source) { (0, eval)(source); },\n",
     " named: function (prototype, name) {",
     " Object.defineProperty(prototype, Symbol.toStringTag, { configurable: true, value: name }); } };\n",
 );

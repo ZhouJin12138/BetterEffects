@@ -40,6 +40,26 @@ pub fn translucent_window(ctx: &egui::Context) -> Option<ViewportId> {
         .flatten()
 }
 
+/// Tells the dock how many pixels a unit of the desktop is, in which it is
+/// given the places of windows, screens and the pointer, where the windows'
+/// own points are not that (Windows: each window has its screen's scale).
+/// `None`: a window's points are the desktop's (macOS).
+pub fn set_desktop_unit(ctx: &egui::Context, pixels: Option<f32>) {
+    ctx.data_mut(|d| d.insert_temp(unit_id(), pixels));
+}
+
+/// How long a point of `window` is on the desktop.
+pub(super) fn point_on_desktop(ctx: &egui::Context, window: ViewportId) -> f32 {
+    match ctx.data(|d| d.get_temp::<Option<f32>>(unit_id())).flatten() {
+        Some(unit) => ctx.input_for(window, |i| i.pixels_per_point()) / unit,
+        None => 1.0,
+    }
+}
+
+fn unit_id() -> Id {
+    Id::new("bae-dock-desktop-unit")
+}
+
 fn pointer_id() -> Id {
     Id::new("bae-dock-screen-pointer")
 }
@@ -117,7 +137,10 @@ impl Dock {
         let os: Option<ScreenPointer> = ctx.data(|d| d.get_temp(pointer_id()));
         let (screen, down) = match (os, local) {
             (Some(p), _) => (p.pos, p.down),
-            (None, Some(local)) => (local + origin.to_vec2(), down),
+            (None, Some(local)) => {
+                let local = local.to_vec2() * point_on_desktop(ctx, source);
+                (origin + local, down)
+            }
             (None, None) => return,
         };
         let released = released || (self.native.was_down && !down);
@@ -133,7 +156,7 @@ impl Dock {
         }
         let drag = self.drag.clone().unwrap_or(drag);
         if let Some(w) = drag.window {
-            let corner = screen - w.grab;
+            let corner = screen - w.grab * point_on_desktop(ctx, self.viewport_id(w.window));
             if let Some(f) = self
                 .layout
                 .floating
@@ -208,7 +231,8 @@ impl Dock {
         let origin = ui
             .input(|i| i.viewport().inner_rect)
             .map_or(Pos2::ZERO, |r| r.min);
-        let local = pointer.screen - origin.to_vec2();
+        let point = point_on_desktop(ui.ctx(), ui.ctx().viewport_id());
+        let local = ((pointer.screen - origin) / point).to_pos2();
         let Some((landing, paint)) = self.drop_in(ui.ctx(), &drag, tree, area, local) else {
             return;
         };

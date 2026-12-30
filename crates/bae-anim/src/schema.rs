@@ -173,12 +173,31 @@ pub fn default_value(prim_type: &PrimType, attr: &str) -> Option<Value> {
         .to_value()
 }
 
+/// Whether two or three numbers of `attr` are a place, which AE moves along a path
+/// (`TwoD_SPATIAL`, `ThreeD_SPATIAL`; 26.2.1): an effect's points, where shapes, gradients,
+/// repeaters, puppet pins and text animators are. (A colour or a number is none.)
+pub fn is_place(attr: &str) -> bool {
+    attr.starts_with(effect::PARAM_PREFIX)
+        || matches!(
+            attr,
+            "position"
+                | "start_point"
+                | "end_point"
+                | "repeater:anchor_point"
+                | "repeater:position"
+                | "wiggle_transform:anchor_point"
+                | "wiggle_transform:position"
+                | "animator:anchor_point"
+                | "animator:position"
+        )
+}
+
 /// Whether an attribute's keyframes interpolate along a spatial path (one ease for
 /// the distance travelled, AE `TwoD_SPATIAL` / `ThreeD_SPATIAL`).
 ///
-/// Layer Anchor Point, Position and Point of Interest are spatial; so is any other
-/// `vec2`/`vec3` attribute whose keyframes carry spatial tangents (AE exports tangents
-/// only for spatial properties, e.g. point effect parameters, shape positions).
+/// Layer Anchor Point, Position and Point of Interest are spatial, and so is every other
+/// place ([`is_place`]) unless its keyframes were eased dimension by dimension (BAE up to
+/// 0.2.11 did that): those stay as they were drawn.
 ///
 /// Orientation takes the shortest turn from key to key.
 pub fn curve_kind(attr: &str, spec: &AttrSpec) -> CurveKind {
@@ -193,7 +212,17 @@ pub fn curve_kind(attr: &str, spec: &AttrSpec) -> CurveKind {
         let mut keys = spec.keyframes.values();
         keys.any(|k| k.spatial_in.is_some() || k.spatial_out.is_some())
     };
-    if known || tangents() {
+    let place = || {
+        let value = spec.keyframes.values().next().map(|k| &k.value);
+        let apart = |k: &bae_model::Keyframe| k.ease_in.len() > 1 || k.ease_out.len() > 1;
+        is_place(attr)
+            && matches!(
+                value.or(spec.value.as_ref()),
+                Some(Value::Vec2(_) | Value::Vec3(_))
+            )
+            && !spec.keyframes.values().any(apart)
+    };
+    if known || tangents() || place() {
         CurveKind::Spatial
     } else {
         CurveKind::PerDimension

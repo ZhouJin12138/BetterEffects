@@ -74,10 +74,18 @@ pub fn open_action(extension: &Extension) -> &'static str {
     }
 }
 
-/// Window ▸ Extensions' Open Panel parameters for the panel of `extension`:
-/// the first time it floats at the manifest's size, as in AE.
+/// How large the page of a panel is the first time it opens, floating: AE 26.2.1 gives every
+/// panel this much, whatever Size its manifest has.
+const FIRST_SIZE: [u32; 2] = [636, 453];
+
+/// Window ▸ Extensions' Open Panel parameters for the panel of `extension`: how large it floats
+/// the first time ([`FIRST_SIZE`]; other windows at the manifest's size).
 pub fn open_params(key: &str, extension: &Extension) -> serde_json::Value {
-    match extension.size {
+    let size = match extension.kind {
+        UiKind::Panel => Some(FIRST_SIZE),
+        _ => extension.size,
+    };
+    match size {
         Some([w, h]) => json!({ "id": key, "float": [w, h] }),
         None => json!({ "id": key }),
     }
@@ -1386,6 +1394,32 @@ fn percent_decode(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// AE 26.2.1: a panel of 420 × 300 and one of 900 × 600 both open with a page of 636 × 453.
+    #[test]
+    fn panels_open_at_one_size_the_first_time() {
+        let of = |kind: &str, size: &str| {
+            let text = format!(
+                r#"<ExtensionManifest ExtensionBundleId="a"><ExtensionList><Extension Id="a.b"/></ExtensionList>
+                <DispatchInfoList><Extension Id="a.b"><DispatchInfo><Resources><MainPath>./i.html</MainPath></Resources>
+                <UI><Type>{kind}</Type><Menu>B</Menu><Geometry>{size}</Geometry></UI></DispatchInfo></Extension></DispatchInfoList>
+                </ExtensionManifest>"#
+            );
+            let bundle = bae_cep::manifest::parse(
+                std::path::Path::new("/a"),
+                &text,
+                &HashMap::new(),
+                "AEFT",
+            )
+            .unwrap();
+            open_params("k", &bundle.extensions[0])["float"].clone()
+        };
+        let sized = |w: u32, h: u32| format!("<Size><Width>{w}</Width><Height>{h}</Height></Size>");
+        for size in [sized(420, 300), sized(900, 600), String::new()] {
+            assert_eq!(of("Panel", &size), json!([636, 453]), "{size}");
+        }
+        assert_eq!(of("Modeless", &sized(512, 256)), json!([512, 256]));
+    }
 
     #[test]
     fn a_page_keeps_what_nothing_lies_over() {

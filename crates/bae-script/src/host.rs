@@ -358,7 +358,8 @@ fn asset(v: &PrimView<'_>) -> Json {
     let num = |a: &str| query::static_value(v, a).and_then(|x| x.as_f64());
     let duration = bae_model::asset::item_duration(v).map_or(0.0, secs);
     let rate = match query::static_value(v, "frame_rate") {
-        Some(Value::FrameRate(r)) if r.num > 0 && r.den > 0 => r.as_f64(),
+        // (Solids and stills have none: AE.)
+        Some(Value::FrameRate(r)) if duration > 0.0 && r.num > 0 && r.den > 0 => r.as_f64(),
         _ => 0.0,
     };
     let kind = query::static_value(v, "kind").and_then(|k| k.as_str().map(str::to_owned));
@@ -914,6 +915,8 @@ impl RunState<'_, '_, '_> {
     /// evaluated again (rounds: a sampled layer's own expressions may sample
     /// too); without the app, samples read as transparent black.
     fn evaluate(&mut self, path: &PrimPath, attr: &str, t: f64) -> Result<Option<Value>, String> {
+        let shown = self.shown_by(path, attr);
+        let attr = shown.as_deref().unwrap_or(attr);
         self.catch_up();
         let samples = self.image_samples();
         let comp = query::owning_comp(self.stage(), path);
@@ -983,8 +986,29 @@ impl RunState<'_, '_, '_> {
         self.evaluated = self.seen.changes.len();
     }
 
+    /// The attribute whose value a slider shows that has none of its own
+    /// ([`bae_anim::shown_sets::shown_by`]).
+    fn shown_by(&self, path: &PrimPath, attr: &str) -> Option<String> {
+        let id = bae_model::effect::param_id(attr)?;
+        if !bae_anim::shown_sets::GroupSliders::SLIDERS.contains(&id) {
+            return None;
+        }
+        let stage = self.stage();
+        let effect = stage.prim(path)?;
+        let match_name = effect.value("match_name")?.as_str()?;
+        let now = |id| query::sample_attr(stage, path, &param_attr(id), Time::ZERO)?.as_f64();
+        let varies = |id| {
+            let spec = query::attr_spec(stage, path, &param_attr(id));
+            spec.is_some_and(|s| s.is_animated() || s.expression.is_some())
+        };
+        let by = bae_anim::shown_sets::shown_by(match_name, id, &now, &varies);
+        (by != id).then(|| param_attr(by))
+    }
+
     /// The value of `attr` at comp time `t` (keyframes, no expressions).
     fn sample(&self, path: &PrimPath, attr: &str, t: f64) -> Option<Value> {
+        let shown = self.shown_by(path, attr);
+        let attr = shown.as_deref().unwrap_or(attr);
         let kt = self.key_time(path, t);
         query::sample_attr(self.stage(), path, attr, kt).or_else(|| self.effect_default(path, attr))
     }
@@ -1053,9 +1077,12 @@ impl RunState<'_, '_, '_> {
             .selected_props
             .iter()
             .any(|(p, a)| p == path && a == attr);
-        let spatial = spec.is_some_and(|s| {
-            bae_anim::schema::curve_kind(attr, s) != bae_anim::CurveKind::PerDimension
-        });
+        // (A place is one without a keyframe, too.)
+        let place = bae_anim::schema::is_place(attr) && spec.is_none_or(|s| !s.is_animated());
+        let spatial = place
+            || spec.is_some_and(|s| {
+                bae_anim::schema::curve_kind(attr, s) != bae_anim::CurveKind::PerDimension
+            });
         // AE's PropertyValueType, and whether values interpolate (else only
         // Hold keyframes are valid).
         let sampled = query::sample_attr(stage, path, attr, Time::ZERO).or_else(|| {
@@ -1079,7 +1106,8 @@ impl RunState<'_, '_, '_> {
         };
         let mut info = json!({
             "selected": selected,
-            "spatial": spatial,
+            // (AE says so of colours and paths, too.)
+            "spatial": value_type.ends_with("_SPATIAL") || matches!(value_type, "COLOR" | "SHAPE"),
             "valueType": value_type,
             "interpolates": interpolates,
             "expression": expr.map_or("", |e| e.source.as_str()),
@@ -1201,9 +1229,11 @@ impl RunState<'_, '_, '_> {
             }
         } else {
             let template = self.sample(&path, &attr, t);
-            // (The depth of a Scale of two numbers is 100 %, AE.)
-            let deep = match value.as_array().map(Vec::as_slice) {
-                Some([x, y]) if attr == "transform:scale" => Some(json!([x, y, 100])),
+            // (The depth of a layer's Scale of two numbers is 100 %, AE. A shape group's has none.)
+            let deep = match (value.as_array().map(Vec::as_slice), &template) {
+                (Some([x, y]), Some(Value::Vec3(_))) if attr == "transform:scale" => {
+                    Some(json!([x, y, 100]))
+                }
                 _ => None,
             };
             let value = deep.as_ref().unwrap_or(value);
@@ -1993,7 +2023,7 @@ fn answer(s: &mut RunState<'_, '_, '_>, method: &str, args: &Json) -> R {
             let desktop = s.application.ok_or("application services are unavailable for this script")?;
             let op = string(args, "op")?;
             match op.as_str() {
-                "folder" | "pickFile" => desktop.call(&s.scope, s.stage(), &op, &args["args"]),
+                "folder" | "pickFile" | "saveFile" => desktop.call(&s.scope, s.stage(), &op, &args["args"]),
                 // Menu commands, Save and Render need the app's window: they
                 // run right after this run of the session.
                 "menu" | "save" | "render" => {
@@ -2210,6 +2240,7 @@ fn answer(s: &mut RunState<'_, '_, '_>, method: &str, args: &Json) -> R {
                     "time_display": args["timeDisplay"].as_str(),
                     "expression_engine": args["expressionEngine"].as_str(),
                     "gpu_acceleration": args["gpu"].as_bool(),
+                    "xmp_packet": args["xmpPacket"].as_str(),
                 }),
             )
         }
@@ -2248,6 +2279,8 @@ fn answer(s: &mut RunState<'_, '_, '_>, method: &str, args: &Json) -> R {
             let has = lists.has_audio(stage, &item, &now, &mut Default::default());
             has.map(Json::Bool)
         }
+        "xmpLibrary" => Ok(json!(crate::engine::xmp_js())),
+        "xmpPacket" => Ok(json!(bae_motion::project_settings::xmp_packet(s.stage()))),
         // `app.project.bitsPerChannel` …
         "projectSettings" => {
             let project = PrimPath::new(bae_motion::project_settings::PROJECT).expect("valid");

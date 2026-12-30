@@ -849,7 +849,7 @@
   - Solid layers: a mask on a solid is the standard way to draw a soft shape. Solids are raster layers, so the mask is rasterised at the solid's pixel size and its edge softens when the solid is scaled above 100 % (AE 26.2.1, #1148).
   - Precomp layers: masks apply to the nested comp's rendered frame; with Collapse Transformations on, a closed mask forces the nested layers to be flattened first (Collapse Transformations section). Such a pre-comp has no frame: a mask reaching beyond its size shows the layers there too, and its feather is whole there (AE 26.2.1, #1148).
   - 3D layers: masks are in the layer's own plane and are projected with it.
-  - Camera, light and audio-only layers cannot have masks (no pixels). Null objects: UNVERIFIED whether AE allows masks on them; they would have no visible effect (a null is never rendered).
+  - Camera, light and audio-only layers cannot have masks (no pixels). Null objects take masks (AE 26.2.1: `addProperty("ADBE Mask Atom")` gives “Mask 1”, 100 × 100 as the null is); they have no visible effect (a null is never rendered). BAE: scripts and commands can; its shape tools make a shape layer instead.
 - **Priority:** P0
 - **Owner:** bae-render (+ bae-text, bae-vector)
 - **Notes:** Effects that read a mask path (Stroke, Fill, Path Text, Vegas...) are specified in effects.md; text "Path Options" in text.md.

@@ -312,6 +312,7 @@ impl eframe::App for App {
                 widgets::WorkspaceEvent::Reset => self.dock.set_layout(Layout {
                     root: default_layout(),
                     floating: Vec::new(),
+                    closed: Vec::new(),
                 }),
                 _ => {}
             }
@@ -362,6 +363,7 @@ fn main() -> eframe::Result {
         .unwrap_or(Layout {
             root: default_layout(),
             floating: Vec::new(),
+            closed: Vec::new(),
         });
     let options = eframe::NativeOptions {
         viewport: titlebar::viewport_builder("BAE").with_inner_size([1728.0, 1000.0]),

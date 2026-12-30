@@ -641,7 +641,8 @@ Property.prototype = {
   },
   valueOf: function () { return this.value; },
   get velocity() { return this.velocityAtTime(__now); },
-  speedAtTime: function (t) { return length(this.velocityAtTime(t)); },
+  // (Of one number AE gives the velocity itself, below 0 while it falls: 26.2.1.)
+  speedAtTime: function (t) { var v = this.velocityAtTime(t); return __isNum(v) ? v : length(v); },
   get speed() { return this.speedAtTime(__now); },
   get numKeys() { return this.__count(); },
   __count: function () { return __h.keyCount(this.__c, this.__l, this.__p, this.__a); },

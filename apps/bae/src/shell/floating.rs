@@ -81,14 +81,55 @@ mod tool_window {
     }
 }
 
-/// Floating panels are OS windows, as in AE; `BAE_NATIVE_FLOATING=0` draws
-/// them inside the main window instead (`=1` turns them on where they are
-/// not yet the default). On by default on macOS, where they were checked;
-/// Windows follows once they are checked there.
-pub(super) fn enabled() -> bool {
-    match std::env::var_os("BAE_NATIVE_FLOATING") {
-        Some(v) => v != "0",
-        None => cfg!(target_os = "macos"),
+/// Floating panels are OS windows, as in AE, unless Preferences ▸ Appearance
+/// says otherwise: then they are drawn inside the main window, as they are on
+/// Windows with one screen (`screens`: how many there are).
+/// `BAE_NATIVE_FLOATING=0` or `=1` goes before all that.
+pub(super) fn enabled(prefs: &bae_prefs::Preferences, screens: usize) -> bool {
+    let asked = std::env::var_os("BAE_NATIVE_FLOATING").map(|v| v != "0");
+    asked.unwrap_or_else(|| as_preferred(prefs, screens, cfg!(windows)))
+}
+
+fn as_preferred(prefs: &bae_prefs::Preferences, screens: usize, windows: bool) -> bool {
+    prefs.bool(bae_prefs::keys::FLOATING_WINDOWS) && (screens > 1 || !windows)
+}
+
+#[test]
+fn on_windows_panels_have_windows_of_their_own_with_two_screens() {
+    let mut prefs = bae_prefs::Preferences::default();
+    assert!(as_preferred(&prefs, 2, true));
+    assert!(!as_preferred(&prefs, 1, true));
+    assert!(as_preferred(&prefs, 1, false));
+    prefs.set(bae_prefs::keys::FLOATING_WINDOWS, false);
+    assert!(!as_preferred(&prefs, 2, true));
+    assert!(!as_preferred(&prefs, 1, false));
+}
+
+/// How many pixels a unit of the desktop is, in which the dock has the places of windows and
+/// of the pointer: a point of the main window on Windows, where windows are placed in pixels
+/// and each has the scale of its screen (at 150 % beside one at 100 % the points of each start
+/// elsewhere). `None` on macOS, whose desktop has points of its own.
+fn desktop_unit(root: &ViewportInfo, zoom: f32) -> Option<f32> {
+    let scale = root.native_pixels_per_point.filter(|_| cfg!(windows))?;
+    Some(scale * zoom)
+}
+
+/// What egui knows of a window: its places on the desktop in the desktop's units.
+fn look_at(
+    info: &mut ViewportInfo,
+    ctx: &egui::Context,
+    window: &Window,
+    unit: Option<f32>,
+    first: bool,
+) {
+    egui_winit::update_viewport_info(info, ctx, window, first);
+    if let Some(unit) = unit {
+        let at = egui_winit::inner_rect_in_points(window, unit);
+        info.inner_rect = (info.inner_rect.zip(at))
+            .map(|(own, at)| egui::Rect::from_min_size(at.min, own.size()));
+        if info.outer_rect.is_some() {
+            info.outer_rect = egui_winit::outer_rect_in_points(window, unit);
+        }
     }
 }
 
@@ -136,6 +177,8 @@ pub(super) struct Floats {
     /// The main window's viewport info this frame: every pass's input
     /// carries every viewport's.
     root: ViewportInfo,
+    /// See [`desktop_unit`].
+    unit: Option<f32>,
     /// The main pass's clock: nested passes run on it too.
     time: Option<f64>,
     drawn: Vec<Drawn>,
@@ -191,6 +234,7 @@ impl Floats {
                 }
                 viewport_ui_cb(ui);
                 dropped = bae_ui_motion::import::untaken_project_drop(ui.ctx());
+                bae_ui::color_picker::aim_in_window(ui.ctx());
             });
             if let (Some(floats), Some(path)) = (weak.upgrade(), dropped) {
                 floats.borrow_mut().dropped.push(path);
@@ -202,8 +246,10 @@ impl Floats {
     }
 
     /// Before the main pass: the main window's info and clock.
-    pub fn begin(&mut self, root: &ViewportInfo, time: Option<f64>) {
+    pub fn begin(&mut self, ctx: &egui::Context, root: &ViewportInfo, time: Option<f64>) {
         self.root = root.clone();
+        self.unit = desktop_unit(root, ctx.zoom_factor());
+        bae_ui::dock::set_desktop_unit(ctx, self.unit);
         self.time = time;
         self.drawn.clear();
         self.wanted.clear();
@@ -226,7 +272,7 @@ impl Floats {
         viewports.insert(ViewportId::ROOT, self.root.clone());
         let mut input = match self.windows.get_mut(&id) {
             Some(f) => {
-                egui_winit::update_viewport_info(&mut f.info, ctx, &f.window, false);
+                look_at(&mut f.info, ctx, &f.window, self.unit, false);
                 viewports.insert(id, f.info.clone());
                 #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
                 let mut input = f.state.take_egui_input(&f.window);
@@ -275,7 +321,15 @@ impl Floats {
             return;
         };
         f.info.events.clear();
-        let commands = window_commands(&mut f.builder, builder, &f.info);
+        let mut commands = window_commands(&mut f.builder, builder, &f.info);
+        if let Some(unit) = self.unit {
+            let own = egui_winit::pixels_per_point(ctx, &f.window);
+            for command in &mut commands {
+                if let egui::ViewportCommand::OuterPosition(at) = command {
+                    *at *= unit / own;
+                }
+            }
+        }
         let mut actions = Vec::new();
         egui_winit::process_viewport_commands(ctx, &mut f.info, commands, &f.window, &mut actions);
         self.drawn.push(Drawn {
@@ -341,7 +395,7 @@ impl Floats {
             if !viewports.contains_key(&id) || self.windows.contains_key(&id) {
                 continue;
             }
-            match make_window(ctx, event_loop, id, &builder, &new) {
+            match make_window(ctx, event_loop, id, &builder, &new, self.unit) {
                 Ok(f) => {
                     f.window.request_redraw();
                     self.windows.insert(id, f);
@@ -431,11 +485,12 @@ impl Floats {
     /// The floating window at `pos` (points on the screen) and `pos` in it.
     pub fn at(&self, ctx: &egui::Context, pos: egui::Pos2) -> Option<(ViewportId, egui::Pos2)> {
         self.windows.iter().find_map(|(id, f)| {
-            let ppp = egui_winit::pixels_per_point(ctx, &f.window);
-            let inner = egui_winit::inner_rect_in_points(&f.window, ppp)?;
+            let own = egui_winit::pixels_per_point(ctx, &f.window);
+            let unit = self.unit.unwrap_or(own);
+            let inner = egui_winit::inner_rect_in_points(&f.window, unit)?;
             inner
                 .contains(pos)
-                .then(|| (*id, pos - inner.min.to_vec2()))
+                .then(|| (*id, ((pos - inner.min) * unit / own).to_pos2()))
         })
     }
 
@@ -489,11 +544,15 @@ fn make_window(
     id: ViewportId,
     builder: &ViewportBuilder,
     new: &NewWindows<'_>,
+    unit: Option<f32>,
 ) -> anyhow::Result<Float> {
     use anyhow::Context as _;
+    // Its size is in points of the screen it comes to lie on: it is put there first.
+    let mut placed = builder.clone();
+    let corner = unit.and_then(|unit| Some(placed.position.take()? * unit));
     // Shown once its accesskit adapter exists (screen readers).
     let attributes =
-        egui_winit::create_winit_window_attributes(ctx, builder.clone()).with_visible(false);
+        egui_winit::create_winit_window_attributes(ctx, placed.clone()).with_visible(false);
     #[cfg(target_os = "macos")]
     let attributes =
         attributes.with_theme(Some(super::menu::title_theme(bae_ui::theme::is_light())));
@@ -518,7 +577,10 @@ fn make_window(
             .create_window(attributes)
             .context("cannot create the window")?,
     );
-    egui_winit::apply_viewport_builder_to_window(ctx, &window, builder);
+    if let Some(corner) = corner {
+        window.set_outer_position(winit::dpi::PhysicalPosition::new(corner.x, corner.y));
+    }
+    egui_winit::apply_viewport_builder_to_window(ctx, &window, &placed);
     #[cfg(windows)]
     tool_window::install(&window)?;
     if cfg!(target_os = "macos") && new.active {
@@ -543,7 +605,7 @@ fn make_window(
     state.init_accesskit(event_loop, &window, new.proxy.for_window());
     window.set_visible(true);
     let mut info = ViewportInfo::default();
-    egui_winit::update_viewport_info(&mut info, ctx, &window, true);
+    look_at(&mut info, ctx, &window, unit, true);
     Ok(Float {
         window,
         surface,

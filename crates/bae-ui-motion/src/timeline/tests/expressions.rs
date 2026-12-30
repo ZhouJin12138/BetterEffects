@@ -369,6 +369,54 @@ fn escape_cancels_graph_expression_but_clicking_away_commits() {
     assert!(r.invocations.iter().any(|i| i.id == "attr.set_expression"));
 }
 
+/// AE has a pick whip in the Parent & Link column of every property, with an expression or without:
+/// dropped on a slider, the property follows the slider from then on.
+#[test]
+fn a_property_is_linked_to_a_slider_by_its_own_pick_whip() {
+    let mut h = H::new();
+    super::reveal::with_effects(&mut h);
+    let layer = h.layer.clone();
+    h.keys(ROT, &[(0.0, float(0.0)), (1.0, float(90.0))]);
+    h.keys(
+        POS,
+        &[(0.0, json!({"type": "vec3", "value": [10.0, 10.0, 0.0]}))],
+    );
+    let slider = h.effect(&layer, "ADBE Slider Control");
+    h.run(
+        "attr.set_animated",
+        json!({"path": slider, "attr": "param:0001", "animated": true, "time": Time::ZERO}),
+    );
+    let mut tl = h.bars();
+    let whip = |tl: &TimelinePanel, attr: &str| {
+        let found = tl.last_links.iter().find(|l| l.1 == attr);
+        found.unwrap_or_else(|| panic!("no pick whip for {attr}")).2
+    };
+    let source = |h: &H, attr: &str| h.spec(attr).expression.map(|e| e.source);
+    for (attr, wanted) in [
+        (ROT, "effect(\"Slider Control\")(1)"),
+        (POS, "temp = effect(\"Slider Control\")(1);\n[temp, temp]"),
+    ] {
+        assert_eq!(source(&h, attr), None);
+        let (from, to) = (whip(&tl, attr), whip(&tl, "param:0001"));
+        // (Anywhere in the slider's row.)
+        let r = h.drag(&mut tl, from, to - vec2(120.0, 0.0), Modifiers::NONE);
+        h.apply(&r);
+        h.frame(&mut tl, Vec::new(), Modifiers::NONE);
+        assert_eq!(source(&h, attr).as_deref(), Some(wanted));
+    }
+    // One with an expression has it still, and another target takes the place of the first.
+    let (from, to) = (whip(&tl, POS), whip(&tl, ROT));
+    let r = h.drag(&mut tl, from, to - vec2(120.0, 0.0), Modifiers::NONE);
+    h.apply(&r);
+    let text = "temp = transform.rotation;\n[temp, temp]";
+    assert_eq!(source(&h, POS).as_deref(), Some(text));
+    // On itself, nothing.
+    h.frame(&mut tl, Vec::new(), Modifiers::NONE);
+    let at = whip(&tl, ROT);
+    let r = h.drag(&mut tl, at, at - vec2(120.0, 0.0), Modifiers::NONE);
+    assert!(r.invocations.is_empty());
+}
+
 #[test]
 fn pick_whip_references_follow_ae() {
     let mut h = H::new();
