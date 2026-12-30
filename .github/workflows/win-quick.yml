@@ -1,0 +1,20 @@
+name: tmp plugin interface windows runner tests
+on: { push: { branches: ['tmp/pi-win-quick'] } }
+permissions: { contents: write }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0, CARGO_PROFILE_TEST_DEBUG: line-tables-only, CARGO_PROFILE_DEV_DEBUG: line-tables-only, PYTHONUTF8: '1' }
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/pi-win-src, fetch-depth: 1 }
+      - run: rustup toolchain install || rustup show
+      - run: |
+          O="$RUNNER_TEMP/out"; mkdir -p "$O"; git rev-parse HEAD > "$O/of"
+          cargo test --locked --no-fail-fast -p bae-platform -p bae-ipc -p bae-aex -p bae-aex-runner --lib > "$O/all.txt" 2>&1 || true
+          if [ -f .github/pi-ui ]; then cargo test --locked --no-fail-fast -p bae-ui --lib settings >> "$O/all.txt" 2>&1 || true; cargo test --locked --no-fail-fast -p bae-ui-motion --lib -- $(cat .github/pi-ui) >> "$O/all.txt" 2>&1 || true; fi
+          grep -E '^test |^test result|panicked|^error|Running' "$O/all.txt" > "$O/short.txt" || true; tail -60 "$O/all.txt" > "$O/tail.txt"; rm "$O/all.txt"; tail -5 "$O/short.txt"
+          cd "$O" && git init -q -b out && git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com' && git add -A . && git commit -q -m "of $(cat of)" && git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -q -f "https://github.com/$GITHUB_REPOSITORY" out:refs/heads/tmp/pi-win-quick-out
+        env: { TOKEN: '${{ github.token }}' }
