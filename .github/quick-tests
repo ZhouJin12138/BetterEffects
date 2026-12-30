@@ -1,0 +1,13 @@
+-p bae-app --lib
+-p bae-effects --lib -- installed
+-p bae-script --lib
+-p bae-script --test scripts -- effect source_point app_effects
+-p bae-aex-host --lib -- scan stay general
+-p bae-ui-motion --lib -- quick_apply frames::tests catalog presets chinese menus effects::
+-p bae-ui --lib -- dialog shortcuts keymap workbench theme native_menu
+-p bae-aex --lib -- stay fx_console catalog
+-p bae-catalog --lib
+-p bae-i18n --lib
+-p bae-prefs --lib
+-p bae-motion --test commands -- an_effect_with_no_layer a_preset
+-p bae-ui-motion --lib -- quick_apply::tests::many_plug_ins --nocapture
