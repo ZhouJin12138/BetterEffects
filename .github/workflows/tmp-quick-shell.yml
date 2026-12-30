@@ -1,0 +1,21 @@
+name: tmp quick shell
+on: { push: { branches: ['tmp/quick-shell'] } }
+permissions: { contents: write }
+concurrency: { group: 'quick-shell', cancel-in-progress: true }
+jobs:
+  run:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/quick-mac-out }
+      - run: |
+          test "$(cat of)" = "c1392e51b02bbadb5b70230a553e36dced7fb77a" || { echo "of another commit"; exit 1; }
+          mkdir ../run && cat mac-bae.tgz.* | tar -xz -C ../run; cd ../run; ls -R target | head -20
+          mkdir -p ../said; t=$(find target -type f -name "bae_shell-*" -print0 | xargs -0 ls -t | head -1); codesign -s - -f "$t" 2>/dev/null; export HOME=$PWD/home BAE_HOME=$PWD/bae; mkdir -p $HOME $BAE_HOME
+          ("$t" --test-threads 3 quick_apply i18n shortcut menus:: settings:: preferences dialogs:: script_services silent_commands says_why modal_text_edit project_keys plugin_failures quick_keys window_workspaces 2>&1; echo "ended with $?") > ../said/shell.txt; tail -5 ../said/shell.txt
+      - if: always()
+        run: |
+          mkdir -p ../said; echo "c1392e51b02bbadb5b70230a553e36dced7fb77a" > ../said/of; cd ../said; git init -q -b out; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'; git add -A .; git commit -q -m said
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64)" push -q -f "https://github.com/$GITHUB_REPOSITORY" out:refs/heads/tmp/quick-shell-out
+        env: { TOKEN: '${{ github.token }}' }
