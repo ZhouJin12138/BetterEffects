@@ -1318,6 +1318,15 @@ fn a_package_says_nothing_about_the_computer_it_was_made_on() {
     }
     fx.set(layer, "name", text("abgelehnt"));
     fx.set(layer, "name", text("Plate"));
+    // What scripts and After Effects keep in the project's XMP.
+    let packet = format!(
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
+         <rdf:Description xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmpMM=\"http://ns.adobe.com/xap/1.0/mm/\" \
+         xmlns:my=\"http://example.com/my/\" xmpMM:DocumentID=\"{USER}\" my:kept=\"by a script\">\
+         <dc:creator><rdf:Seq><rdf:li>{USER}</rdf:li></rdf:Seq></dc:creator>\
+         <my:last>/Users/{USER}/{FOLDER}/film.cube</my:last></rdf:Description></rdf:RDF></x:xmpmeta>"
+    );
+    fx.set(layer, "ae:xmpPacket", text(&packet));
     fx.project.manifest.path_mappings = vec![bae_model::PathMapping {
         from: "Z:/".into(),
         to: format!("/Users/{USER}/{FOLDER}/"),
@@ -1363,6 +1372,13 @@ fn a_package_says_nothing_about_the_computer_it_was_made_on() {
     assert_eq!(
         value(layer, "lut_file"),
         Some(bae_model::Value::String("film.cube".into()))
+    );
+    let Some(bae_model::Value::String(packet)) = value(layer, "ae:xmpPacket") else {
+        panic!("the packet of scripts stays");
+    };
+    assert!(
+        packet.contains("my:kept=\"by a script\"")
+            && packet.contains("<my:last>film.cube</my:last>")
     );
     let file = AssetFile::from_prim(&stage.prim(&p("/assets/win")).unwrap()).unwrap();
     assert_eq!(file.original, "plate.mov");

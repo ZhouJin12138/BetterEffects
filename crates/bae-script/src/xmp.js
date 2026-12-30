@@ -5,7 +5,7 @@
 (function (g) {
   "use strict";
   var RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#", XML = "http://www.w3.org/XML/1998/namespace";
-  var META = "adobe:ns:meta/", TOOLKIT = "Adobe XMP Core";
+  var META = "adobe:ns:meta/", TOOLKIT = "BetterEffects";
   var NAMES = {
     NS_DC: ["dc", "http://purl.org/dc/elements/1.1/"],
     NS_IPTC_CORE: ["Iptc4xmpCore", "http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/"],

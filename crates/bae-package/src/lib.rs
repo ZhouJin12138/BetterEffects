@@ -40,6 +40,7 @@ pub mod embed;
 mod error;
 pub mod fonts;
 pub mod pack;
+mod packet;
 pub mod report;
 pub mod resolve;
 mod sequence;

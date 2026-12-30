@@ -3735,6 +3735,7 @@ impl Shell {
                 Message::Title { title } => self.cep_frame().set_title(&panel, title),
                 Message::TextFocus { on } => self.cep.set_text_focus(&panel, on),
                 Message::PageError { message } => {
+                    let message = bae_cep::quiet::quiet(&message);
                     tracing::warn!("CEP panel {}: {message}", loaded.extension.id)
                 }
                 Message::Key(press) => {
@@ -3870,8 +3871,12 @@ impl Shell {
             }
             report => {
                 if let Some(error) = report.and_then(said_where) {
-                    // (What the page asked for: the functions are the host script's.)
-                    let asked: String = code.chars().take(120).collect();
+                    // (What the page asked for: the functions are the host script's. Cut
+                    // after its keys are out: a part of one is none to be told by.)
+                    use bae_cep::quiet::quiet;
+                    let error = quiet(&error);
+                    let asked: String = code.chars().take(600).collect();
+                    let asked: String = quiet(&asked).chars().take(120).collect();
                     tracing::info!(
                         "CEP panel {}: {error}, asked for {asked}",
                         loaded.extension.id
@@ -3912,6 +3917,7 @@ impl Shell {
                 .ok()
                 .and_then(said_where)
             {
+                let error = bae_cep::quiet::quiet(&error);
                 tracing::warn!("CEP panel {}: host script: {error}", loaded.extension.id);
             }
         }

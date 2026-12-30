@@ -42,6 +42,7 @@ pub mod node;
 #[cfg(windows)]
 mod pipes;
 pub mod process;
+pub mod quiet;
 pub mod rsa;
 pub mod signature;
 pub mod version;

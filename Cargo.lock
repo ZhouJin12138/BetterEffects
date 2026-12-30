@@ -1075,6 +1075,7 @@ version = "0.2.11"
 dependencies = [
  "bae-anim",
  "bae-model",
+ "roxmltree",
  "schemars",
  "serde",
  "serde_json",

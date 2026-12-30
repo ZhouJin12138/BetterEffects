@@ -4321,6 +4321,31 @@ mod tests {
         assert!(!json.contains("closed") && Layout::from_json(&json).is_ok());
     }
 
+    /// Closed on a second screen that is gone since: drawn in the main window, it is in sight
+    /// there, whole, at its size.
+    #[test]
+    fn a_panel_remembered_on_a_screen_that_is_gone_opens_in_the_window() {
+        for place in [[2600.0, 400.0], [-1100.0, -250.0]] {
+            let mut dock = Dock::new(ae_default());
+            dock.open_floating("cep.a".into(), vec2(300.0, 200.0));
+            dock.layout.floating[0].pos = Some(place);
+            dock.layout.floating[0].size = [420.0, 260.0];
+            dock.close(&"cep.a".into());
+            assert!(dock.layout.floating.is_empty());
+            let mut dock = Dock::from_layout(Layout::from_json(&dock.layout.to_json()).unwrap());
+            dock.open("cep.a".into());
+            let ctx = egui::Context::default();
+            for _ in 0..3 {
+                run(&ctx, &mut dock, Vec::new());
+            }
+            let f = &dock.layout.floating[0];
+            let at = Rect::from_min_size(Pos2::from(f.pos.unwrap()), Vec2::from(f.size));
+            let window = Rect::from_min_size(Pos2::ZERO, vec2(1728.0, 1000.0));
+            assert!(window.contains_rect(at), "{place:?}: {at:?}");
+            assert_eq!(f.size, [420.0, 260.0]);
+        }
+    }
+
     /// A panel closed in a floating window that stays open goes back into its
     /// group there, at its place among the tabs.
     #[test]
@@ -5972,6 +5997,19 @@ mod native_tests {
         let ctx = context();
         crate::dock::set_screens(&ctx, vec![SCREEN]);
         let mut dock = Dock::from_layout(Layout::from_json(&json).unwrap());
+        pass(&ctx, &mut dock, &mut host, Vec::new());
+        let corner = Pos2::from(dock.layout.floating[0].pos.unwrap());
+        assert!(MAIN.contains(corner), "{corner:?}");
+
+        // The same for one that was closed there before, and is opened now.
+        let ctx = context();
+        crate::dock::set_screens(&ctx, vec![SCREEN]);
+        let mut dock = Dock::from_layout(Layout::from_json(&json).unwrap());
+        dock.close(&"info".into());
+        let mut dock = Dock::from_layout(Layout::from_json(&dock.layout.to_json()).unwrap());
+        pass(&ctx, &mut dock, &mut host, Vec::new());
+        assert!(dock.layout.floating.is_empty());
+        dock.open("info".into());
         pass(&ctx, &mut dock, &mut host, Vec::new());
         let corner = Pos2::from(dock.layout.floating[0].pos.unwrap());
         assert!(MAIN.contains(corner), "{corner:?}");
