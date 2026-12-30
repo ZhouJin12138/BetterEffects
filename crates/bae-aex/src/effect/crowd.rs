@@ -166,9 +166,7 @@ impl Candidate {
             false => worth,
         }
     }
-}
 
-impl Candidate {
     /// Which goes first: one that nothing uses at the moment before those that are used over and
     /// over (the frames that play, the value the user drags), then the one that is worth less.
     fn goes_before(&self, other: &Candidate, bytes: bool) -> std::cmp::Ordering {
@@ -217,8 +215,9 @@ fn held(p: &Plugin) -> Option<u64> {
     }
 }
 
-/// The processes there are, one an effect, but for those that end. (Those that render frames ahead are no more than
-/// their share of the memory allows, an eighth of it.)
+/// The processes there are, one an effect, but for those that end. (Those that render frames
+/// ahead are no more than their share of the memory allows, an eighth of it. A window a plug-in
+/// opened for the user has a process of its own, which is none of these: it never goes.)
 fn there(plugins: &[std::sync::Arc<Plugin>]) -> There {
     let all: Vec<u64> = plugins.iter().filter_map(|p| held(p)).collect();
     There {
