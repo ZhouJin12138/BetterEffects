@@ -1,0 +1,9 @@
+apps/bae/src/shell/mac_panels.m ['bae_dock_progress', 'bae_prepare_notifications', 'bae_render_notification', 'bae_system_shortcuts']
+apps/bae/src/file_association.m ['bae_aep_default', 'bae_aep_set_default']
+/dev/root       145G   61G   85G  42% /
+[608 s] mine: 0
+43265024 bytes
+apps/bae/src/shell/mac_panels.m ['bae_dock_progress', 'bae_prepare_notifications', 'bae_render_notification', 'bae_system_shortcuts']
+apps/bae/src/file_association.m ['bae_aep_default', 'bae_aep_set_default']
+[1088 s] base: 0
+42984064 bytes
