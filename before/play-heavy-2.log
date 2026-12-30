@@ -1,0 +1,33 @@
+2026-12-30T05:44:00.345236Z  INFO bae_shell::startup: BAE 0.2.11 (aarch64-macos, release)
+2026-12-30T05:44:00.350799Z  INFO bae_aex: AE plug-ins: 0 effects
+2026-12-30T05:44:00.405428Z  INFO bae_ui::theme: UI fonts: System Font, Heiti SC, Hiragino Sans, Apple SD Gothic Neo, Apple Symbols, System Font, Hiragino Sans GB (53.9 ms)
+2026-12-30T05:44:00.460252Z  INFO bae_shell::shell: opened /Users/runner/work/_temp/h/before/heavy.bae
+2026-12-30T05:44:00.467681Z  INFO bae_shell::cep: CEP extension folders ["/Users/runner/work/_temp/h/before/data/CEP/extensions"], PlayerDebugMode off
+2026-12-30T05:44:00.468595Z  INFO bae_agent::http: MCP endpoint on http://127.0.0.1:49207/mcp
+2026-12-30T05:44:00.468617Z  INFO bae_shell::agent_host: MCP endpoint on http://127.0.0.1:49207/mcp
+2026-12-30T05:44:00.585642Z  INFO bae_gpu::level: performance level machine=Machine { kind: Unified, ram: 7516192768 } level="low"
+2026-12-30T05:44:00.678751Z  INFO bae_gpu::context: GPU device created adapter=Apple Paravirtual device backend=Metal device_type=IntegratedGpu driver=
+2026-12-30T05:44:00.679520Z  INFO bae_shell::shell: window surface: Rgba16Float, Fifo
+2026-12-30T05:44:00.709740Z  INFO vello::wgpu_engine: Initialising shader modules in parallel using 2 threads
+2026-12-30T05:44:01.379748Z  INFO bae_shell: the names of 1853 fonts read in 8µs
+2026-12-30T05:44:09.048431Z  INFO bae_ui_motion::playback: preview memory: cache 512 MiB of 1792 MiB, rest of the process 367 MiB, system available 3579 MiB
+2026-12-30T05:44:21.225210Z  INFO bae_shell::shell: play report: 58.4 pictures/s for 15.0 s of a 240.00 fps comp, speed 0.97; first after 5 ms, longest gap 64 ms, 51 ms after the first 2 s
+pictures in each second: 53 55 60 60 58 58 59 58 59 57 60 59 59 60 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 270 MiB at most
+
+       21.18 real         6.30 user         3.73 sys
+           909082624  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              151806  page reclaims
+                2435  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                2275  voluntary context switches
+               69012  involuntary context switches
+          1048106112  peak memory footprint

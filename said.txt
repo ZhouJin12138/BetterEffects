@@ -1,0 +1,99 @@
+Apple M1 (Virtual)
+3
+7516192768
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+-rw-r--r--  1 runner  staff     41 Dec 30 05:41 /Users/runner/work/_temp/r/of
+-rw-r--r--  1 runner  staff  35547 Dec 30 05:41 /Users/runner/work/_temp/r/release-after.txt
+-rw-r--r--  1 runner  staff   2585 Dec 30 05:41 /Users/runner/work/_temp/r/release-before.txt
+-rw-r--r--  1 runner  staff    993 Dec 30 05:41 /Users/runner/work/_temp/r/said.txt
+
+/Users/runner/work/_temp/r/after:
+total 122992
+drwxr-xr-x  4 runner  staff       128 Dec 30 05:41 .
+drwxr-xr-x  8 runner  staff       256 Dec 30 05:41 ..
+-rwxr-xr-x  1 runner  staff  58822048 Dec 30 05:41 bae
+-rwxr-xr-x  1 runner  staff   4146048 Dec 30 05:41 bae-aex-runner
+
+/Users/runner/work/_temp/r/before:
+total 121856
+drwxr-xr-x  4 runner  staff       128 Dec 30 05:41 .
+drwxr-xr-x  8 runner  staff       256 Dec 30 05:41 ..
+-rwxr-xr-x  1 runner  staff  58740544 Dec 30 05:41 bae
+-rwxr-xr-x  1 runner  staff   3647248 Dec 30 05:41 bae-aex-runner
+first before heavy: 0
+first before many: 0
+first after heavy: 0
+first after many: 0
+== heavy before 1
+play report: 51.6 pictures/s for 15.0 s of a 240.00 fps comp, speed 0.86; first after 5 ms, longest gap 218 ms, 218 ms after the first 2 s
+pictures in each second: 29 44 37 35 51 48 53 59 59 60 60 60 59 60 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 298 MiB at most
+       21.38 real         8.67 user         5.26 sys
+           877772800  maximum resident set size
+== many before 1
+play report: 58.9 pictures/s for 15.0 s of a 120.00 fps comp, speed 0.98; first after 5 ms, longest gap 82 ms, 36 ms after the first 2 s
+pictures in each second: 49 57 60 59 60 60 60 60 60 60 60 60 59 59 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 217 MiB at most
+       21.07 real         7.60 user         3.49 sys
+          1198161920  maximum resident set size
+== heavy after 1
+play report: 54.2 pictures/s for 15.0 s of a 240.00 fps comp, speed 0.90; first after 6 ms, longest gap 144 ms, 77 ms after the first 2 s
+pictures in each second: 30 50 56 44 50 52 54 60 60 57 60 60 60 60 59
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 301 MiB at most
+       21.33 real         8.39 user         4.68 sys
+           882163712  maximum resident set size
+== many after 1
+play report: 57.8 pictures/s for 15.0 s of a 120.00 fps comp, speed 0.96; first after 28 ms, longest gap 63 ms, 63 ms after the first 2 s
+pictures in each second: 52 54 59 58 60 56 60 57 58 58 60 60 59 56 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 231 MiB at most
+       21.12 real         8.40 user         4.19 sys
+          1223655424  maximum resident set size
+== heavy after 2
+play report: 58.8 pictures/s for 15.0 s of a 240.00 fps comp, speed 0.98; first after 7 ms, longest gap 77 ms, 46 ms after the first 2 s
+pictures in each second: 45 60 58 60 60 60 59 61 59 61 59 61 59 60 59
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 275 MiB at most
+       21.00 real         7.37 user         4.27 sys
+           919683072  maximum resident set size
+== many after 2
+play report: 59.5 pictures/s for 15.0 s of a 120.00 fps comp, speed 0.99; first after 6 ms, longest gap 104 ms, 32 ms after the first 2 s
+pictures in each second: 54 60 60 60 60 60 60 59 60 60 60 60 60 60 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 219 MiB at most
+       21.33 real         7.90 user         3.93 sys
+          1250738176  maximum resident set size
+== heavy before 2
+play report: 58.4 pictures/s for 15.0 s of a 240.00 fps comp, speed 0.97; first after 5 ms, longest gap 64 ms, 51 ms after the first 2 s
+pictures in each second: 53 55 60 60 58 58 59 58 59 57 60 59 59 60 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 270 MiB at most
+       21.18 real         6.30 user         3.73 sys
+           909082624  maximum resident set size
+== many before 2
+play report: 59.2 pictures/s for 15.0 s of a 120.00 fps comp, speed 0.99; first after 6 ms, longest gap 110 ms, 45 ms after the first 2 s
+pictures in each second: 50 60 60 59 60 60 60 60 60 60 60 60 59 60 59
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 220 MiB at most
+       21.03 real         7.77 user         3.91 sys
+          1244184576  maximum resident set size
+== heavy before 3
+play report: 56.8 pictures/s for 15.0 s of a 240.00 fps comp, speed 0.95; first after 5 ms, longest gap 292 ms, 113 ms after the first 2 s
+pictures in each second: 37 44 54 58 60 60 59 60 60 60 60 60 60 59 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 317 MiB at most
+       21.05 real         6.49 user         3.72 sys
+           939589632  maximum resident set size
+== many before 3
+play report: 58.9 pictures/s for 15.0 s of a 120.00 fps comp, speed 0.98; first after 60 ms, longest gap 188 ms, 32 ms after the first 2 s
+pictures in each second: 42 61 60 60 60 60 60 60 60 60 60 60 60 60 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 225 MiB at most
+       20.92 real         7.60 user         3.41 sys
+          1262714880  maximum resident set size
+== heavy after 3
+play report: 57.4 pictures/s for 15.0 s of a 240.00 fps comp, speed 0.96; first after 3 ms, longest gap 359 ms, 66 ms after the first 2 s
+pictures in each second: 32 56 57 60 60 60 59 60 60 60 59 59 60 60 59
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 386 MiB at most
+       21.04 real         6.73 user         3.31 sys
+           938590208  maximum resident set size
+== many after 3
+play report: 57.6 pictures/s for 15.0 s of a 120.00 fps comp, speed 0.96; first after 14 ms, longest gap 252 ms, 59 ms after the first 2 s
+pictures in each second: 29 60 58 59 59 58 60 60 60 60 60 60 60 60 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 223 MiB at most
+       21.03 real         9.30 user         4.81 sys
+          1260666880  maximum resident set size

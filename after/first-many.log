@@ -1,0 +1,17 @@
+2026-12-30T05:41:42.083831Z  INFO bae_shell::startup: BAE 0.2.11 (aarch64-macos, release)
+2026-12-30T05:41:42.116972Z  INFO bae_aex: AE plug-ins: 0 effects
+2026-12-30T05:41:42.206108Z  INFO bae_shell::shell: opened /Users/runner/work/_temp/h/after/many.bae
+2026-12-30T05:41:42.212578Z  INFO bae_shell::cep: CEP extension folders ["/Users/runner/work/_temp/h/after/data/CEP/extensions"], PlayerDebugMode off
+2026-12-30T05:41:42.223300Z  INFO bae_ui::theme: UI fonts: System Font, Heiti SC, Hiragino Sans, Apple SD Gothic Neo, Apple Symbols, System Font, Hiragino Sans GB (136.8 ms)
+2026-12-30T05:41:42.223593Z  INFO bae_agent::http: MCP endpoint on http://127.0.0.1:49177/mcp
+2026-12-30T05:41:42.223621Z  INFO bae_shell::agent_host: MCP endpoint on http://127.0.0.1:49177/mcp
+2026-12-30T05:41:42.294869Z  INFO bae_gpu::level: performance level machine=Machine { kind: Unified, ram: 7516192768 } level="low"
+2026-12-30T05:41:42.391565Z  INFO bae_gpu::context: GPU device created adapter=Apple Paravirtual device backend=Metal device_type=IntegratedGpu driver=
+2026-12-30T05:41:42.391937Z  INFO bae_shell::shell: window surface: Rgba16Float, Fifo
+2026-12-30T05:41:42.425460Z  INFO vello::wgpu_engine: Initialising shader modules in parallel using 2 threads
+2026-12-30T05:41:43.131970Z  INFO bae_shell: the names of 1853 fonts read in 7µs
+2026-12-30T05:41:48.959362Z  INFO bae_ui_motion::playback: preview memory: cache 515 MiB of 1792 MiB, rest of the process 308 MiB, system available 3447 MiB
+2026-12-30T05:41:51.923913Z  INFO bae_shell::shell: play report: 59.7 pictures/s for 4.0 s of a 120.00 fps comp, speed 0.99; first after 6 ms, longest gap 48 ms, 48 ms after the first 2 s
+pictures in each second: 60 60 58 60
+decoders: 0 open at the end, 0 at most, 0 opened, 0 seeks; 0 frames/s decoded (0.0 ms each), 0 more passed; 0 waits of 0.0 ms; GPU memory 213 MiB at most
+
