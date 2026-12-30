@@ -1,0 +1,7 @@
+OF 23e9348112d8490a074f649b8efe502f0ba5823b
+tests EXIT 0
+total 12
+drwxr-xr-x  2 runner runner 4096 Dec 30 06:43 .
+drwxr-x--- 14 runner runner 4096 Dec 30 06:43 ..
+-rw-r--r--  1 runner runner   57 Dec 30 06:48 log.txt
+DONE
