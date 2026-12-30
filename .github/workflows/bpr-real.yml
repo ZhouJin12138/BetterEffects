@@ -1,0 +1,21 @@
+name: tmp bpr real
+on: { push: { branches: ['tmp/bpr-real'] } }
+permissions: { contents: write, actions: read }
+concurrency: { group: 'bpr-real', cancel-in-progress: true }
+jobs:
+  walk:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh run download 52686415792 -R ${{ github.repository }} -n package -D got && python -m zipfile -e got/BAE-*.zip program && ls program | head -20
+      - shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force; choco install ffmpeg -y --no-progress | Select-Object -Last 1
+      - shell: pwsh
+        run: ./kit/rehearse.ps1
+      - if: always()
+        run: |
+          mkdir -p ../give && cp -r out ../give/ || true
+          cd ../give && git init -q -b out && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -q -m out && git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 -w0)" push -q -f "https://github.com/$GITHUB_REPOSITORY" out:refs/heads/tmp/bpr-real-out
