@@ -1,0 +1,12 @@
+apps/bae/src/shell/mac_panels.m ['bae_dock_progress', 'bae_prepare_notifications', 'bae_render_notification', 'bae_system_shortcuts']
+apps/bae/src/file_association.m ['bae_aep_default', 'bae_aep_set_default']
+[502 s] BAE for the Mac: 0
+warning: invoking `"xcrun" "--sdk" "macosx" "--show-sdk-path"` to find MacOSX.sdk failed: No such file or directory (os error 2)
+  |
+  = note: the SDK is needed by the linker to know where to find symbols in system libraries and for embedding the SDK version in the final object file
+  = help: pass the path of an Xcode installation via the DEVELOPER_DIR environment variable, or an SDK with the SDKROOT environment variable
+
+warning: `bae-aex-runner` (bin "bae-aex-runner") generated 1 warning
+warning: `bae` (bin "bae") generated 1 warning (1 duplicate)
+    Finished `dev` profile [unoptimized] target(s) in 8m 20s
+[628 s] the shell's tests for the Mac: 0

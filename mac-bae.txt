@@ -1,0 +1,466 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling libc v0.2.191
+   Compiling serde v1.0.229
+   Compiling cfg-if v1.0.5
+   Compiling syn v3.0.10
+   Compiling shlex v2.0.1
+   Compiling bitflags v2.13.2
+   Compiling find-msvc-tools v0.1.15
+   Compiling syn v2.0.119
+   Compiling cc v1.11.2
+   Compiling autocfg v1.5.1
+   Compiling libm v0.2.16
+   Compiling num-traits v0.2.19
+   Compiling stable_deref_trait v1.2.1
+   Compiling objc2-encode v4.1.0
+   Compiling foldhash v0.2.0
+   Compiling once_cell v1.21.4
+   Compiling zerocopy v0.8.63
+   Compiling objc2 v0.6.5
+   Compiling cfg_aliases v0.2.2
+   Compiling equivalent v1.0.3
+   Compiling thiserror v2.0.21
+   Compiling objc2-exception-helper v0.1.1
+   Compiling allocator-api2 v0.2.21
+   Compiling log v0.4.35
+   Compiling hashbrown v0.17.1
+   Compiling zlib-rs v0.6.8
+   Compiling block2 v0.6.2
+   Compiling dispatch2 v0.3.1
+   Compiling objc2-core-foundation v0.3.2
+   Compiling objc2-foundation v0.3.2
+   Compiling flate2 v1.1.11
+   Compiling zmij v1.0.23
+   Compiling parking_lot_core v0.9.12
+   Compiling scopeguard v1.2.0
+   Compiling lock_api v0.4.14
+   Compiling simd-adler32 v0.3.10
+   Compiling synstructure v0.14.0
+   Compiling adler2 v2.0.1
+   Compiling num-complex v0.4.6
+   Compiling either v1.19.0
+   Compiling indexmap v2.14.2
+   Compiling itoa v1.0.19
+   Compiling version_check v0.9.5
+   Compiling crc32fast v1.5.5
+   Compiling memchr v2.8.3
+   Compiling miniz_oxide v0.9.1
+   Compiling serde_json v1.0.154
+   Compiling byteorder v1.5.0
+   Compiling rand_core v0.10.1
+   Compiling getrandom v0.4.3
+   Compiling tracing-core v0.1.36
+   Compiling serde_derive v1.0.229
+   Compiling bytemuck_derive v1.12.1
+   Compiling thiserror-impl v2.0.21
+   Compiling zerocopy-derive v0.8.63
+   Compiling bytemuck v1.25.2
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling smallvec v1.16.6
+   Compiling arrayvec v0.7.8
+   Compiling parking_lot v0.12.5
+   Compiling objc2-core-graphics v0.3.2
+   Compiling getrandom v0.3.4
+   Compiling rustversion v1.0.23
+   Compiling tracing-attributes v0.1.31
+   Compiling ahash v0.8.12
+   Compiling pin-project-lite v0.2.18
+   Compiling semver v1.0.28
+   Compiling rustc_version v0.4.1
+   Compiling num-integer v0.1.47
+   Compiling rustc-hash v2.1.3
+   Compiling strsim v0.11.1
+   Compiling zerofrom v0.1.8
+   Compiling fnv v1.0.7
+   Compiling ident_case v1.0.1
+   Compiling darling_core v0.20.11
+   Compiling yoke v0.8.4
+   Compiling heapless v0.7.17
+   Compiling hashbrown v0.16.1
+   Compiling thiserror v1.0.69
+   Compiling num-bigint v0.4.8
+   Compiling thiserror-impl v1.0.69
+   Compiling hash32 v0.2.1
+   Compiling itertools v0.11.0
+   Compiling lazy_static v1.5.1
+   Compiling tracing v0.1.44
+   Compiling num-rational v0.4.2
+   Compiling num-iter v0.1.46
+   Compiling cobs v0.3.0
+   Compiling hash32 v0.3.1
+   Compiling getrandom v0.2.17
+   Compiling thread_local v1.1.10
+   Compiling syn v1.0.109
+   Compiling heapless v0.9.4
+   Compiling bytes v1.12.2
+   Compiling rand_core v0.6.4
+   Compiling postcard v1.1.3
+   Compiling num v0.4.3
+   Compiling ppv-lite86 v0.2.21
+   Compiling derive_arbitrary v1.5.0
+   Compiling heck v0.5.0
+   Compiling heapless v0.8.0
+   Compiling append-only-bytes v0.1.12
+   Compiling loro-rle v1.6.0
+   Compiling enum-as-inner v0.6.1
+   Compiling rand_chacha v0.3.1
+   Compiling safe_arch v0.7.4
+   Compiling twox-hash v2.1.5
+   Compiling loro-thunderdome v0.6.2
+   Compiling leb128 v0.2.7
+   Compiling heck v0.4.1
+   Compiling rand_core v0.9.5
+   Compiling arref v0.1.0
+   Compiling nonmax v0.5.5
+   Compiling generic-btree v0.10.8
+   Compiling rand_xoshiro v0.7.0
+   Compiling darling_macro v0.20.11
+   Compiling lz4_flex v0.11.7
+   Compiling arbitrary v1.5.0
+   Compiling wide v0.7.33
+   Compiling rand v0.8.8
+   Compiling darling v0.20.11
+   Compiling serde_columnar_derive v0.3.7
+   Compiling quick_cache v0.6.24
+   Compiling constant_time_eq v0.6.1
+   Compiling objc2-uniform-type-identifiers v0.3.2
+   Compiling nix v0.32.0
+   Compiling yansi v1.0.1
+   Compiling archery v1.2.3
+   Compiling diff v0.1.13
+   Compiling ref-cast v1.0.27
+   Compiling xxhash-rust v0.8.21
+   Compiling imbl-sized-chunks v0.2.0
+   Compiling md5 v0.7.0
+   Compiling ensure-cov v0.1.0
+   Compiling pretty_assertions v1.4.1
+   Compiling imbl v7.0.2
+   Compiling objc2-app-kit v0.3.2
+   Compiling enum-as-inner v0.5.1
+   Compiling loro_fractional_index v1.18.0
+   Compiling enum_dispatch v0.3.13
+   Compiling loro-delta v1.18.0
+   Compiling zeroize_derive v1.5.0
+   Compiling ref-cast-impl v1.0.27
+   Compiling itertools v0.12.1
+   Compiling serde_columnar v0.3.14
+   Compiling loro-common v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-common)
+   Compiling objc2-metal v0.3.2
+   Compiling blake3 v1.8.7
+   Compiling loro-kv-store v1.18.0
+   Compiling serde_derive_internals v0.30.0
+   Compiling loro-internal v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-internal)
+   Compiling zeroize v1.9.2
+   Compiling half v2.7.1
+   Compiling bae-model v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-model)
+   Compiling constant_time_eq v0.4.2
+   Compiling dyn-clone v1.0.20
+   Compiling typed-path v0.13.0
+   Compiling tinyvec v1.13.3
+   Compiling raw-window-handle v0.6.2
+   Compiling zip v9.8.0
+   Compiling unicode-normalization v0.1.26
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling schemars_derive v1.2.3
+   Compiling zerovec v0.11.9
+   Compiling utf8parse v0.2.2
+   Compiling option-ext v0.2.0
+   Compiling loro v1.18.0
+   Compiling crossbeam-utils v0.8.23
+   Compiling dirs-sys v0.5.0
+   Compiling anstyle-parse v1.0.0
+   Compiling anstyle-query v1.1.5
+   Compiling colorchoice v1.0.5
+   Compiling writeable v0.6.4
+   Compiling anstyle v1.0.14
+   Compiling profiling v1.0.18
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling rustc-hash v1.1.0
+   Compiling naga-types v30.0.2
+   Compiling anstream v1.0.0
+   Compiling arc-swap v1.9.5
+   Compiling polycool v0.4.0
+   Compiling font-types v0.12.7
+   Compiling miniz_oxide v0.8.9
+   Compiling rquickjs-sys v0.15.0
+   Compiling naga v30.0.2
+   Compiling unicode-width v0.2.3
+   Compiling clap_lex v1.1.2
+   Compiling linebender_resource_handle v0.1.1
+   Compiling anyhow v1.0.104
+   Compiling bit-vec v0.9.1
+   Compiling bit-set v0.10.0
+   Compiling clap_builder v4.6.7
+   Compiling codespan-reporting v0.13.1
+   Compiling schemars v1.2.3
+   Compiling read-fonts v0.46.0
+   Compiling kurbo v0.13.1
+   Compiling bae-app v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-app)
+   Compiling tinystr v0.8.5
+   Compiling symphonia-core v0.6.1
+   Compiling sharded-slab v0.1.7
+   Compiling tracing-log v0.2.0
+   Compiling libloading v0.8.9
+   Compiling static_assertions v1.1.0
+   Compiling crossbeam-epoch v0.9.21
+   Compiling litemap v0.8.3
+   Compiling nu-ansi-term v0.50.3
+   Compiling tracing-subscriber v0.3.23
+   Compiling icu_locale_core v2.4.0
+   Compiling wgpu-types v30.0.2
+   Compiling clap v4.6.8
+   Compiling potential_utf v0.1.6
+   Compiling directories v6.0.0
+   Compiling zerotrie v0.2.5
+   Compiling objc2-quartz-core v0.3.2
+   Compiling wgpu-hal v30.0.2 (/home/runner/work/BetterEffects/BetterEffects/vendor/wgpu-hal)
+   Compiling crossbeam-deque v0.8.8
+   Compiling utf_types v1.0.0
+   Compiling utf8_iter v1.1.0
+   Compiling raw-window-metal v1.1.0
+   Compiling icu_provider v2.4.0
+   Compiling bae-platform v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-platform)
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling color v0.3.3
+   Compiling fdeflate v0.3.7
+   Compiling objc2-core-audio-types v0.3.2
+   Compiling euclid v0.22.14
+   Compiling svg_fmt v0.4.5
+   Compiling rustix v1.1.6
+   Compiling regex-lite v0.1.9
+   Compiling rayon-core v1.13.0
+   Compiling symphonia-metadata v0.6.1
+   Compiling guillotiere v0.7.0
+   Compiling png v0.18.1
+   Compiling peniko v0.6.1
+   Compiling icu_collections v2.3.0
+   Compiling rquickjs-core v0.15.0
+   Compiling skrifa v0.49.0
+   Compiling bae-anim v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-anim)
+   Compiling wgpu-core v30.0.2 (/home/runner/work/BetterEffects/BetterEffects/vendor/wgpu-core)
+   Compiling errno v0.3.15
+   Compiling icu_properties_data v2.3.0
+   Compiling litrs v1.0.1
+   Compiling document-features v0.2.12
+   Compiling rquickjs v0.15.0
+   Compiling wgpu-core-deps-apple v30.0.2
+   Compiling wgpu v30.0.2
+   Compiling glam v0.34.3
+   Compiling zune-core v0.5.3
+   Compiling quick-error v2.0.1
+   Compiling icu_normalizer_data v2.3.0
+   Compiling zune-jpeg v0.5.15
+   Compiling rayon v1.12.0
+   Compiling symphonia-common v0.6.1
+   Compiling pxfm v0.1.30
+   Compiling weezl v0.1.12
+   Compiling byteorder-lite v0.1.0
+   Compiling fax v0.2.7
+   Compiling tiff v0.11.3
+   Compiling image-webp v0.2.4
+   Compiling moxcms v0.8.1
+   Compiling icu_properties v2.3.0
+   Compiling rust-motion-cms v1.1.0
+   Compiling objc2-core-audio v0.3.2
+   Compiling objc2-core-video v0.3.2
+   Compiling fearless_simd v0.4.1
+   Compiling vello_common v0.1.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/vello_common)
+   Compiling objc2-core-media v0.3.2
+   Compiling rust-motion-color v1.1.0
+   Compiling objc2-audio-toolbox v0.3.2
+   Compiling icu_normalizer v2.3.0
+   Compiling image v0.25.10
+   Compiling memmap2 v0.9.12
+   Compiling cpal v0.18.2
+   Compiling extended v0.1.0
+   Compiling symphonia-format-riff v0.6.1
+   Compiling coreaudio-rs v0.14.2
+   Compiling rust-motion-psd v1.1.0
+   Compiling vello_cpu v0.1.0
+   Compiling symphonia-bundle-flac v0.6.1
+   Compiling symphonia-format-isomp4 v0.6.1
+   Compiling symphonia-codec-aac v0.6.1
+   Compiling symphonia-bundle-mp3 v0.6.1
+   Compiling symphonia-codec-pcm v0.6.1
+   Compiling harfrust v0.15.0
+   Compiling effectcraft-psd v0.9.2
+   Compiling zune-inflate v0.2.54
+   Compiling fastrand v2.5.0
+   Compiling bit_field v0.10.4
+   Compiling mach2 v0.6.0
+   Compiling lebe v0.5.3
+   Compiling pollster v0.4.0
+   Compiling dasp_sample v0.11.0
+   Compiling bae-gpu v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-gpu)
+   Compiling exr v1.74.3
+   Compiling tempfile v3.27.0
+   Compiling bae-interop-psd v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-psd)
+   Compiling symphonia v0.6.1
+   Compiling objc2-video-toolbox v0.3.2
+   Compiling objc2-av-foundation v0.3.2
+   Compiling objc2-avf-audio v0.3.2
+   Compiling bae-color v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-color)
+   Compiling icu_locale_fallback_data v2.3.0
+   Compiling rtrb v0.4.1
+   Compiling ufbx v0.11.8
+   Compiling icu_segmenter_data v2.3.0
+   Compiling bae-media v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-media)
+   Compiling bae-package v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-package)
+   Compiling vello_encoding v0.12.0
+   Compiling bae-render v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-render)
+   Compiling objc2-core-text v0.3.2
+   Compiling futures-core v0.3.34
+   Compiling parlance v0.1.1
+   Compiling futures-intrusive v0.5.0
+   Compiling fontique v0.13.0
+   Compiling icu_locale_fallback v2.3.0
+   Compiling typenum v1.20.1
+   Compiling hybrid-array v0.4.15
+   Compiling icu_segmenter v2.3.0
+   Compiling parley_data v0.13.0
+   Compiling linesweeper v0.5.0
+   Compiling bae-interop-ae v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-ae)
+   Compiling parley_emoji v0.13.0
+   Compiling parley_engine v0.13.0
+   Compiling vello_shaders v0.12.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/vello_shaders)
+   Compiling vello v0.12.0
+   Compiling parley v0.13.0
+   Compiling bae-vector v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-vector)
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling uuid v1.29.3
+   Compiling const-oid v0.10.3
+   Compiling ruzstd v0.9.1
+   Compiling core-foundation-sys v0.8.7
+   Compiling digest v0.11.3
+   Compiling bae-text v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-text)
+   Compiling bae-interop-ai v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-ai)
+   Compiling bae-vision v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-vision)
+   Compiling cpufeatures v0.3.1
+   Compiling bae-i18n v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-i18n)
+   Compiling winnow v1.0.5
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling bae-ipc v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ipc)
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling serde_spanned v1.1.3
+   Compiling unicode-general-category v1.1.0
+   Compiling bae-motion v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-motion)
+   Compiling objc-sys v0.3.5
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling toml v1.2.1+spec-1.1.0
+   Compiling accesskit v0.24.1
+   Compiling emath v0.36.2
+   Compiling bae-script v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-script)
+   Compiling ecolor v0.36.2
+   Compiling bae-extendscript v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-extendscript)
+   Compiling self_cell v1.3.0
+   Compiling nohash-hasher v0.2.0
+   Compiling unicode-segmentation v1.13.3
+   Compiling glob v0.3.4
+   Compiling epaint v0.36.2 (/home/runner/work/BetterEffects/BetterEffects/vendor/epaint)
+   Compiling clang-sys v1.9.1
+   Compiling objc2 v0.5.3
+   Compiling httparse v1.10.1
+   Compiling bae-plugin-sdk v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-plugin-sdk)
+   Compiling prettyplease v0.2.37
+   Compiling block2 v0.5.1
+   Compiling bae-catalog v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-catalog)
+   Compiling sha1 v0.11.0
+   Compiling iana-time-zone v0.1.65
+   Compiling bae-prefs v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-prefs)
+   Compiling http v1.5.0
+   Compiling chacha20 v0.10.2
+   Compiling roxmltree v0.21.2
+   Compiling itertools v0.15.0
+   Compiling bae-plugin v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-plugin)
+   Compiling minimal-lexical v0.2.1
+   Compiling dispatch v0.2.0
+   Compiling regex-syntax v0.8.12
+   Compiling regex-automata v0.4.19
+   Compiling objc2-foundation v0.2.2
+   Compiling nom v7.1.3
+   Compiling egui v0.36.2
+   Compiling rand v0.10.4
+   Compiling chrono v0.4.45
+   Compiling bae-effects v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-effects)
+   Compiling bae-aex-host v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex-host)
+   Compiling sha2 v0.11.1
+   Compiling core-foundation v0.9.4
+   Compiling idna_adapter v1.2.2
+   Compiling foreign-types-macros v0.2.4
+   Compiling bindgen v0.72.1
+   Compiling bitflags v1.3.2
+   Compiling dpi v0.1.2
+   Compiling percent-encoding v2.3.2
+   Compiling foreign-types-shared v0.3.1
+   Compiling data-encoding v2.11.1
+   Compiling tungstenite v0.30.0
+   Compiling foreign-types v0.5.0
+   Compiling form_urlencoded v1.2.2
+   Compiling core-graphics-types v0.1.3
+   Compiling idna v1.1.0
+   Compiling objc2-app-kit v0.2.2
+   Compiling cexpr v0.6.0
+   Compiling regex v1.13.2
+   Compiling bae-actions v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-actions)
+   Compiling winit v0.30.13
+   Compiling shlex v1.3.0
+   Compiling num-conv v0.2.2
+   Compiling time-core v0.1.9
+   Compiling time-macros v0.2.32
+   Compiling bae-ui v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui)
+   Compiling url v2.5.8
+   Compiling core-graphics v0.23.2
+   Compiling bae-sync v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-sync)
+   Compiling bae-delta v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-delta)
+   Compiling accesskit_consumer v0.38.0
+   Compiling cookie v0.18.3
+   Compiling bae-track v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-track)
+   Compiling cursor-icon v1.2.0
+   Compiling ed25519-compact v2.8.0
+   Compiling powerfmt v0.2.1
+   Compiling deranged v0.5.9
+   Compiling smol_str v0.2.2
+   Compiling time v0.3.55
+   Compiling bae-update v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-update)
+   Compiling accesskit_macos v0.26.3
+   Compiling bae-aex v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex)
+   Compiling bae-import v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-import)
+   Compiling after-effects-sys v0.4.0
+   Compiling arboard v3.7.0
+   Compiling bae-ui-motion v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui-motion)
+   Compiling bae-cep v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-cep)
+   Compiling rfd v0.18.0
+   Compiling wry v0.57.3
+   Compiling web-time v1.1.0
+   Compiling muda v0.21.2
+   Compiling accesskit_winit v0.32.2
+   Compiling bae-market v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-market)
+   Compiling webbrowser v1.2.7
+   Compiling crossbeam-channel v0.5.17
+   Compiling dirs v7.0.0
+   Compiling objc2-web-kit v0.3.2
+   Compiling type-map v0.5.1
+   Compiling bae-shell v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-shell)
+   Compiling keyboard-types v0.8.3
+   Compiling bae-aex-runner v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex-runner)
+   Compiling egui-wgpu v0.36.2
+   Compiling bae-ui-market v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui-market)
+   Compiling egui-winit v0.36.2
+   Compiling bae-host v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-host)
+   Compiling bae-ui-collab v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui-collab)
+   Compiling bae-agent v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-agent)
+   Compiling bae v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/apps/bae)
+warning: invoking `"xcrun" "--sdk" "macosx" "--show-sdk-path"` to find MacOSX.sdk failed: No such file or directory (os error 2)
+  |
+  = note: the SDK is needed by the linker to know where to find symbols in system libraries and for embedding the SDK version in the final object file
+  = help: pass the path of an Xcode installation via the DEVELOPER_DIR environment variable, or an SDK with the SDKROOT environment variable
+
+warning: `bae-aex-runner` (bin "bae-aex-runner") generated 1 warning
+warning: `bae` (bin "bae") generated 1 warning (1 duplicate)
+    Finished `dev` profile [unoptimized] target(s) in 8m 20s

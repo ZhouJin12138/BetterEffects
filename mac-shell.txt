@@ -1,0 +1,42 @@
+   Compiling clap_builder v4.6.7
+   Compiling clap_derive v4.6.8
+   Compiling accesskit_consumer v0.35.0
+   Compiling bae-cep v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-cep)
+   Compiling kittest v0.4.0
+   Compiling egui_kittest v0.36.2
+   Compiling clap v4.6.8
+   Compiling bae-platform v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-platform)
+   Compiling bae-hub v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/services/bae-hub)
+   Compiling bae-gpu v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-gpu)
+   Compiling bae-prefs v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-prefs)
+   Compiling bae-ui v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui)
+   Compiling bae-media v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-media)
+   Compiling bae-aex-host v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex-host)
+   Compiling bae-update v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-update)
+   Compiling bae-color v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-color)
+   Compiling bae-render v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-render)
+   Compiling bae-interop-ae v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-ae)
+   Compiling bae-vector v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-vector)
+   Compiling bae-interop-ai v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-interop-ai)
+   Compiling bae-text v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-text)
+   Compiling bae-motion v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-motion)
+   Compiling bae-script v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-script)
+   Compiling bae-import v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-import)
+   Compiling bae-track v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-track)
+   Compiling bae-ui-collab v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui-collab)
+   Compiling bae-plugin v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-plugin)
+   Compiling bae-effects v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-effects)
+   Compiling bae-market v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-market)
+   Compiling bae-ui-market v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui-market)
+   Compiling bae-aex v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-aex)
+   Compiling bae-host v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-host)
+   Compiling bae-ui-motion v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-ui-motion)
+   Compiling bae-shell v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-shell)
+warning: invoking `"xcrun" "--sdk" "macosx" "--show-sdk-path"` to find MacOSX.sdk failed: No such file or directory (os error 2)
+  |
+  = note: the SDK is needed by the linker to know where to find symbols in system libraries and for embedding the SDK version in the final object file
+  = help: pass the path of an Xcode installation via the DEVELOPER_DIR environment variable, or an SDK with the SDKROOT environment variable
+
+warning: `bae-shell` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized] target(s) in 2m 04s
+  Executable unittests ../../apps/bae/src/main.rs (/private/tmp/quick-mac/target/aarch64-apple-darwin/debug/build/bae-shell/a59e5fbb55bd5729/out/bae_shell-a59e5fbb55bd5729)
