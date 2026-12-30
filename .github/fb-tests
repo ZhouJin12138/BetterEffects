@@ -1,0 +1,6 @@
+-p bae-text --test animators
+-p bae-interop-ae --lib --no-fail-fast
+-p bae-interop-ae --test import --no-fail-fast
+-p bae-motion --test commands
+-p bae-script --no-fail-fast
+-p bae-host --lib aep
