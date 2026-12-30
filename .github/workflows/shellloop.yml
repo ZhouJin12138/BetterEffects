@@ -1,0 +1,33 @@
+name: tmp small fixes shell tests
+on: { push: { branches: ['tmp/sf-shell'] } }
+permissions: { contents: write }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 1, CARGO_PROFILE_TEST_DEBUG: line-tables-only, CARGO_PROFILE_DEV_DEBUG: line-tables-only }
+jobs:
+  loop:
+    runs-on: windows-latest
+    timeout-minutes: 110
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/sf-src, fetch-depth: 1 }
+      - run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: tmp-sf-bisect, save-if: false }
+      - name: the shell's tests for what comes to tmp/sf-src
+        run: |
+          set +e; last=; begun=$SECONDS; changed=$SECONDS; O="$RUNNER_TEMP/out"
+          while [ $((SECONDS-begun)) -lt 5400 ] && [ $((SECONDS-changed)) -lt 300 ]; do
+            now=$(git ls-remote origin refs/heads/tmp/sf-src | cut -f1)
+            if [ -n "$now" ] && [ "$now" != "$last" ]; then
+              last=$now; git fetch -q --depth 1 origin "$now" && git reset -q --hard "$now"; rm -rf "$O"; mkdir -p "$O"; echo "$now" > "$O/of"
+              SHELL_TESTS=; . .github/sf-what; b=$SECONDS
+              if [ -n "$SHELL_TESTS" ]; then
+                timeout 2400 cargo test --locked -p bae-shell --lib -- --nocapture $SHELL_TESTS > t.txt 2>&1 || true
+                { echo "#### $SHELL_TESTS ($((SECONDS-b)) s)"; grep -E '^test |^test result|^error' -A3 t.txt | cut -c1-1500 | head -200; } > "$O/said.txt"; tail -c 400000 t.txt > "$O/t.txt"
+                (cd "$O" && git init -q -b out && git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com' && git add -A . && git commit -q -m "of $now" && git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -q -f "https://github.com/$GITHUB_REPOSITORY" out:refs/heads/tmp/sf-shell-out)
+                cat "$O/said.txt"; changed=$SECONDS
+              fi
+            fi
+            sleep 10
+          done
+        env: { TOKEN: '${{ github.token }}' }
