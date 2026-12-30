@@ -1,0 +1,50 @@
+info: component rust-std for target aarch64-apple-darwin is up to date
+info: downloading component rust-std
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.91s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 44.33s
+clippy for aarch64-apple-darwin 0
+clippy for x86_64-pc-windows-gnu 0
+clippy 0
+      3 warning: unused variable: `memory`
+      3 warning: unused variable: `bytes`
+      2 warning: value assigned to `info` is never read
+      1 warning: variable `info` is assigned to, but never used
+      1 warning: unreachable expression
+      1 warning: this parameter is a mutable reference but is not used mutably
+      1 warning: struct `Program` is never constructed
+      1 warning: static `PROGRAM` is never used
+      1 warning: static `FRONT` is never used
+      1 warning: method `float` is never used
+      1 warning: function `typed` is never used
+      1 warning: function `tick` is never used
+      1 warning: function `says` is never used
+      1 warning: function `put` is never used
+      1 warning: function `program` is never used
+      1 warning: function `now` is never used
+      1 warning: function `leave` is never used
+      1 warning: function `lead` is never used
+      1 warning: function `in_front` is never used
+      1 warning: function `in_chinese` is never used
+      1 warning: function `hand_over` is never used
+      1 warning: function `float` is never used
+      1 warning: function `enter` is never used
+      1 warning: function `changed` is never used
+      1 warning: function `called` is never used
+      1 warning: function `bae_in_front` is never used
+      1 warning: function `argument` is never used
+      1 warning: function `apply` is never used
+      1 warning: fields `label`, `outs`, and `real` are never read
+      1 warning: field `row` is never read
+      1 warning: enum `Next` is never used
+      1 warning: constant `YEAR` is never used
+      1 warning: constant `RESTS_AFTER` is never used
+      1 warning: constant `REGISTERS` is never used
+      1 warning: constant `PIECE` is never used
+      1 warning: constant `PANEL` is never used
+      1 warning: constant `IN_A_ROW` is never used
+      1 warning: constant `EVERY` is never used
+      1 warning: calls to `std::mem::drop` with a value that implements `Copy` does nothing
+      1 warning: `bae-aex` (lib test) generated 1 warning
+      1 warning: `bae-aex-runner` (lib) generated 41 warnings (run `cargo clippy --fix --lib -p bae-aex-runner -- --no-deps` to apply 6 suggestions)
+      1 warning: `bae-aex-runner` (lib test) generated 40 warnings (40 duplicates)
+      1 warning: `bae-aex-runner` (example "stays") generated 2 warnings
