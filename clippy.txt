@@ -1,0 +1,76 @@
+    Checking bitflags v2.13.2
+    Checking num-complex v0.4.6
+   Compiling bae-color v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-color)
+   Compiling bae-render v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-render)
+    Checking naga v30.0.2
+    Checking wgpu-types v30.0.2
+    Checking png v0.18.1
+    Checking num v0.4.3
+    Checking loro-rle v1.6.0
+    Checking loro-common v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-common)
+    Checking image v0.25.10
+    Checking loro-kv-store v1.18.0
+    Checking loro-internal v1.18.0 (/home/runner/work/BetterEffects/BetterEffects/vendor/loro-internal)
+    Checking harfrust v0.15.0
+    Checking wgpu-naga-bridge v30.0.2
+    Checking wgpu-hal v30.0.2 (/home/runner/work/BetterEffects/BetterEffects/vendor/wgpu-hal)
+    Checking wgpu-core-deps-windows-linux-android v30.0.2
+    Checking wgpu-core v30.0.2 (/home/runner/work/BetterEffects/BetterEffects/vendor/wgpu-core)
+    Checking parley_engine v0.13.0
+    Checking parley v0.13.0
+    Checking wgpu v30.0.2
+    Checking loro v1.18.0
+    Checking bae-model v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-model)
+    Checking bae-gpu v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-gpu)
+    Checking vello v0.12.0
+    Checking bae-anim v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-anim)
+    Checking bae-package v0.2.11 (/home/runner/work/BetterEffects/BetterEffects/crates/bae-package)
+error: unused variable: `now`
+    --> crates/bae-render/src/export.rs:2831:33
+     |
+2831 | fn left_under_way(depth: usize, now: usize, drawn: usize) -> usize {
+     |                                 ^^^ help: if this is intentional, prefix it with an underscore: `_now`
+     |
+     = note: `-D unused-variables` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(unused_variables)]`
+
+error: unused variable: `drawn`
+    --> crates/bae-render/src/export.rs:2831:45
+     |
+2831 | fn left_under_way(depth: usize, now: usize, drawn: usize) -> usize {
+     |                                             ^^^^^ help: if this is intentional, prefix it with an underscore: `_drawn`
+
+error: constant `STRAIGHT` is never used
+  --> crates/bae-render/src/color_pass.rs:83:7
+   |
+83 | const STRAIGHT: u32 = 1 << 30;
+   |       ^^^^^^^^
+   |
+   = note: `-D dead-code` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: constant `INWARDS` is never used
+  --> crates/bae-render/src/color_pass.rs:84:7
+   |
+84 | const INWARDS: u32 = 1 << 31;
+   |       ^^^^^^^
+
+error: method `for_one_frame` is never used
+   --> crates/bae-render/src/source.rs:213:19
+    |
+158 | impl GpuImage {
+    | ------------- method in this implementation
+...
+213 |     pub(crate) fn for_one_frame(mut self) -> Self {
+    |                   ^^^^^^^^^^^^^
+
+error: field `revision` is never read
+  --> crates/bae-render/src/source_sound.rs:59:16
+   |
+57 | pub struct CompSound {
+   |            --------- field in this struct
+58 |     /// The state of the document it was read in, by whoever read it.
+59 |     pub(crate) revision: u64,
+   |                ^^^^^^^^
+
+error: could not compile `bae-render` (lib) due to 6 previous errors
