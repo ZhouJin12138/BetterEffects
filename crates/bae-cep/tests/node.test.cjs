@@ -24,8 +24,12 @@ function page(platform, root, web = {}) {
         result = { data: zlib[args.op + "Sync"](Buffer.from(args.data, "base64")).toString("base64") };
       }
       if (this.url.endsWith("/net/lookup")) result = { data: [{ address: "127.0.0.1", family: 4 }] };
+      else if (this.url.includes("/net/") && web.net) result = web.net(this.url.split("/").pop(), args);
       if (this.url.includes("/files/")) result = web.files(this.url.split("/").pop(), args);
       if (this.url.includes("/fd/")) result = web.fdRequest(this.url.split("/").pop(), args);
+      const text = web.reads && web.reads[args.path];
+      if (text !== undefined && this.url.endsWith("/fs/stat")) result = { err: 0, data: { isFile: true } };
+      if (text !== undefined && this.url.endsWith("/fs/readFile")) result = { err: 0, data: text };
       if (args.path === chunk) {
         if (this.url.endsWith("/fs/stat")) result = { err: 0, data: { isFile: true } };
         if (this.url.endsWith("/fs/readFile")) {
@@ -45,8 +49,70 @@ function page(platform, root, web = {}) {
   for (const file of ["node.js", "node_more.js"]) {
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src", file), "utf8"), ctx);
   }
+  ctx.require.window = ctx;
   return ctx.require;
 }
+
+test("a server is closed once the last who connected has gone, as in Node", async () => {
+  const asked = [], net = op => { asked.push(op); return op === "listen" ? { id: 1, local: { address: "127.0.0.1", port: 9 } } : {}; };
+  const load = page("darwin", "/panel", { net }), said = [], turn = () => new Promise(done => setTimeout(done, 5));
+  const server = load("net").createServer(peer => peer.on("data", () => {}).on("close", () => said.push("the peer")));
+  server.listen(9);
+  load.window.__baeSocket({ id: 1, socket: { id: 2, local: {}, peer: {} } });
+  await turn();
+  server.getConnections((error, count) => said.push(count));
+  server.close(() => said.push("closed"));
+  await turn();
+  assert.deepEqual(said, [1]);
+  load.window.__baeSocket({ id: 2, end: true });
+  await turn();
+  assert.deepEqual(said, [1, "the peer", "closed"]);
+  // Nobody there: at once.
+  const other = load("net").createServer();
+  other.listen(9); other.close(() => said.push("the other"));
+  await turn();
+  assert.equal(said.at(-1), "the other");
+});
+
+// What Node 17.7.2 says of the same.
+test("a module's timers are Node's, and the page can stop them", async () => {
+  const number = set => (...args) => +set(...args);
+  const file = "/panel/lib/timers.js", source = `
+    const said = [], timers = require("timers");
+    const once = setTimeout(function (a) { said.push(["ran", a, this === once, once._destroyed]); }, 5, "x");
+    said.push(once.constructor.name, once.hasRef(), once.unref() === once, once.hasRef(), once.ref() === once, typeof +once,
+      once._idleTimeout, once._repeat, once._destroyed, once.refresh() === once);
+    let turns = 0;
+    const often = setInterval(() => { if (++turns === 2) clearInterval(often); }, 1);
+    said.push(often._repeat);
+    const never = () => said.push("never");
+    const a = setTimeout(never, 5); said.push(a.close() === a, a._destroyed, a.hasRef(), a.refresh() === a);
+    const b = setTimeout(never, 5); clearTimeout(+b);
+    const c = setTimeout(never, 5); clearInterval(String(+c));
+    [undefined, null, {}, "x"].forEach(clearTimeout); clearImmediate(); clearImmediate(null);
+    const soon = setImmediate(x => said.push(["soon", x]), 7);
+    said.push(soon.constructor.name, soon.hasRef(), soon.unref() === soon, soon.hasRef(), typeof +soon, soon.refresh, soon.close);
+    const not = setImmediate(never); clearImmediate(not); said.push(not._destroyed);
+    for (const call of [() => setTimeout("x", 1), () => setInterval(), () => setImmediate(5)]) {
+      try { call(); } catch (error) { said.push([error.name, error.code, error.message].join(" ")); }
+    }
+    let again = 0;
+    const more = setTimeout(() => { if (++again < 3) more.refresh(); }, 2);
+    module.exports = { said, end: () => [turns, again, often._destroyed], late: setTimeout(never, 20), later: call => setTimeout(call, 1) };`;
+  const web = { reads: { [file]: source }, setTimeout: number(setTimeout), setInterval: number(setInterval), clearTimeout, clearInterval };
+  const load = page("darwin", "/panel", web), { said, end, late, later } = load(file);
+  clearTimeout(+late);
+  await new Promise(done => setTimeout(done, 80));
+  const bad = "TypeError ERR_INVALID_CALLBACK Callback must be a function. Received ";
+  const all = [...said], ran = all.filter(Array.isArray).map(one => JSON.stringify(one)).sort();
+  assert.deepEqual(ran, ['["ran","x",true,false]', '["soon",7]']);
+  assert.deepEqual(all.filter(one => !Array.isArray(one)), ["Timeout", true, true, false, true, "number", 5, null, false, true, 1,
+    true, true, true, true, "Immediate", true, true, false, "number", undefined, undefined, true, bad + "'x'", bad + "undefined", bad + "5"]);
+  assert.deepEqual([...end()], [2, 3, true]);
+  // Who puts other timers in their place gets the module's, too.
+  load.window.setTimeout = call => ["watched", typeof call];
+  assert.deepEqual([...later(() => 1)], ["watched", "function"]);
+});
 
 for (const [platform, root] of [["win32", "C:\\测试\\CEP"], ["darwin", "/测试/CEP"]]) {
   test(platform + " loads bundled relative modules and distinguishes missing APIs from missing files", () => {
@@ -522,6 +588,58 @@ test("module resolution decodes file URLs and stops at the share root", () => {
   ]);
 });
 
+// Panels keep their code encrypted, and give it to the module class themselves.
+test("loaders make modules of their own", () => {
+  const root = "/插件", there = { [root + "/a.secret"]: "cba", [root + "/lib/b.js"]: "exports.here = __dirname;", [root + "/c.json"]: "{", [root + "/d.node"]: "x" };
+  const load = page("darwin", root, {
+    program: undefined,
+    files: undefined,
+    reads: there,
+  });
+  const Module = load("module");
+  assert.equal(typeof Module, "function");
+  assert.equal(Module.Module, Module);
+  const made = new Module("made", null);
+  made.filename = root + "/made.js";
+  made.paths = Module._nodeModulePaths(root);
+  made._compile("module.exports = [require('path').join('a', 'b'), require('./lib/b').here, __filename, typeof require.extensions]", made.filename);
+  assert.deepEqual(Array.from(made.exports), ["a/b", root + "/lib", root + "/made.js", "object"]);
+  Module._extensions[".secret"] = (module, filename) => { module.exports = there[filename].split("").reverse().join(""); };
+  assert.equal(load(root + "/a"), "abc");
+  assert.equal(load.resolve("./a", { paths: [root] }), root + "/a.secret");
+  assert.throws(() => load(root + "/c"), /c\.json: /);
+  assert.throws(() => load(root + "/d"), { code: "ERR_DLOPEN_FAILED" });
+  const { Script } = load("vm"), one = new Script("1+2", { produceCachedData: true });
+  assert.equal(one.runInThisContext(), 3);
+  assert.equal(new Script("1+2", { cachedData: one.cachedData }).cachedDataRejected, false);
+  // Compiled by V8 elsewhere (bytenode): said, not run as nothing.
+  assert.equal(new Script("", { cachedData: new Uint8Array(9) }).cachedDataRejected, true);
+});
+
+// What express and many more ask as they load (`depd`): who called? WebKit says it in a text only.
+test("callers are known where the engine has them as text", () => {
+  class Told extends Error {
+    constructor(text) {
+      super(text);
+      this.stack = ["calls@user-script:2:1:1", "captureStackTrace@user-script:2:9:9", "asks@file:///CEP/a%20b/depd.js:3:5",
+        "@file:///CEP/index.js:7:9", "global code@file:///CEP/index.html:1:2"].join("\n");
+    }
+  }
+  Told.captureStackTrace = Told.prepareStackTrace = undefined;
+  page("darwin", "/CEP", { Error: Told });
+  const taken = {};
+  Told.captureStackTrace(taken);
+  assert.match(taken.stack, /^asks@/);
+  Told.prepareStackTrace = (object, sites) => sites;
+  Told.captureStackTrace(taken);
+  const about = Array.from(taken.stack, s => [s.getFileName(), s.getLineNumber(), s.getColumnNumber(), s.getFunctionName(), s.isEval()]);
+  assert.deepEqual(about, [["/CEP/a b/depd.js", 3, 5, "asks", false], ["/CEP/index.js", 7, 9, null, false], ["/CEP/index.html", 1, 2, null, false]]);
+  assert.equal(String(taken.stack[0]), "asks (/CEP/a b/depd.js:3:5)");
+  const asks = { name: "asks" };
+  Told.captureStackTrace(taken, asks);
+  assert.equal(taken.stack[0].getFileName(), "/CEP/index.js");
+});
+
 // What a page calls and BAE has not is named, once, in BAE's log: the error alone may be kept
 // by the page, or say no more than "o[...] is not a function".
 test("what is missing is named", () => {
@@ -540,6 +658,83 @@ test("what is missing is named", () => {
     'BAE has no invokeSync("noSuchCommand")', "BAE has no __adobe_cep__.imsFetchAccounts"]);
 });
 
+// What a user sends us is the log: a panel that stays empty has to leave there why.
+test("what goes wrong in a page is told, each thing once", () => {
+  const posted = [], heard = {}, shown = [];
+  const ctx = { BAE_CONSTANTS: { hostOrigin: "bae-cep://localhost", extensionFolder: "/x" }, document: { addEventListener() {} },
+    addEventListener: (kind, listener) => (heard[kind] = heard[kind] || []).push(listener), XMLHttpRequest: transport(posted),
+    fetch() {}, setTimeout, location: { href: "file:///x/index.html", protocol: "file:" }, localStorage: {},
+    console: { error: (...args) => shown.push(args), warn() {}, log() {} } };
+  ctx.window = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/bridge.js"), "utf8"), ctx);
+  const send = (kind, event) => heard[kind].forEach(listener => listener(event));
+  const error = Object.assign(new TypeError("no list"), { stack: "TypeError: no list\n    at open (file:///x/js/app.js:12:7)" });
+  send("unhandledrejection", { reason: { code: 7, inner: error, retry() {} } });
+  send("unhandledrejection", { reason: error });
+  send("error", { target: { tagName: "SCRIPT", src: "file:///x/js/vendor.js" } });
+  send("error", { message: "Uncaught SyntaxError: 'gc'", filename: "file:///x/js/panel.js", lineno: 1, target: ctx });
+  ctx.console.error("cannot start:", error, { step: 2 });
+  ctx.console.error("cannot start:", error, { step: 2 });
+  const told = posted.filter(one => one.op === "pageError").map(one => one.message);
+  assert.deepEqual(told, [
+    'unhandled rejection: {"code":7,"inner":"TypeError: no list","retry":"function"}',
+    "unhandled rejection: TypeError: no list (app.js:12:7)",
+    "<script> could not load js/vendor.js",
+    "Uncaught SyntaxError: 'gc' (panel.js:1)",
+    'console.error: cannot start: TypeError: no list (app.js:12:7) {"step":2}',
+  ]);
+  assert.equal(shown.length, 2);
+  for (let i = 0; i < 99; i++) ctx.console.warn("again " + i);
+  const last = posted.filter(one => one.op === "pageError");
+  assert.equal(last.length, 60);
+  assert.match(last[59].message, /no more of this page is logged/);
+});
+
+test("net takes a socket file or a pipe where Node does", async () => {
+  const asked = [];
+  class Request {
+    open(method, url) { this.url = url; }
+    send(body) {
+      const op = this.url.split("/net/")[1], args = JSON.parse(body);
+      if (args.path || args.port) asked.push([op, args]);
+      this.status = 200;
+      this.responseText = JSON.stringify(op === "listen" ? { id: 1, local: args.path } : op === "connect" ? { err: "ENOENT" } : {});
+    }
+  }
+  const net = page("win32", "C:\\CEP", { XMLHttpRequest: Request })("net"), pipe = "\\\\.\\pipe\\kbar";
+  const server = net.createServer();
+  await new Promise(resolve => server.listen(pipe, resolve));
+  assert.equal(server.address(), pipe);
+  const failed = await new Promise(resolve => net.connect({ path: pipe }).on("error", resolve));
+  assert.equal(failed.message, "connect ENOENT " + pipe);
+  assert.deepEqual([failed.code, failed.errno, failed.syscall, failed.address], ["ENOENT", -4058, "connect", pipe]);
+  net.connect("8080").on("error", () => {});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(asked.map(([op, args]) => [op, args.path || args.port]), [["listen", pipe], ["connect", pipe], ["connect", 8080]]);
+});
+
+// Node 17.7.2: lists, constants and checks are there, what only Node uses says so when it is
+// called, and any other name is an error.
+test("process.binding gives old packages what they read", () => {
+  const load = page("win32", "C:\\CEP"), process = load("process");
+  const util = process.binding("util");
+  assert.notEqual(process.binding("util"), util);
+  assert.equal(process.binding("constants"), process.binding("constants"));
+  assert.deepEqual([util.isDate(new Date()), util.isRegExp({}), util.isUint8Array(new Uint8Array(1)), util.isPromise(Promise.resolve())], [true, false, true, true]);
+  const { os, fs: files } = process.binding("constants");
+  assert.deepEqual([os.signals.SIGTERM, os.UV_UDP_REUSEADDR, files.O_RDONLY, files.S_IFDIR], [15, 4, 0, 16384]);
+  const uv = process.binding("uv");
+  assert.equal(uv.errname(uv.UV_ENOENT), "ENOENT");
+  // (Packages take the modules' names from here, or run a module's source again.)
+  const natives = process.binding("natives"), made = { exports: {} };
+  assert.ok("path" in natives && !("express" in natives));
+  new Function("module", "require", natives.path)(made, load);
+  assert.equal(made.exports, load("path"));
+  assert.throws(() => process.binding("nothing"), { name: "Error", message: "No such module: nothing" });
+  assert.throws(() => process.binding("toString"), { message: "No such module: toString" });
+  assert.throws(() => process.binding("tcp_wrap").TCP(), /process\.binding\('tcp_wrap'\)\.TCP/);
+});
+
 // After Effects 26.2, CEP 12: names.txt.
 test("everything After Effects' pages have is there", () => {
   const names = fs.readFileSync(path.join(__dirname, "names.txt"), "utf8").split("\n").filter(line => line && !line.startsWith("#"));
@@ -556,9 +751,22 @@ test("everything After Effects' pages have is there", () => {
       const [root, list] = line.split(": ");
       const [of, only] = root.split("@");
       if (only && only !== platform) continue;
-      const api = of.split(".").slice(1).reduce((o, key) => o && o[key], roots[of.split(".")[0]] || load(of.split(".")[0]));
+      const [, binding] = /^binding\((.*)\)$/.exec(of) || [];
+      const api = binding ? load("process").binding(binding)
+        : of.split(".").slice(1).reduce((o, key) => o && o[key], roots[of.split(".")[0]] || load(of.split(".")[0]));
       for (const name of list.split(" ")) if (!api || !(name in api) && api[name] === undefined) missing.push(of + "." + name);
     }
     assert.deepEqual(missing, [], platform);
   }
+});
+
+test("values are written out, and names of old packages answer, as in Node 17.7.2", () => {
+  const load = page("darwin", "/CEP", { crypto: require("node:crypto").webcrypto });
+  const code = fs.readFileSync(path.join(__dirname, "values.js"), "utf8"), wanted = JSON.parse(fs.readFileSync(path.join(__dirname, "values.json"), "utf8"));
+  const module = {};
+  new Function("module", code)(module);
+  const found = JSON.parse(JSON.stringify(module.exports(load)));
+  for (const list in wanted) wanted[list].forEach((one, at) => assert.deepEqual(found[list][at], one, list + " " + at));
+  // Packages ask whether these are there before they ask servers for Brotli, which BAE does not read.
+  assert.equal(load("zlib").createBrotliDecompress, undefined);
 });

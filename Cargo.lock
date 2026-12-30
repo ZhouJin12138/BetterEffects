@@ -704,6 +704,7 @@ dependencies = [
  "sha1",
  "sha2 0.11.1",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -788,6 +789,7 @@ name = "bae-extendscript"
 version = "0.2.11"
 dependencies = [
  "libc",
+ "roxmltree",
  "rquickjs-sys",
  "windows-sys 0.61.2",
 ]

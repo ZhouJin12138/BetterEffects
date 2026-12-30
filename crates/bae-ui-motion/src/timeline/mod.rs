@@ -618,6 +618,9 @@ pub struct TimelinePanel {
     /// Expression rows: property, Enable switch, pick whip.
     #[cfg(test)]
     pub(crate) last_expr: Vec<(PrimPath, String, Pos2, Pos2)>,
+    /// The properties' own pick whips (tests).
+    #[cfg(test)]
+    pub(crate) last_links: Vec<(PrimPath, String, Pos2)>,
     /// The arrows of the properties with an expression (tests).
     #[cfg(test)]
     pub(crate) last_arrows: Vec<(PrimPath, String, Pos2)>,
@@ -1862,6 +1865,7 @@ impl TimelinePanel {
             self.last_summary.clear();
             self.last_markers.clear();
             self.last_expr.clear();
+            self.last_links.clear();
             self.last_arrows.clear();
             self.last_lang.clear();
             self.last_bars.clear();

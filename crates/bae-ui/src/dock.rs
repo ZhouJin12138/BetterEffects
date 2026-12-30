@@ -21,7 +21,7 @@ mod native_drag;
 mod zones;
 
 use bae_model::ColdSort as _;
-pub use native_drag::{ScreenPointer, dragging, set_pointer, translucent_window};
+pub use native_drag::{ScreenPointer, dragging, set_desktop_unit, set_pointer, translucent_window};
 
 use egui::{
     Color32, CursorIcon, Id, Key, LayerId, Order, Pos2, Rect, Response, Sense, Stroke, StrokeKind,
@@ -486,6 +486,18 @@ pub struct Layout {
     pub root: Node,
     #[serde(default)]
     pub floating: Vec<FloatingFrame>,
+    /// The floating windows of closed panels: they open there again, also after a restart.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub closed: Vec<ClosedWindow>,
+}
+
+/// The floating window a closed panel was in ([`Layout::closed`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClosedWindow {
+    pub panel: PanelId,
+    /// As [`FloatingFrame`]'s.
+    pub pos: Option<[f32; 2]>,
+    pub size: [f32; 2],
 }
 
 // Compared through JSON (the tree holds floats); used for change detection.
@@ -751,7 +763,7 @@ struct TabDrag {
 #[derive(Clone, Copy, Debug)]
 struct WindowDrag {
     window: u32,
-    /// The pointer's offset from the window's corner.
+    /// The pointer's offset from the window's corner, in the window's points.
     grab: Vec2,
     /// Where the window was (a cancelled drag puts it back).
     start: Option<[f32; 2]>,
@@ -1017,6 +1029,7 @@ impl Dock {
         Self::from_layout(Layout {
             root,
             floating: Vec::new(),
+            closed: Vec::new(),
         })
     }
 
@@ -1037,6 +1050,16 @@ impl Dock {
         }
         layout.floating.retain(|f| !f.root.is_empty());
         layout.root.normalize();
+        let closed = layout.closed.iter().map(|c| {
+            let at = ClosedAt {
+                frame: FrameId(u32::MAX),
+                index: 0,
+                beside: Vec::new(),
+                window: Some((c.pos, c.size)),
+            };
+            (c.panel.clone(), at)
+        });
+        let closed = closed.collect();
         Dock {
             layout,
             focused: None,
@@ -1045,7 +1068,7 @@ impl Dock {
             actions: Vec::new(),
             next_id: next,
             id: Id::new("bae-dock"),
-            closed: std::collections::HashMap::new(),
+            closed,
             last_frames: Vec::new(),
             pointer: None,
             grow: Vec::new(),
@@ -1259,6 +1282,7 @@ impl Dock {
     pub fn open_near(&mut self, panel: PanelId, near: &[PanelId]) {
         if self.frame_of(&panel).is_none() {
             let closed = self.closed.remove(&panel);
+            self.layout.closed.retain(|c| c.panel != panel);
             let (frame, index) = match &closed {
                 Some(c) => (
                     self.frame(c.frame)
@@ -1340,6 +1364,13 @@ impl Dock {
     }
 
     pub fn close(&mut self, panel: &PanelId) {
+        self.remember(panel);
+        self.take_panel(panel);
+        self.tidy();
+    }
+
+    /// Where `panel` is, for opening it there again once it is closed.
+    fn remember(&mut self, panel: &PanelId) {
         if let Some(f) = self.frame_of(panel).and_then(|f| self.frame(f)) {
             let window = self
                 .layout
@@ -1354,9 +1385,15 @@ impl Dock {
                 window,
             };
             self.closed.insert(panel.clone(), closed);
+            self.layout.closed.retain(|c| c.panel != *panel);
+            if let Some((pos, size)) = window {
+                self.layout.closed.push(ClosedWindow {
+                    panel: panel.clone(),
+                    pos,
+                    size,
+                });
+            }
         }
-        self.take_panel(panel);
-        self.tidy();
     }
 
     /// Removes `panel` from whichever tree holds it, leaving empty groups in
@@ -2517,14 +2554,17 @@ impl Dock {
                     });
                     let mut origin = ctx.input(|i| i.pointer.press_origin()).unwrap_or(corner);
                     // An OS window's place is on the screen.
+                    let mut unit = 1.0;
                     if !embedded {
-                        origin += ctx
-                            .input(|i| i.viewport().inner_rect)
-                            .map_or(Vec2::ZERO, |r| r.min.to_vec2());
+                        unit = native_drag::point_on_desktop(ctx, ctx.viewport_id());
+                        origin = origin * unit
+                            + ctx
+                                .input(|i| i.viewport().inner_rect)
+                                .map_or(Vec2::ZERO, |r| r.min.to_vec2());
                     }
                     WindowDrag {
                         window: w,
-                        grab: origin - corner,
+                        grab: (origin - corner) / unit,
                         start,
                     }
                 })
@@ -2893,9 +2933,13 @@ impl Dock {
             return;
         };
         let title_h = metrics::FLOATING_TITLE_H;
-        let size = vec2(fl.size[0], fl.size[1] + title_h);
         let area_id = self.window_id(window);
         let screen = ctx.content_rect();
+        let mut size = vec2(fl.size[0], fl.size[1] + title_h);
+        if fl.pos.is_none() {
+            // A new one is not larger than the app window.
+            size = size.min(screen.size() - Vec2::splat(16.0));
+        }
         let pos = fl.pos.map(Pos2::from).unwrap_or_else(|| {
             // New windows cascade from the middle of the app window.
             (screen.center() - size / 2.0 + Vec2::splat(24.0 * (n % 8) as f32)).max(screen.min)
@@ -3152,10 +3196,15 @@ impl Dock {
                 Action::Drop(what, drop) => self.drop_dragged(what, drop),
                 Action::CloseWindow(w) => {
                     if let Some(i) = self.layout.floating.iter().position(|f| f.window == w) {
-                        let fl = self.layout.floating.remove(i);
                         let mut frames = Vec::new();
-                        fl.root.collect_frames(&mut frames);
-                        for p in frames.iter().flat_map(|f| &f.tabs) {
+                        self.layout.floating[i].root.collect_frames(&mut frames);
+                        let panels: Vec<PanelId> =
+                            frames.iter().flat_map(|f| f.tabs.clone()).collect();
+                        for p in &panels {
+                            self.remember(p);
+                        }
+                        self.layout.floating.remove(i);
+                        for p in &panels {
                             host.on_close(p);
                         }
                     }
@@ -4246,6 +4295,32 @@ mod tests {
         assert_eq!(dock.focused_panel(), Some(&PanelId::from("align")));
     }
 
+    /// Closed by its window's own button it is as well, and also after a restart: an extension's
+    /// panel is not opened at its first size again.
+    #[test]
+    fn a_floating_window_closed_by_its_button_is_remembered() {
+        let mut dock = Dock::new(ae_default());
+        dock.open_floating("cep.a".into(), vec2(300.0, 200.0));
+        dock.layout.floating[0].pos = Some([500.0, 300.0]);
+        dock.layout.floating[0].size = [420.0, 260.0];
+        let before = (dock.layout.floating[0].pos, dock.layout.floating[0].size);
+        let window = dock.layout.floating[0].window;
+        dock.actions.push(Action::CloseWindow(window));
+        let ctx = egui::Context::default();
+        run(&ctx, &mut dock, Vec::new());
+        assert!(dock.layout.floating.is_empty());
+        let kept = Layout::from_json(&dock.layout.to_json()).unwrap();
+        for mut dock in [dock, Dock::from_layout(kept)] {
+            dock.open_floating("cep.a".into(), vec2(300.0, 200.0));
+            let f = &dock.layout.floating[0];
+            assert_eq!((f.pos, f.size), before);
+            assert!(dock.layout.closed.is_empty());
+        }
+        // A layout without any is written, and read, as before.
+        let json = Dock::new(ae_default()).layout.to_json();
+        assert!(!json.contains("closed") && Layout::from_json(&json).is_ok());
+    }
+
     /// A panel closed in a floating window that stays open goes back into its
     /// group there, at its place among the tabs.
     #[test]
@@ -5077,6 +5152,20 @@ mod drag_tests {
         }
     }
 
+    #[test]
+    fn a_new_floating_window_is_not_larger_than_the_apps() {
+        let mut rig = Rig::new();
+        rig.pass(Vec::new());
+        let screen = rig.ctx.content_rect();
+        rig.dock.open_floating("cep.a".into(), vec2(4000.0, 3000.0));
+        for _ in 0..3 {
+            rig.pass(Vec::new());
+        }
+        let f = &rig.dock.layout.floating[0];
+        let at = Rect::from_min_size(f.pos.unwrap().into(), f.size.into());
+        assert!(screen.contains_rect(at), "{at:?} in {screen:?}");
+    }
+
     /// While a floating window's only panel is dragged, the window follows
     /// the pointer, translucent above the zones; let go away from the
     /// panels (over the toolbar, or out of the app window) it stays
@@ -5350,6 +5439,8 @@ mod native_tests {
         static WINDOWS: RefCell<HashMap<ViewportId, (Rect, bool)>> = RefCell::default();
         /// The builders the dock gave each window last.
         static BUILT: RefCell<HashMap<ViewportId, ViewportBuilder>> = RefCell::default();
+        /// Pixels per point of the windows on a screen of another scale.
+        static SCALE: RefCell<HashMap<ViewportId, f32>> = RefCell::default();
         /// Pointer events for a window's next pass.
         static EVENTS: RefCell<HashMap<ViewportId, Vec<Event>>> = RefCell::default();
     }
@@ -5417,15 +5508,20 @@ mod native_tests {
                 *window
             });
             let events = EVENTS.with(|e| e.borrow_mut().remove(&ids.this).unwrap_or_default());
+            let mut own = info(inner, close);
+            if let Some(scale) = SCALE.with(|s| s.borrow().get(&ids.this).copied()) {
+                // Its place on the desktop in the main window's points.
+                own.native_pixels_per_point = Some(scale);
+                own.outer_rect = own
+                    .outer_rect
+                    .map(|r| Rect::from_min_size(r.min, r.size() * scale));
+            }
             let input = RawInput {
                 viewport_id: ids.this,
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, inner.size())),
-                viewports: [
-                    (ViewportId::ROOT, info(MAIN, false)),
-                    (ids.this, info(inner, close)),
-                ]
-                .into_iter()
-                .collect(),
+                viewports: [(ViewportId::ROOT, info(MAIN, false)), (ids.this, own)]
+                    .into_iter()
+                    .collect(),
                 events,
                 ..Default::default()
             };
@@ -5863,6 +5959,7 @@ mod native_tests {
                 Some([-900.0, -200.0]),
                 [240.0, 160.0],
             )],
+            closed: Vec::new(),
         };
         let json = layout.to_json();
         let mut dock = Dock::from_layout(Layout::from_json(&json).unwrap());
@@ -5928,6 +6025,70 @@ mod native_tests {
             "{corner:?}"
         );
         assert!(LEFT.contains(corner));
+    }
+
+    /// Windows: a screen of 150 % right of the main one of 100 %, places in the
+    /// main window's points. A docked panel dropped on a floating window there
+    /// docks in it, where its zones show; a floating window dragged by its tab
+    /// stays under the pointer.
+    #[test]
+    fn dragging_on_a_screen_of_another_scale() {
+        let ctx = context();
+        let second = Rect::from_min_size(pos2(1920.0, 0.0), vec2(1920.0, 1080.0));
+        crate::dock::set_screens(&ctx, vec![SCREEN, second]);
+        crate::dock::set_desktop_unit(&ctx, Some(1.0));
+        let mut host = Host(Vec::new());
+        let mut dock = Dock::new(layout());
+        dock.undock(&["info".into()], Some(pos2(2400.0, 300.0)));
+        dock.layout.floating[0].size = [380.0, 300.0];
+        let vid = dock.viewport_id(window_of(&dock, "info"));
+        SCALE.with(|s| s.borrow_mut().insert(vid, 1.5));
+        for _ in 0..3 {
+            pass(&ctx, &mut dock, &mut host, Vec::new());
+        }
+        assert_eq!(dock.layout.floating[0].size, [380.0, 300.0]);
+
+        // The window by its tab, from 150 % to elsewhere on that screen.
+        let from = tab_of(&ctx, &dock, "info");
+        let to = pos2(3000.0, 200.0);
+        let before = Pos2::from(dock.layout.floating[0].pos.unwrap());
+        let (_, origin) = zones_of(&dock, "info");
+        let grab = from.to_vec2() * 1.5 + origin - before.to_vec2();
+        drag_across(&ctx, &mut dock, &mut host, vid, origin, from, to, |_, _| {});
+        let corner = Pos2::from(dock.layout.floating[0].pos.unwrap());
+        assert!((corner - (to - grab)).length() < 1.0, "{corner:?} {grab:?}");
+
+        // Right of its panel: past the middle of the window only when its scale counts.
+        let (info, origin) = zones_of(&dock, "info");
+        let there = pos2(info.content.right() - 30.0, info.content.center().y);
+        let from = tab_of(&ctx, &dock, "effect_controls");
+        drag_across(
+            &ctx,
+            &mut dock,
+            &mut host,
+            ViewportId::ROOT,
+            MAIN.min.to_vec2(),
+            from,
+            (there.to_vec2() * 1.5 + origin).to_pos2(),
+            |ctx, dock| {
+                assert_eq!(
+                    dock.native.over,
+                    Some(Tree::Floating(dock.layout.floating[0].window))
+                );
+                assert_eq!(
+                    dock.native.landing,
+                    Some(Landing::Frame(
+                        dock.frame_of(&"info".into()).unwrap(),
+                        DropZone::Right,
+                        None
+                    )),
+                    "{:?}",
+                    ctx.input(|i| i.pointer.latest_pos())
+                );
+            },
+        );
+        assert_eq!(dock.layout.floating.len(), 1);
+        SCALE.with(|s| s.borrow_mut().clear());
     }
 
     /// A tab dragged out of the main window becomes a floating window at

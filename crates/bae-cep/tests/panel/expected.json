@@ -46,5 +46,10 @@
   "vm": [6, 3, 3, true],
   "modules": ["object", "object", "object", "object", "object", "object", "object", "object"],
   "assert": ["AssertionError ERR_ASSERTION undefined", "AssertionError ERR_ASSERTION undefined"],
+  "who calls": ["checks.js", "whoAsks", true, false],
+  "servers of this computer": [200, "yes", "GET /a", "PUT /c", 200, "GET /b", "told"],
+  "a page of another site in a frame": [["GET /a", "PUT /a", "undefined", "undefined"], ["GET /a", "PUT /a", "undefined", "undefined"]],
+  "process.binding": [true, false, "ENOENT", 15, 0, "string", false, false, "Error undefined undefined"],
+  "net over a path": ["Error ENOENT connect", "Error EADDRINUSE listen", true, "BOTH WAYS", true, "Error ENOENT connect"],
   "after a wait": [7, "undefined"]
 }

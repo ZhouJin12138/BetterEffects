@@ -928,13 +928,25 @@ fn a_color_picked_for_color_neutralizer_sets_its_sliders() {
     assert!(super::picked_colors(&fx.stage, before, &|_| at).is_empty());
 }
 
+/// A parameter's own value as an earlier version left it in a project: nothing goes along.
+fn set_itself(fx: &mut Fx, effect: &PrimPath, id: u32, value: Value) {
+    let op = bae_model::Op::SetValue {
+        path: effect.clone(),
+        attr: bae_model::effect::param_attr(id),
+        value: Some(value),
+    };
+    let author = fx.author.clone();
+    fx.stage
+        .transact(&author, "old", |tx| tx.apply(op))
+        .unwrap();
+}
+
 /// Selective Color's four sliders show and edit the colour group its menu
 /// selects, as in AE: choosing another group, or setting a slider back to 0,
 /// loses nothing of any. What the sliders hold themselves (projects of 0.2.2)
 /// goes to their group first; a group's keyframes stay.
 #[test]
 fn selective_colors_sliders_are_the_selected_groups() {
-    use super::controls::{GroupEdit, group_edit};
     use bae_model::Time;
     use bae_model::effect::param_attr;
     const NAME: &str = "ADBE SelectiveColor";
@@ -946,26 +958,14 @@ fn selective_colors_sliders_are_the_selected_groups() {
         let default = if id == MENU { 1.0 } else { 0.0 };
         v.and_then(|v| v.as_f64()).unwrap_or(default)
     };
-    let keyed = |fx: &Fx, effect: &PrimPath, id: u32| {
-        let spec = bae_motion::query::attr_spec(&fx.stage, effect, &param_attr(id));
-        spec.is_some_and(|s| s.is_animated() || s.expression.is_some())
-    };
     // An edit in Effect Controls.
+    let def = bae_effects::get(NAME).unwrap().registered_def();
     let set = |fx: &mut Fx, effect: &PrimPath, id: u32, value: Value| {
-        let edit = crate::common::Edit::Commit(value.clone());
-        let to = group_edit(NAME, id, &edit, &mut |id| number(fx, effect, id), &|id| {
-            keyed(fx, effect, id)
-        });
-        let values = match to {
-            None => vec![(id, value)],
-            Some(GroupEdit::Of(detail)) => vec![(detail, value)],
-            Some(GroupEdit::All(values)) => values,
-        };
-        let edits: Vec<_> = values
-            .into_iter()
-            .map(|(id, v)| json!({"path": effect, "attr": param_attr(id), "time": Time::ZERO, "value": v}))
-            .collect();
-        fx.run("attr.set_many", json!({"edits": edits}));
+        let mut eval = crate::common::EvalCache::default();
+        let of = super::controls::row_param(&mut eval, &fx.stage, effect, &def, id, Time::ZERO);
+        let edit =
+            json!({"path": effect, "attr": param_attr(of), "time": Time::ZERO, "value": value});
+        fx.run("attr.set_at", edit);
     };
     let drawn = |fx: &Fx, text: &str| {
         let mut panel = crate::EffectControlsPanel::default();
@@ -994,18 +994,14 @@ fn selective_colors_sliders_are_the_selected_groups() {
     let kept = [9, 17].map(|id| number(&fx, &effect, id));
     assert_eq!(kept, [0.0, -23.0]);
 
-    // As 0.2.2 and scripts set them: the sliders' own.
+    // As 0.2.2 kept them: the sliders' own.
     let old = |fx: &mut Fx, effect: &PrimPath| {
         for (id, v) in [
             (MENU, menu(3)),
             (CYAN, Value::Float(31.0)),
             (YELLOW, Value::Float(-12.0)),
         ] {
-            let attr = param_attr(id);
-            fx.run(
-                "attr.set",
-                json!({"path": effect, "attr": attr, "value": v}),
-            );
+            set_itself(fx, effect, id, v);
         }
     };
     let state =
@@ -1084,9 +1080,13 @@ fn selective_colors_slider_rows_are_the_selected_groups() {
     }
     assert!(!def.param(27).unwrap().flags.cannot_animate);
     // What the sliders hold themselves is what their rows show.
-    set(&mut fx, 5, Value::Float(8.0));
+    set_itself(&mut fx, &effect, 5, Value::Float(8.0));
     assert_eq!(rows(&fx, Time::ZERO), [2, 3, 6, 9, 30]);
     set(&mut fx, 5, Value::Float(0.0));
+    assert_eq!(rows(&fx, Time::ZERO), [2, 27, 30, 9, 30]);
+    // What a script or an AI sets goes to the group.
+    set(&mut fx, 5, Value::Float(8.0));
+    assert_eq!(rows(&fx, Time::ZERO), [2, 27, 30, 9, 30]);
     // Also where keyframes of theirs pass 0.
     let attr = param_attr(3);
     let animated = json!({"path": effect, "attr": attr, "animated": true, "time": Time::ZERO});

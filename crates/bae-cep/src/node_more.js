@@ -381,7 +381,9 @@
   }
   if (!windows) Object.assign(process, { getuid: () => user().uid, geteuid: () => user().uid, getgid: () => user().gid,
     getegid: () => user().gid, getgroups: () => [user().gid] });
-  lacks("process", process, "binding dlopen abort reallyExit" + (windows ? "" : " initgroups setgroups setegid seteuid setgid setuid"));
+  // A page that ends its own process comes back anew: "Force Reload" of panels made with bolt-cep.
+  process.abort = process.reallyExit = () => window.location.reload();
+  lacks("process", process, "dlopen" + (windows ? "" : " initgroups setgroups setegid seteuid setgid setuid"));
   lacks("os", os, "setPriority");
 
   // ---- fs ----
@@ -827,11 +829,11 @@
       }, callback);
     },
     prng: crypto.randomBytes, pseudoRandomBytes: crypto.randomBytes, rng: crypto.randomBytes,
-    getCurves: () => [], getFips: () => 0, setEngine() {}, setFips() {}, fips: false, DEFAULT_ENCODING: "buffer",
+    getCurves: () => [], getFips: () => 0, setEngine() {}, setFips() {}, DEFAULT_ENCODING: "buffer",
     secureHeapUsed: () => ({ total: 0, used: 0, utilization: 0, min: 0 }), subtle: (window.crypto || {}).subtle,
   });
   lacks("crypto", crypto, "checkPrime checkPrimeSync createDiffieHellman createDiffieHellmanGroup createECDH diffieHellman " +
-    "generatePrime generatePrimeSync getDiffieHellman generateKeyPair generateKeyPairSync generateKey generateKeySync Certificate " +
+    "generatePrime generatePrimeSync getDiffieHellman generateKeyPair generateKeyPairSync Certificate " +
     "DiffieHellman DiffieHellmanGroup ECDH X509Certificate");
 
   // ---- http, https ----
@@ -1207,7 +1209,8 @@
   }
   Object.setPrototypeOf(HttpServer.prototype, node.Server.prototype);
   HttpServer.prototype.setTimeout = function () { return this; };
-  HttpServer.prototype.closeAllConnections = HttpServer.prototype.closeIdleConnections = function () {};
+  HttpServer.prototype.closeAllConnections = function () { for (const socket of [...this._open]) socket.destroy(); };
+  HttpServer.prototype.closeIdleConnections = function () {};
 
   class HttpsAgent extends Agent {
     constructor(options) { super(Object.assign({ defaultPort: 443, protocol: "https:" }, options)); }
@@ -1228,23 +1231,63 @@
   const boxed = named("Number String Boolean BigInt Symbol");
   Object.assign(util.types, {
     isExternal: () => false, isProxy: () => false, isModuleNamespaceObject: tagged("Module"),
-    isArgumentsObject: tagged("Arguments"), isBoxedPrimitive: tagged(...boxed), isNativeError: value => value instanceof Error,
+    isArgumentsObject: tagged("Arguments"), isBoxedPrimitive: tagged(...boxed), isNativeError: tagged("Error", "DOMException"),
     isAsyncFunction: tagged("AsyncFunction", "AsyncGeneratorFunction"), isGeneratorFunction: tagged("GeneratorFunction", "AsyncGeneratorFunction"),
     isGeneratorObject: tagged("Generator", "AsyncGenerator"), isMapIterator: tagged("Map Iterator"), isSetIterator: tagged("Set Iterator"),
     isAnyArrayBuffer: tagged("ArrayBuffer", "SharedArrayBuffer"), isArrayBufferView: value => ArrayBuffer.isView(value),
     isKeyObject: value => value instanceof KeyObject, isCryptoKey: tagged("CryptoKey"),
   });
   for (const name of boxed) util.types["is" + name + "Object"] = tagged(name);
-  for (const name of named("Map Set WeakMap WeakSet DataView SharedArrayBuffer Uint8ClampedArray Uint16Array Uint32Array Int8Array " +
+  // (By what they are, not by whose: those of another frame count, as in Node.)
+  for (const name of named("Date RegExp Promise Uint8Array ArrayBuffer Map Set WeakMap WeakSet DataView SharedArrayBuffer Uint8ClampedArray Uint16Array Uint32Array Int8Array " +
     "Int16Array Int32Array Float32Array Float64Array BigInt64Array BigUint64Array")) util.types["is" + name] = tagged(name);
+  // libuv's errors (1.43, which Node 17.7.2 has): the name, its number on Windows and on a Mac, both
+  // below zero, and what it says.
+  const failures = new Map();
+  for (const one of ("E2BIG 4093 7 argument list too long; EACCES 4092 13 permission denied; EADDRINUSE 4091 48 address already in use; "
+    + "EADDRNOTAVAIL 4090 49 address not available; EAFNOSUPPORT 4089 47 address family not supported; "
+    + "EAGAIN 4088 35 resource temporarily unavailable; EAI_ADDRFAMILY 3000 3000 address family not supported; "
+    + "EAI_AGAIN 3001 3001 temporary failure; EAI_BADFLAGS 3002 3002 bad ai_flags value; "
+    + "EAI_BADHINTS 3013 3013 invalid value for hints; EAI_CANCELED 3003 3003 request canceled; EAI_FAIL 3004 3004 permanent failure; "
+    + "EAI_FAMILY 3005 3005 ai_family not supported; EAI_MEMORY 3006 3006 out of memory; EAI_NODATA 3007 3007 no address; "
+    + "EAI_NONAME 3008 3008 unknown node or service; EAI_OVERFLOW 3009 3009 argument buffer overflow; "
+    + "EAI_PROTOCOL 3014 3014 resolved protocol is unknown; EAI_SERVICE 3010 3010 service not available for socket type; "
+    + "EAI_SOCKTYPE 3011 3011 socket type not supported; EALREADY 4084 37 connection already in progress; "
+    + "EBADF 4083 9 bad file descriptor; EBUSY 4082 16 resource busy or locked; ECANCELED 4081 89 operation canceled; "
+    + "ECHARSET 4080 4080 invalid Unicode character; ECONNABORTED 4079 53 software caused connection abort; "
+    + "ECONNREFUSED 4078 61 connection refused; ECONNRESET 4077 54 connection reset by peer; "
+    + "EDESTADDRREQ 4076 39 destination address required; EEXIST 4075 17 file already exists; "
+    + "EFAULT 4074 14 bad address in system call argument; EFBIG 4036 27 file too large; EHOSTUNREACH 4073 65 host is unreachable; "
+    + "EINTR 4072 4 interrupted system call; EINVAL 4071 22 invalid argument; EIO 4070 5 i/o error; "
+    + "EISCONN 4069 56 socket is already connected; EISDIR 4068 21 illegal operation on a directory; "
+    + "ELOOP 4067 62 too many symbolic links encountered; EMFILE 4066 24 too many open files; EMSGSIZE 4065 40 message too long; "
+    + "ENAMETOOLONG 4064 63 name too long; ENETDOWN 4063 50 network is down; ENETUNREACH 4062 51 network is unreachable; "
+    + "ENFILE 4061 23 file table overflow; ENOBUFS 4060 55 no buffer space available; ENODEV 4059 19 no such device; "
+    + "ENOENT 4058 2 no such file or directory; ENOMEM 4057 12 not enough memory; ENONET 4056 4056 machine is not on the network; "
+    + "ENOPROTOOPT 4035 42 protocol not available; ENOSPC 4055 28 no space left on device; ENOSYS 4054 78 function not implemented; "
+    + "ENOTCONN 4053 57 socket is not connected; ENOTDIR 4052 20 not a directory; ENOTEMPTY 4051 66 directory not empty; "
+    + "ENOTSOCK 4050 38 socket operation on non-socket; ENOTSUP 4049 45 operation not supported on socket; "
+    + "EOVERFLOW 4026 84 value too large for defined data type; EPERM 4048 1 operation not permitted; EPIPE 4047 32 broken pipe; "
+    + "EPROTO 4046 100 protocol error; EPROTONOSUPPORT 4045 43 protocol not supported; "
+    + "EPROTOTYPE 4044 41 protocol wrong type for socket; ERANGE 4034 34 result too large; EROFS 4043 30 read-only file system; "
+    + "ESHUTDOWN 4042 58 cannot send after transport endpoint shutdown; ESPIPE 4041 29 invalid seek; ESRCH 4040 3 no such process; "
+    + "ETIMEDOUT 4039 60 connection timed out; ETXTBSY 4038 26 text file is busy; EXDEV 4037 18 cross-device link not permitted; "
+    + "UNKNOWN 4094 4094 unknown error; EOF 4095 4095 end of file; ENXIO 4033 6 no such device or address; "
+    + "EMLINK 4032 31 too many links; EHOSTDOWN 4031 64 host is down; EREMOTEIO 4030 4030 remote I/O error; "
+    + "ENOTTY 4029 25 inappropriate ioctl for device; EFTYPE 4028 79 inappropriate file type or format; "
+    + "EILSEQ 4027 92 illegal byte sequence; ESOCKTNOSUPPORT 4025 44 socket type not supported").split("; ")) {
+    const [name, onWindows, onMac, ...says] = one.split(" ");
+    node.errno[name] = -(windows ? onWindows : onMac);
+    failures.set(node.errno[name], [name, says.join(" ")]);
+  }
   const debuglog = set => {
     const wanted = named(String(process.env.NODE_DEBUG || "").toUpperCase().replace(/,/g, " ")).includes(String(set).toUpperCase());
     return Object.assign((...args) => { if (wanted) console.error(set.toUpperCase() + " " + BAE.pid + ": " + util.format(...args)); }, { enabled: wanted });
   };
   Object.assign(util, {
     debuglog, debug: debuglog, formatWithOptions: (options, ...args) => util.format(...args), log: (...args) => console.log(util.format(...args)),
-    getSystemErrorName: number => Object.keys(node.errno).find(name => node.errno[name] === number),
-    getSystemErrorMap: () => new Map(Object.keys(node.errno).map(name => [node.errno[name], [name, name]])),
+    getSystemErrorName: number => (failures.get(number) || ["Unknown system error " + number])[0],
+    getSystemErrorMap: () => new Map(failures),
     stripVTControlCharacters: text => String(text).replace(/[\u001B\u009B][[\]()#;?]*(?:(?:(?:;[-\w/#&.:=?%@~]+)*)?\u0007|(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-ntqry=><~])/g, ""),
     toUSVString: text => String(text).replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd"),
   });
@@ -1496,7 +1539,7 @@
   net.Stream = net.Socket;
   // (A page that goes away takes them with it: nothing is held open for them.)
   const itself = { ref() { return this; }, unref() { return this; } };
-  Object.assign(net.Server.prototype, itself, { getConnections(callback) { queueMicrotask(() => callback(null, 0)); } });
+  Object.assign(net.Server.prototype, itself, { getConnections(callback) { queueMicrotask(() => callback(null, this._open.size)); } });
   Object.assign(net.Socket.prototype, itself, {
     setKeepAlive() { return this; },
     setTimeout(ms, callback) {
@@ -1551,7 +1594,6 @@
   Object.assign(node.Script.prototype, {
     runInContext(context) { return run(this.code, context); },
     runInNewContext(context) { return run(this.code, createContext(context)); },
-    createCachedData: () => Buffer.alloc(0),
   });
   Object.assign(builtins.vm, { createContext, isContext: context => contexts.has(context), runInContext: run,
     runInNewContext: (code, context) => run(code, createContext(context)),
@@ -1561,6 +1603,27 @@
   Object.assign(builtins.v8, { serialize: value => Buffer.from(JSON.stringify(value)), deserialize: bytes => JSON.parse(Buffer.from(bytes).toString()),
     setFlagsFromString() {}, cachedDataVersionTag: () => 0, getHeapSpaceStatistics: () => [] });
 
+  // OpenSSL's: packages put them together for `secureOptions` as they load.
+  for (const one of ("ALL 2147485776|ALLOW_NO_DHE_KEX 1024|ALLOW_UNSAFE_LEGACY_RENEGOTIATION 262144|CIPHER_SERVER_PREFERENCE 4194304|" +
+    "CISCO_ANYCONNECT 32768|COOKIE_EXCHANGE 8192|CRYPTOPRO_TLSEXT_BUG 2147483648|DONT_INSERT_EMPTY_FRAGMENTS 2048|LEGACY_SERVER_CONNECT 4|" +
+    "NO_COMPRESSION 131072|NO_ENCRYPT_THEN_MAC 524288|NO_QUERY_MTU 4096|NO_RENEGOTIATION 1073741824|NO_SESSION_RESUMPTION_ON_RENEGOTIATION 65536|" +
+    "NO_SSLv3 33554432|NO_TICKET 16384|NO_TLSv1 67108864|NO_TLSv1_1 268435456|NO_TLSv1_2 134217728|NO_TLSv1_3 536870912|PRIORITIZE_CHACHA 2097152|" +
+    "TLS_ROLLBACK_BUG 8388608|EPHEMERAL_RSA|MICROSOFT_BIG_SSLV3_BUFFER|MICROSOFT_SESS_ID_BUG|MSIE_SSLV2_RSA_PADDING|NETSCAPE_CA_DN_BUG|" +
+    "NETSCAPE_CHALLENGE_BUG|NETSCAPE_DEMO_CIPHER_CHANGE_BUG|NETSCAPE_REUSE_CIPHER_CHANGE_BUG|NO_SSLv2|PKCS1_CHECK_1|PKCS1_CHECK_2|SINGLE_DH_USE|" +
+    "SINGLE_ECDH_USE|SSLEAY_080_CLIENT_DH_BUG|SSLREF2_REUSE_CERT_TYPE_BUG|TLS_BLOCK_PADDING_BUG|TLS_D5_BUG").split("|")) {
+    const [name, number] = one.split(" ");
+    crypto.constants["SSL_OP_" + name] = Number(number || 0);
+  }
+  Object.assign(crypto.constants, { OPENSSL_VERSION_NUMBER: 805306400, ENGINE_METHOD_RSA: 1, ENGINE_METHOD_DSA: 2, ENGINE_METHOD_DH: 4,
+    ENGINE_METHOD_RAND: 8, ENGINE_METHOD_EC: 2048, ENGINE_METHOD_CIPHERS: 64, ENGINE_METHOD_DIGESTS: 128, ENGINE_METHOD_PKEY_METHS: 512,
+    ENGINE_METHOD_PKEY_ASN1_METHS: 1024, ENGINE_METHOD_ALL: 65535, ENGINE_METHOD_NONE: 0, DH_CHECK_P_NOT_SAFE_PRIME: 2, DH_CHECK_P_NOT_PRIME: 1,
+    DH_UNABLE_TO_CHECK_GENERATOR: 4, DH_NOT_SUITABLE_GENERATOR: 8, ALPN_ENABLED: 1, POINT_CONVERSION_COMPRESSED: 2,
+    POINT_CONVERSION_UNCOMPRESSED: 4, POINT_CONVERSION_HYBRID: 6 });
+  crypto.constants.defaultCoreCipherList = crypto.constants.defaultCipherList = builtins.tls.DEFAULT_CIPHERS =
+    "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:" +
+    "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:" +
+    "ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA384:ECDHE-RSA-AES256-SHA256:DHE-RSA-AES256-SHA256:HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:" +
+    "!PSK:!SRP:!CAMELLIA";
   builtins.constants = Object.assign({}, os.constants.dlopen, errnos, os.constants.priority, signals, fs.constants, crypto.constants);
   Object.assign(builtins.zlib.constants, { Z_NEED_DICT: 2, Z_ERRNO: -1, Z_STREAM_ERROR: -2, Z_MEM_ERROR: -4, Z_BUF_ERROR: -5,
     Z_VERSION_ERROR: -6, Z_FILTERED: 1, Z_HUFFMAN_ONLY: 2, Z_RLE: 3, Z_FIXED: 4, ZLIB_VERNUM: 4784, DEFLATE: 1, INFLATE: 2, GZIP: 3,
@@ -1619,10 +1682,143 @@
     },
   });
 
+  // ---- call sites ----
+
+  // Packages ask V8 who called them (`depd`, which express has, `bindings`, `callsite`):
+  // `Error.captureStackTrace` with `Error.prepareStackTrace` set. WebKit has the calls as text
+  // only (`name@file:///folder/file.js:12:34`).
+  if (!/^\s+at /m.test(String(new Error("a text").stack))) {
+    const own = Error.captureStackTrace;
+    const calls = () => String(new Error().stack).split("\n").filter(Boolean).slice(2);
+    const siteOf = line => {
+      const [, called, where, row, column] = /^(?:(.*?)@)?(.*?)(?::(\d+))?(?::(\d+))?$/.exec(line);
+      const name = called && !/^(global|module|eval) code$/.test(called) ? called : null;
+      let file = where || null;
+      try { if (/^file:/i.test(where)) file = builtins.url.fileURLToPath(where); } catch (error) {}
+      const at = file + ":" + (row || 0) + ":" + (column || 0), nothing = () => undefined, none = () => null, no = () => false;
+      return {
+        getFileName: () => file, getScriptNameOrSourceURL: () => where || null, getLineNumber: () => Number(row) || null, getColumnNumber: () => Number(column) || null,
+        getFunctionName: () => name, getMethodName: none, getTypeName: none, getThis: nothing, getFunction: nothing, getEvalOrigin: nothing, getPromiseIndex: none,
+        isNative: () => where === "[native code]", isToplevel: () => true, isEval: no, isConstructor: no, isAsync: no, isPromiseAll: no,
+        toString: () => name ? name + " (" + at + ")" : at,
+      };
+    };
+    Error.captureStackTrace = function captureStackTrace(object, above) {
+      if (typeof Error.prepareStackTrace !== "function") {
+        if (own) own.call(Error, object, above);
+        else object.stack = calls().join("\n");
+        return;
+      }
+      let lines = calls();
+      const last = above && above.name ? lines.findIndex(line => line.startsWith(above.name + "@")) : -1;
+      lines = lines.slice(last + 1, last + 1 + (Error.stackTraceLimit || 10));
+      Object.defineProperty(object, "stack", { value: Error.prepareStackTrace(object, lines.map(siteOf)), writable: true, configurable: true });
+    };
+  }
+
+  // ---- what old packages still look for ----
+
+  util._extend = (to, from) => (from && typeof from === "object" ? Object.assign(to, from) : to);
+  util._errnoException = (number, syscall, original) => {
+    const code = util.getSystemErrorName(number);
+    return coded(new Error(syscall + " " + code + (original ? " " + original : "")), code, { errno: number, syscall });
+  };
+  util._exceptionWithHostPort = (number, syscall, address, port, more) => {
+    const code = util.getSystemErrorName(number), at = port && port > 0 ? address + ":" + port : address;
+    return coded(new Error(syscall + " " + code + (at ? " " + at : "") + (more ? " - Local (" + more + ")" : "")), code,
+      Object.assign({ errno: number, syscall, address }, port ? { port } : {}));
+  };
+  Object.assign(process, { _rawDebug: (...args) => console.error(util.format(...args)), _getActiveHandles: () => [], _getActiveRequests: () => [] });
+  for (const api of [path, path.posix, path.win32]) api._makeLong = api.toNamespacedPath;
+  Object.assign(Stream, { _isUint8Array: util.types.isUint8Array, _uint8ArrayToBuffer: bytes => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
+  // (Node has none on Windows.)
+  if (windows) Object.assign(fs, { lchmod: undefined, lchmodSync: undefined });
+
+  // A console that writes to streams: what loggers make.
+  function Console(options, stderr) {
+    if (!new.target) return new Console(...arguments);
+    if (options && options.write) options = { stdout: options, stderr };
+    if (!options || !options.stdout || !options.stdout.write) throw coded(new TypeError("Console expects a writable stream instance for stdout"), "ERR_CONSOLE_WRITABLE_STREAM");
+    const out = options.stdout, err = options.stderr || out, counts = new Map(), since = new Map();
+    let indent = "";
+    const line = to => (...args) => { to.write(util.format(...args).replace(/^/gm, indent) + "\n"); };
+    const passed = label => label + ": " + (performance.now() - since.get(label)).toFixed(3) + "ms";
+    const log = line(out), warn = line(err);
+    Object.assign(this, {
+      log, info: log, debug: log, dirxml: log, warn, error: warn, table: log,
+      dir: (value, how) => log(util.inspect(value, how)),
+      trace: (...args) => warn("Trace: " + util.format(...args)),
+      assert(good, ...args) { if (!good) warn("Assertion failed" + (args.length ? ": " + util.format(...args) : "")); },
+      count(label = "default") { counts.set(label, (counts.get(label) || 0) + 1); log(label + ": " + counts.get(label)); },
+      countReset: (label = "default") => { counts.delete(label); },
+      group(...args) { if (args.length) log(...args); indent += "  "; },
+      groupEnd() { indent = indent.slice(2); },
+      time: (label = "default") => { since.set(label, performance.now()); },
+      timeLog: (label = "default", ...args) => log(passed(label), ...args),
+      timeEnd: (label = "default") => { log(passed(label)); since.delete(label); },
+    });
+    this.groupCollapsed = this.group;
+  }
+  // Node's own console beside the page's: `require("console").Console`.
+  builtins.console = Object.assign(Object.create(window.console), { Console });
+
+  // `typeof zlib.createBrotliDecompress` is how packages find out whether they may ask servers for
+  // it. BAE has no Brotli: with nothing there they ask for gzip.
+  for (const name of "BrotliCompress BrotliDecompress brotliCompress brotliCompressSync brotliDecompress brotliDecompressSync createBrotliCompress createBrotliDecompress".split(" ")) builtins.zlib[name] = undefined;
+  builtins.zlib.codes = {};
+  for (const name of "Z_OK Z_STREAM_END Z_NEED_DICT Z_ERRNO Z_STREAM_ERROR Z_DATA_ERROR Z_MEM_ERROR Z_BUF_ERROR Z_VERSION_ERROR".split(" ")) {
+    const number = builtins.zlib.constants[name];
+    Object.assign(builtins.zlib.codes, { [name]: number, [number]: name });
+  }
+
+  builtins.v8.getHeapStatistics = () => {
+    const { heapTotal, heapUsed } = process.memoryUsage(), limit = (performance.memory || {}).jsHeapSizeLimit || 4345298944;
+    return { total_heap_size: heapTotal, total_heap_size_executable: 0, total_physical_size: heapTotal, total_available_size: limit - heapUsed,
+      used_heap_size: heapUsed, heap_size_limit: limit, malloced_memory: 0, peak_malloced_memory: 0, does_zap_garbage: 0,
+      number_of_native_contexts: 1, number_of_detached_contexts: 0 };
+  };
+  builtins.v8.getHeapCodeStatistics = () => ({ code_and_metadata_size: 0, bytecode_and_metadata_size: 0, external_script_source_size: 0 });
+
+  // What the browser has under the same names.
+  const web = (api, names) => names.split(" ").forEach(name => { if (window[name]) api[name] = window[name]; });
+  web(builtins["stream/web"], "ReadableStreamDefaultReader ReadableStreamBYOBReader ReadableStreamBYOBRequest ReadableByteStreamController " +
+    "ReadableStreamDefaultController TransformStreamDefaultController WritableStreamDefaultWriter WritableStreamDefaultController " +
+    "ByteLengthQueuingStrategy CountQueuingStrategy CompressionStream DecompressionStream");
+  web(builtins.perf_hooks, "PerformanceMark PerformanceMeasure PerformanceObserverEntryList");
+  web(builtins.worker_threads, "BroadcastChannel");
+  builtins.perf_hooks.constants = { NODE_PERFORMANCE_GC_MAJOR: 2, NODE_PERFORMANCE_GC_MINOR: 1, NODE_PERFORMANCE_GC_INCREMENTAL: 4,
+    NODE_PERFORMANCE_GC_WEAKCB: 8, NODE_PERFORMANCE_GC_FLAGS_NO: 0, NODE_PERFORMANCE_GC_FLAGS_CONSTRUCT_RETAINED: 2,
+    NODE_PERFORMANCE_GC_FLAGS_FORCED: 4, NODE_PERFORMANCE_GC_FLAGS_SYNCHRONOUS_PHANTOM_PROCESSING: 8,
+    NODE_PERFORMANCE_GC_FLAGS_ALL_AVAILABLE_GARBAGE: 16, NODE_PERFORMANCE_GC_FLAGS_ALL_EXTERNAL_MEMORY: 32,
+    NODE_PERFORMANCE_GC_FLAGS_SCHEDULE_IDLE: 64 };
+  const shared = new Map();
+  Object.assign(builtins.worker_threads, {
+    SHARE_ENV: Symbol.for("nodejs.worker_threads.SHARE_ENV"), markAsUntransferable() {},
+    getEnvironmentData: key => shared.get(key), setEnvironmentData(key, value) { if (value === undefined) shared.delete(key); else shared.set(key, value); },
+  });
+  Object.assign(crypto, {
+    webcrypto: window.crypto, fips: 0,
+    generateKeySync(kind, { length } = {}) {
+      const wrong = kind !== "hmac" && kind !== "aes" ? "The argument 'type' must be a supported key type. Received " + util.inspect(kind)
+        : kind === "aes" && ![128, 192, 256].includes(length) && "The property 'options.length' must be one of: 128, 192, 256. Received " + util.inspect(length);
+      if (wrong) throw coded(new TypeError(wrong), "ERR_INVALID_ARG_VALUE");
+      return crypto.createSecretKey(crypto.randomBytes(length >> 3));
+    },
+    generateKey: (kind, options, callback) => later(() => crypto.generateKeySync(kind, options), callback),
+  });
+  for (const name of ("NODATA ENODATA|FORMERR EFORMERR|SERVFAIL ESERVFAIL|NOTFOUND ENOTFOUND|NOTIMP ENOTIMP|REFUSED EREFUSED|BADQUERY EBADQUERY|" +
+    "BADNAME EBADNAME|BADFAMILY EBADFAMILY|BADRESP EBADRESP|CONNREFUSED ECONNREFUSED|TIMEOUT ETIMEOUT|EOF EOF|FILE EFILE|NOMEM ENOMEM|" +
+    "DESTRUCTION EDESTRUCTION|BADSTR EBADSTR|BADFLAGS EBADFLAGS|NONAME ENONAME|BADHINTS EBADHINTS|NOTINITIALIZED ENOTINITIALIZED|" +
+    "LOADIPHLPAPI ELOADIPHLPAPI|ADDRGETNETWORKPARAMS EADDRGETNETWORKPARAMS|CANCELLED ECANCELLED").split("|")) {
+    const [short, code] = name.split(" ");
+    builtins.dns[short] = code;
+  }
+  Object.assign(builtins.tls, { CLIENT_RENEG_LIMIT: 3, CLIENT_RENEG_WINDOW: 600, DEFAULT_ECDH_CURVE: "auto", DEFAULT_MIN_VERSION: "TLSv1.2",
+    DEFAULT_MAX_VERSION: "TLSv1.3", rootCertificates: [], checkServerIdentity: () => undefined });
+
   // ---- module ----
 
   const { Module } = node;
-  Module.prototype.load = function () {};
   Object.assign(builtins.module, {
     globalPaths: [], wrapper: ["(function (exports, require, module, __filename, __dirname) { ", "\n});"],
     wrap: code => builtins.module.wrapper[0] + code + builtins.module.wrapper[1],
@@ -1630,4 +1826,103 @@
   });
   lacks("module", builtins.module, "SourceMap");
   builtins.module.builtinModules = Object.keys(builtins).sort();
+
+  // ---- process.binding ----
+
+  // What Node's own modules are built on. Packages from before its public counterparts read
+  // lists, constants and checks there; what only Node itself has a use for says so when it is
+  // called. Names as Node 17.7.2 has them; any other name is an error there, too.
+  const inside = {
+    async_wrap: "setupHooks setCallbackTrampoline pushAsyncContext popAsyncContext executionAsyncResource clearAsyncIdStack queueDestroyAsyncId setPromiseHooks registerDestroyHook",
+    buffer: "createFromString byteLengthUtf8 copy compare compareOffset fill indexOfBuffer indexOfNumber indexOfString detachArrayBuffer copyArrayBuffer swap16 swap32 swap64 encodeInto encodeUtf8String asciiSlice base64Slice base64urlSlice latin1Slice hexSlice ucs2Slice utf8Slice asciiWrite base64Write base64urlWrite latin1Write hexWrite ucs2Write utf8Write getZeroFillToggle",
+    cares_wrap: "getaddrinfo getnameinfo canonicalizeIP strerror GetAddrInfoReqWrap GetNameInfoReqWrap QueryReqWrap ChannelWrap",
+    contextify: "makeContext isContext compileFunction ContextifyScript MicrotaskQueue startSigintWatchdog stopSigintWatchdog watchdogHasPendingSigint measureMemory",
+    crypto: "AESCipherJob CipherBase getSSLCiphers getCiphers publicEncrypt privateDecrypt privateEncrypt publicDecrypt getCipherInfo DiffieHellman DiffieHellmanGroup statelessDH DhKeyPairGenJob DHKeyExportJob DHBitsJob DsaKeyPairGenJob DSAKeyExportJob ECDH ECDHConvertKey getCurves ECDHBitsJob EcKeyPairGenJob ECKeyExportJob Hash getHashes HashJob HKDFJob Hmac HmacJob NidKeyPairGenJob SecretKeyGenJob KeyObjectHandle createNativeKeyObjectClass PBKDF2Job RandomBytesJob RandomPrimeJob CheckPrimeJob RsaKeyPairGenJob RSAKeyExportJob RSACipherJob SecureContext getRootCertificates isExtraRootCertsFileLoaded Sign SignJob certVerifySpkac certExportPublicKey certExportChallenge timingSafeEqual setEngine getFipsCrypto setFipsCrypto testFipsCrypto secureBuffer secureHeapUsed Verify parseX509 ScryptJob",
+    fs: "access close open openFileHandle read readBuffers fdatasync fsync rename ftruncate rmdir mkdir readdir internalModuleReadJSON internalModuleStat stat lstat fstat link symlink readlink unlink writeBuffer writeBuffers writeString realpath copyFile chmod fchmod chown fchown lchown utimes futimes lutimes mkdtemp StatWatcher FSReqCallback FileHandle",
+    fs_event_wrap: "FSEvent",
+    http_parser: "HTTPParser",
+    icu: "toUnicode toASCII getStringWidth icuErrName transcode getConverter decode hasConverter",
+    inspector: "consoleCall setConsoleExtensionInstaller callAndPauseOnStart open url waitForDebugger asyncTaskScheduled asyncTaskCanceled asyncTaskStarted asyncTaskFinished registerAsyncHook isEnabled Connection MainThreadConnection",
+    js_stream: "JSStream",
+    os: "getHostname getLoadAvg getUptime getTotalMem getFreeMem getCPUs getInterfaceAddresses getHomeDirectory getUserInfo setPriority getPriority getOSInformation",
+    pipe_wrap: "Pipe PipeConnectWrap",
+    process_wrap: "Process",
+    signal_wrap: "Signal",
+    spawn_sync: "spawn",
+    stream_wrap: "ShutdownWrap WriteWrap",
+    tcp_wrap: "TCP TCPConnectWrap",
+    tls_wrap: "wrap TLSWrap",
+    tty_wrap: "isTTY TTY",
+    udp_wrap: "UDP SendWrap",
+    url: "parse encodeAuth domainToASCII domainToUnicode setURLConstructor",
+    uv: "errname getErrorMap",
+    v8: "cachedDataVersionTag updateHeapStatisticsBuffer updateHeapCodeStatisticsBuffer updateHeapSpaceStatisticsBuffer setFlagsFromString",
+    zlib: "Zlib BrotliEncoder BrotliDecoder",
+  };
+  const numbered = (prefix, names) => Object.fromEntries(names.split(" ").map((name, i) => [prefix + name, i]));
+  const socketKinds = { SOCKET: 0, SERVER: 1 };
+  const bindings = {
+    util: () => {
+      const api = {};
+      for (const name of "isExternal isDate isNativeError isRegExp isAsyncFunction isPromise isMap isSet isMapIterator isSetIterator isArrayBuffer isDataView isAnyArrayBuffer isArrayBufferView isTypedArray isUint8Array".split(" ")) api[name] = util.types[name];
+      return api;
+    },
+    constants: () => {
+      const plain = from => Object.assign(Object.create(null), from), { dlopen, errno, signals, priority } = os.constants;
+      return plain({
+        os: plain({ UV_UDP_REUSEADDR: 4, dlopen, errno, signals, priority }), fs: plain(fs.constants), crypto: plain(crypto.constants),
+        zlib: plain(builtins.zlib.constants), trace: plain({ TRACE_EVENT_PHASE_BEGIN: 66, TRACE_EVENT_PHASE_END: 69 }),
+      });
+    },
+    config: () => ({ isDebugBuild: false, hasOpenSSL: true, fipsMode: true, hasIntl: true, hasTracing: true, hasNodeOptions: true,
+      hasInspector: true, noBrowserGlobals: false, bits: 64, hasDtrace: !windows }),
+    // The modules by name, each with a source that is the module.
+    natives: () => {
+      const api = { config: JSON.stringify(process.config || {}) };
+      const inner = "_http_agent _http_client _http_common _http_incoming _http_outgoing _http_server _stream_duplex _stream_passthrough " +
+        "_stream_readable _stream_transform _stream_wrap _stream_writable _tls_common _tls_wrap wasi";
+      for (const name of inner.split(" ").concat(builtins.module.builtinModules)) api[name] = "module.exports = require(" + JSON.stringify(name) + ");\n";
+      return api;
+    },
+    uv: () => {
+      const api = { errname: util.getSystemErrorName, getErrorMap: util.getSystemErrorMap };
+      for (const name in node.errno) api["UV_" + name] = node.errno[name];
+      return api;
+    },
+    os: () => ({
+      getHostname: os.hostname, getUptime: os.uptime, getTotalMem: os.totalmem, getFreeMem: os.freemem, getHomeDirectory: os.homedir,
+      getLoadAvg(into) { os.loadavg().forEach((load, i) => { into[i] = load; }); }, getUserInfo: os.userInfo, isBigEndian: false,
+      getOSInformation: () => [os.type(), os.version(), os.release()],
+    }),
+    buffer: () => ({ kMaxLength: builtins.buffer.constants.MAX_LENGTH, kStringMaxLength: builtins.buffer.constants.MAX_STRING_LENGTH,
+      byteLengthUtf8: text => Buffer.byteLength(text), compare: Buffer.compare }),
+    http_parser: () => ({ methods: builtins.http.METHODS.slice() }),
+    zlib: () => ({ ZLIB_VERSION: process.versions.zlib }),
+    icu: () => ({ toASCII: url.domainToASCII, toUnicode: url.domainToUnicode }),
+    url: () => ({ domainToASCII: url.domainToASCII, domainToUnicode: url.domainToUnicode,
+      ...Object.fromEntries("NONE FAILED CANNOT_BE_BASE INVALID_PARSE_STATE TERMINATED SPECIAL HAS_USERNAME HAS_PASSWORD HAS_HOST HAS_PATH HAS_QUERY HAS_FRAGMENT IS_DEFAULT_SCHEME_PORT"
+        .split(" ").map((name, i) => ["URL_FLAGS_" + name, i ? 1 << (i - 1) : 0])),
+      ...numbered("k", "SchemeStart Scheme NoScheme SpecialRelativeOrAuthority PathOrAuthority Relative RelativeSlash SpecialAuthoritySlashes SpecialAuthorityIgnoreSlashes Authority Host Hostname Port File FileSlash FileHost PathStart Path CannotBeBase Query Fragment") }),
+    cares_wrap: () => ({ AF_INET: 2, AF_INET6: windows ? 23 : 30, AF_UNSPEC: 0, AI_ADDRCONFIG: 1024, AI_ALL: 256, AI_V4MAPPED: 2048 }),
+    tty_wrap: () => ({ isTTY: () => false }),
+    pipe_wrap: () => ({ constants: { ...socketKinds, IPC: 2, UV_READABLE: 1, UV_WRITABLE: 2 } }),
+    contextify: () => ({ constants: { measureMemory: { mode: { SUMMARY: 0, DETAILED: 1 }, execution: { DEFAULT: 0, EAGER: 1 } } } }),
+    tls_wrap: () => ({ HAVE_SSL_TRACE: 1 }),
+    tcp_wrap: () => ({ constants: { ...socketKinds, UV_TCP_IPV6ONLY: 1 } }),
+    udp_wrap: () => ({ constants: { UV_UDP_IPV6ONLY: 1, UV_UDP_REUSEADDR: 4 } }),
+    inspector: () => ({ isEnabled: () => false, url() {} }),
+  };
+  const bound = new Map();
+  process.binding = function binding(module) {
+    module = String(module);
+    // (Of this one Node makes a new one each time.)
+    if (module === "util") return bindings.util();
+    if (!bound.has(module)) {
+      const own = Object.prototype.hasOwnProperty;
+      if (!own.call(inside, module) && !own.call(bindings, module)) throw new Error("No such module: " + module);
+      const api = own.call(bindings, module) ? bindings[module]() : {};
+      bound.set(module, inside[module] ? lacks("process.binding('" + module + "')", api, inside[module]) : api);
+    }
+    return bound.get(module);
+  };
 })(BAE_CONSTANTS);

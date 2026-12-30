@@ -137,7 +137,7 @@ pub fn find_file(vm: &Vm, path: &Path) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Runs a script file (`.jsx` or JSXBIN) at global scope: its result.
+/// Runs a script file (`.jsx` or JSXBIN) for the script that asks ([`Vm::run_loaded`]): its result.
 pub fn run_file(vm: &mut Vm, path: &Path) -> R {
     let text = match std::fs::read(path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes)
@@ -158,7 +158,7 @@ pub fn run_file(vm: &mut Vm, path: &Path) -> R {
     };
     script.file = Some(path.to_string_lossy().into());
     let file = std::mem::replace(&mut vm.file, path.to_string_lossy().into());
-    let r = vm.run_global(&script);
+    let r = vm.run_loaded(&script);
     vm.file = file;
     r
 }

@@ -2995,7 +2995,18 @@ fn legacy_puppet(e: &crate::eval::CompiledEffect) -> bool {
     )
 }
 
-/// An effect by its name (else its match name) or 1-based index (AE).
+/// A name without the number it got as the second or third of its kind, and that with its space.
+fn unnumbered(name: &str) -> (&str, &str) {
+    let kind = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    match kind.strip_suffix(' ') {
+        Some(kind) if kind.len() + 1 < name.len() => name.split_at(kind.len()),
+        _ => (name, ""),
+    }
+}
+
+/// An effect by its name (else its match name) or 1-based index (AE). Also by the name the app
+/// shows in Chinese while it was not renamed: the project has the English one
+/// (`effect("滑块控制")`, `effect("滑块控制 2")`).
 fn find_effect<'a>(
     effects: &'a [crate::eval::CompiledEffect],
     which: fast::Which<'_>,
@@ -3005,7 +3016,18 @@ fn find_effect<'a>(
         fast::Which::Name(name) => effects
             .iter()
             .find(|e| e.name == name)
-            .or_else(|| effects.iter().find(|e| e.match_name == name)),
+            .or_else(|| effects.iter().find(|e| e.match_name == name))
+            .or_else(|| {
+                let defined = crate::effect_params::effect_params()?;
+                let (shown, number) = unnumbered(name);
+                effects.iter().find(|e| {
+                    let own = e.name.strip_suffix(number).filter(|own| !own.is_empty());
+                    own.is_some_and(|own| {
+                        let new = defined.default_name(&e.match_name, shown);
+                        new.is_some_and(|new| new == own)
+                    })
+                })
+            }),
     }
 }
 

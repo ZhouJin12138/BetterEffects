@@ -170,9 +170,9 @@ pub fn parse(
         let text = text.trim();
         (!text.is_empty()).then(|| folder.join(text.trim_start_matches("./")))
     };
-    let hosts = root
-        .descendants()
-        .filter(|n| n.has_tag_name("Host"))
+    let hosts = child(root, "ExecutionEnvironment")
+        .into_iter()
+        .flat_map(|n| n.descendants().filter(|n| n.has_tag_name("Host")))
         .map(|n| (attr(n, "Name"), VersionRange::parse(&attr(n, "Version"))))
         .collect();
     let listed: Vec<(String, Option<String>)> = child(root, "ExtensionList")
@@ -194,6 +194,18 @@ pub fn parse(
                 .filter(|e| e.attribute("Id") == Some(id.as_str()))
                 .flat_map(|e| e.children().filter(|c| c.has_tag_name("DispatchInfo")))
         };
+        // One of them can be for some programs only: a bundle for all of Adobe's has a page for
+        // each, and the others' scripts are nothing for this one.
+        let own = dispatch
+            .iter()
+            .filter(|e| e.attribute("Id") == Some(id.as_str()))
+            .filter_map(|e| child(*e, "HostList"));
+        let own: Vec<_> = own
+            .flat_map(|list| list.children().filter(|c| c.has_tag_name("Host")))
+            .collect();
+        if !own.is_empty() && !own.iter().any(|h| h.attribute("Name") == Some(host)) {
+            continue;
+        }
         let shared = infos().find(|d| d.attribute("Host").is_none());
         let specific = infos().find(|d| d.attribute("Host") == Some(host));
         if specific.is_none() && shared.is_none() {
@@ -344,6 +356,29 @@ mod tests {
     </Extension>
   </DispatchInfoList>
 </ExtensionManifest>"#;
+
+    /// adobe-discord-rpc has a page for each program: in After Effects only its own starts.
+    #[test]
+    fn a_page_for_another_program_is_left_out() {
+        let page = |id: &str, host: &str| {
+            format!(
+                r#"<Extension Id="{id}">{host}<DispatchInfo><Resources><MainPath>./rpc.html</MainPath></Resources><UI><Type>Custom</Type></UI></DispatchInfo></Extension>"#
+            )
+        };
+        let for_ = |name: &str| format!(r#"<HostList><Host Name="{name}"/></HostList>"#);
+        let xml = format!(
+            r#"<ExtensionManifest ExtensionBundleId="a"><ExtensionList><Extension Id="a.panel"/><Extension Id="a.ae"/><Extension Id="a.ps"/></ExtensionList>
+            <ExecutionEnvironment><HostList><Host Name="AEFT" Version="[0.0,99.9]"/></HostList></ExecutionEnvironment>
+            <DispatchInfoList>{}{}{}</DispatchInfoList></ExtensionManifest>"#,
+            page("a.panel", ""),
+            page("a.ae", &for_("AEFT")),
+            page("a.ps", &for_("PHXS")),
+        );
+        let bundle = parse(Path::new("/x"), &xml, &HashMap::new(), "AEFT").unwrap();
+        let ids: Vec<&str> = bundle.extensions.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["a.panel", "a.ae"]);
+        assert_eq!(bundle.hosts.len(), 1);
+    }
 
     #[test]
     fn host_geometry_keeps_the_shared_page_and_navigation_suffix() {

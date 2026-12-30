@@ -35,6 +35,7 @@ mod reads;
 mod rename;
 mod samples;
 pub mod schema;
+pub mod shown_sets;
 pub mod text_select;
 pub mod time;
 mod transform;

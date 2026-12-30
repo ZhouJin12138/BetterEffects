@@ -4,4 +4,6 @@
 
 在 BAE 里跑：`python tools/windows/panel_checks.py <bae> <输出文件夹>`，会自己放好扩展、等结果、逐项比，还写出最慢的几项。后面再写上名字（`http sockets`），就只跑那几项。
 
-加了新的一项，要在 AE 里重新量一次：把这个文件夹复制成 `~/Library/Application Support/Adobe/CEP/extensions/org.bae.checks`（要开着 `PlayerDebugMode`），启动 AE，从临时文件夹取结果，量完把扩展删掉。用 Node 17.7.2 直接跑 `checks.js`，结果和 AE 一样。
+加了新的一项，要在 AE 里重新量一次：把这个文件夹复制成 `~/Library/Application Support/Adobe/CEP/extensions/org.bae.checks`（要开着 `PlayerDebugMode`），启动 AE，从临时文件夹取结果，量完把扩展删掉。用 Node 17.7.2 直接跑 `checks.js`，结果和 AE 一样；`process.binding` 和 `net over a path` 两项就是这样量的（2026-12-30，nodejs.org 的 17.7.2），还没有在 AE 里跑过。
+
+有一项 BAE 特意比 AE 严：面板里用 `iframe` 嵌的别的网站，在 AE 里也能读本机的服务，在 BAE 里不能。这一项该是什么写在 `panel_checks.py` 的 `STRICTER`。

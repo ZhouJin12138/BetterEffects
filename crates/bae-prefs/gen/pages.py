@@ -30,13 +30,20 @@ DYNAMIC_MAX = 1024
 EXTRA_ZH = {"Setup...": "设置..."}
 # BAE's own items (not in AE), first on their page: the UI language, switched
 # without a restart. The label names the setting in both languages so it can be
-# found whatever the current one is; languages are named in themselves.
+# found whatever the current one is; languages are named in themselves. Then
+# whether floating panels are windows of the system (always so in AE).
 BAE_ITEMS = {
     "appearance": (
         'Item::P(choice("appearance.language", "Language / 语言", '
         '&[Opt::new("system", "Follow System"), Opt::new("zh-CN", "简体中文"), Opt::new("en", "English")], '
-        '"system", Style::Dropdown))',
-        {"Language / 语言": "语言 / Language", "Follow System": "跟随系统", "简体中文": "简体中文", "English": "English"},
+        '"system", Style::Dropdown)), '
+        'Item::P(b("appearance.floating_panels_are_windows", '
+        '"Floating Panels Are Separate Windows That Can Go to Another Screen (After Restart)", true))',
+        {
+            "Language / 语言": "语言 / Language", "Follow System": "跟随系统", "简体中文": "简体中文", "English": "English",
+            "Floating Panels Are Separate Windows That Can Go to Another Screen (After Restart)":
+                "浮动面板用单独的窗口，能拖到副屏（重启生效）",
+        },
     ),
     # How much of the computer BAE takes (`bae_gpu::level`), and who has the graphics card's
     # memory. One line each; what needs more words says them under the pointer.

@@ -5210,6 +5210,57 @@ fn keylights_balance_follows_its_screen_colour() {
     assert_eq!(balance(&fx, &keylight), Some(Value::Float(50.)));
 }
 
+/// The channels of Levels when a command sets the menu, by whomever (AE 26.2.1): each keeps its
+/// own numbers, and one undo takes back all that came along.
+#[test]
+fn a_channel_of_levels_keeps_its_numbers() {
+    let mut fx = Fx::new();
+    let defs = std::sync::Arc::new(bae_app::Registry::<bae_model::EffectDef>::new());
+    let def = bae_model::EffectDef {
+        match_name: "ADBE Easy Levels2".into(),
+        name: "Levels".into(),
+        category: String::new(),
+        plugin: None,
+        params: Vec::new(),
+        thread_safe: true,
+        gpu: false,
+    };
+    let owner = bae_app::Owner::plugin("test");
+    defs.register(owner, "levels", def).unwrap();
+    bae_motion::effect::register_effect_commands(&mut fx.reg, defs);
+    let comp = fx.comp();
+    let layer = fx.layer(&comp, "solid", json!({}));
+    let start = json!({"param:0001": Value::Float(1.), "param:0003": Value::Float(0.)});
+    let preset = json!([{"match_name": "ADBE Easy Levels2", "values": start}]);
+    let out = fx.run(
+        "effect.apply_preset",
+        json!({"layers": [layer], "time": 0, "effects": preset}),
+    );
+    let levels = p(out["effects"][0].as_str().unwrap());
+    for command in ["attr.set_at", "attr.set"] {
+        let set = |fx: &mut Fx, id: u32, v: f64| {
+            let mut edit =
+                json!({"path": levels, "attr": format!("param:{id:04}"), "value": Value::Float(v)});
+            if command == "attr.set_at" {
+                edit["time"] = json!(0);
+            }
+            fx.run(command, edit);
+        };
+        let black = |fx: &Fx| fx.value(&levels, "param:0003").and_then(|v| v.as_f64());
+        set(&mut fx, 3, 0.2);
+        set(&mut fx, 1, 2.);
+        assert_eq!(black(&fx), Some(0.), "{command}");
+        set(&mut fx, 3, 0.1);
+        set(&mut fx, 1, 1.);
+        assert_eq!(black(&fx), Some(0.2), "{command}");
+        fx.stage.undo(&fx.author).unwrap();
+        assert_eq!(black(&fx), Some(0.1), "{command}");
+        // (As it was, for the other command.)
+        set(&mut fx, 3, 0.);
+        set(&mut fx, 1, 1.);
+    }
+}
+
 /// What a plug-in keeps besides its parameters (`state`) goes wherever its
 /// effect goes: a copy, another layer, both halves of a split layer, a preset,
 /// a saved project. Undo brings it back.

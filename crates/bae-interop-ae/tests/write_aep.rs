@@ -341,6 +341,55 @@ fn markers_of_a_trimmed_comp_stay_where_they_are() {
     assert_eq!(more, [0.25, 1.25]);
 }
 
+/// An expression may call an effect as BAE shows it in Chinese, where the project has the English
+/// name: After Effects then gets that name, or it would not find the effect.
+#[test]
+fn an_effect_called_by_its_chinese_name_has_it_in_the_ae_project() {
+    struct Chinese;
+    impl aep::EffectDefs for Chinese {
+        fn def(&self, match_name: &str) -> Option<bae_model::EffectDef> {
+            controls(match_name)
+        }
+        fn default_names(&self, _match_name: &str) -> Vec<String> {
+            vec!["Slider Control".into(), "滑块控制".into()]
+        }
+    }
+    let mut doc = example();
+    let l = &mut doc.prims[1].children[0].children[0].children[0];
+    let mut rotation = AttrSpec::with_value(Value::Float(0.));
+    rotation.expression = Some(bae_model::Expression::new(
+        r#"effect("滑块控制")("滑块") + effect("滑块控制 2")(1)"#,
+    ));
+    let at = "ae:ADBE_Transform_Group:ADBE_Rotate_Z";
+    l.spec.attrs.insert(at.into(), rotation);
+    let slider = |id: &str, name: &str| {
+        node(
+            id,
+            PrimType::EFFECT,
+            vec![
+                ("match_name", Value::String("ADBE Slider Control".into())),
+                ("name", Value::String(name.into())),
+                ("param:0001", Value::Float(1.)),
+            ],
+        )
+    };
+    let mut effects = group("effects", slider("a", "Slider Control"));
+    effects.children.push(slider("b", "Slider Control 2"));
+    effects.children.push(slider("c", "Slider Control 3"));
+    l.children.push(effects);
+    let back = aep::read_aep(&aep::encode(&doc, &Chinese).unwrap(), "zh.aep").unwrap();
+    let comps = back.prims.iter().find(|g| g.name == "comps").unwrap();
+    let layer = &comps.children[0].children[0].children[0];
+    let effects = layer.children.iter().find(|g| g.name == "effects").unwrap();
+    let names = effects.children.iter().map(|e| {
+        let name = e.spec.attrs.get("name").and_then(|a| a.value.clone());
+        name.and_then(|n| n.as_str().map(str::to_owned))
+    });
+    let names: Vec<Option<String>> = names.collect();
+    let want = ["滑块控制", "滑块控制 2", "Slider Control 3"];
+    assert_eq!(names, want.map(|n| Some(n.to_owned())));
+}
+
 #[test]
 fn expression_marker_mask_effect_and_text_survive_binary_encoding() {
     use bae_model::{BezierPath, Expression, TextDocument};

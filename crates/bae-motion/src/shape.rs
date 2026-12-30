@@ -717,7 +717,8 @@ impl Command for CreateMask {
     ) -> Result<MaskOutput, CommandError> {
         let kind = query::layer_kind(tx.stage(), &p.layer)
             .ok_or_else(|| fail(format!("{} is not a layer", p.layer)))?;
-        if !takes_masks(&kind) {
+        // (A null's is there for scripts and expressions, as in AE; the tools make a shape layer.)
+        if !takes_masks(&kind) && kind != "null" {
             return Err(fail(format!("{kind} layers cannot have masks")));
         }
         ensure_unlocked(tx.stage(), [&p.layer])?;

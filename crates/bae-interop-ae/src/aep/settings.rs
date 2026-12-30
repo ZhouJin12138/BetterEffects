@@ -69,7 +69,7 @@ const GPUS: [(&str, &str); 3] = [
 pub(crate) fn is_kept(attr: &str) -> bool {
     HEADERS.iter().any(|h| h.0 == attr)
         || TEXTS.iter().any(|t| t.0 == attr)
-        || [GAMMA, REFERRED, SAMPLE_RATE, GPU].contains(&attr)
+        || [GAMMA, REFERRED, SAMPLE_RATE, GPU, super::packet::PACKET].contains(&attr)
 }
 
 fn read_byte(byte: u8, names: Names) -> Option<Value> {

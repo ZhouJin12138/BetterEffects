@@ -397,6 +397,8 @@ pub enum Kind {
     },
     /// A Map or Set (host code).
     Map(Box<crate::builtins::MapData>),
+    /// ExtendScript's XML ([`crate::builtins::xml`]).
+    Xml(Rc<crate::builtins::xml::Xml>),
     /// `__lib.indexed(base, at)`: `o[i]` is `at(i)`; other names come from
     /// `base`, the prototype (host code's 1-based collections).
     Indexed(Value),
@@ -661,6 +663,7 @@ impl Heap {
                 | Kind::Number(_)
                 | Kind::String(_)
                 | Kind::RegExp(_)
+                | Kind::Xml(_)
                 | Kind::Date(_) => {}
             }
         }

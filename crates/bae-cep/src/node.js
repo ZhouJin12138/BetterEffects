@@ -458,75 +458,149 @@
   // ---- util ----
 
   var inspectCustom = Symbol.for("nodejs.util.inspect.custom");
-  function inspect(value, options, depth, seen) {
-    depth = depth === undefined ? (options && options.depth !== undefined ? options.depth : 2) : depth;
-    seen = seen || [];
-    if (value && typeof value[inspectCustom] === "function") {
-      return String(value[inspectCustom](depth, options || {}));
+  // Values as Node writes them out. (Long lists of numbers it also puts in columns.)
+  function inspect(value, options) {
+    var o = Object.assign({ depth: 2, breakLength: 128, maxArrayLength: 100 }, options && typeof options === "object" ? options : {});
+    // (The call of old: value, showHidden, depth.)
+    if (arguments[2] !== undefined) o.depth = arguments[2];
+    if (o.depth === null) o.depth = Infinity;
+    if (o.maxArrayLength === null) o.maxArrayLength = Infinity;
+    // The objects this one is in; those that are in themselves; the level written last.
+    var seen = [], circles = new Map(), current = 0;
+    function quoted(text) {
+      var mark = !text.includes("'") ? "'" : !text.includes('"') ? '"' : !/[`]|\$\{/.test(text) ? "`" : "'";
+      return mark + text.replace(/[\x00-\x1f\x7f-\x9f\\]/g, function (c) {
+        return { "\n": "\\n", "\t": "\\t", "\b": "\\b", "\f": "\\f", "\r": "\\r", "\\": "\\\\" }[c] || "\\x" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0");
+      }).replace(mark === "'" ? /'/g : /(?!)/g, "\\'") + mark;
     }
-    switch (typeof value) {
-      case "string":
-        return seen.length ? "'" + value.replace(/'/g, "\\'") + "'" : value;
-      case "function":
-        return "[Function: " + (value.name || "(anonymous)") + "]";
-      case "symbol":
-      case "bigint":
-      case "number":
-      case "boolean":
-      case "undefined":
-        return String(value) + (typeof value === "bigint" ? "n" : "");
+    function kindOf(value) {
+      return Object.prototype.toString.call(value).slice(8, -1);
     }
-    if (value === null) {
-      return "null";
+    function nameOf(value) {
+      for (var o = value; o; o = Object.getPrototypeOf(o)) {
+        var own = Object.getOwnPropertyDescriptor(o, "constructor");
+        if (own && typeof own.value === "function" && own.value.name) return own.value.name;
+      }
+      return null;
     }
-    if (value instanceof Error) {
-      return value.stack || String(value);
+    function ofFunction(value) {
+      var code = Function.prototype.toString.call(value), above = Object.getPrototypeOf(value);
+      if (/^class\b/.test(code)) return "[class " + (value.name || "(anonymous)") + (above && above.name ? " extends " + above.name : "") + "]";
+      return "[" + kindOf(value) + (value.name ? ": " + value.name : " (anonymous)") + "]";
     }
-    if (value instanceof Date) {
-      return value.toISOString();
+    function ofError(value) {
+      var head = String(value), stack = value.stack;
+      if (!stack) return "[" + head + "]";
+      // WebKit's has the calls only.
+      return stack.includes(value.message) && /^\S*(Error|Exception)/.test(stack) ? stack : head + "\n" + stack.trimEnd().replace(/^/gm, "    at ");
     }
-    if (value instanceof RegExp) {
-      return String(value);
+    function property(value, key, level, indent) {
+      var own = Object.getOwnPropertyDescriptor(value, key) || {};
+      var name = typeof key === "symbol" ? "[" + String(key) + "]" : /^[a-zA-Z_][a-zA-Z_0-9]*$/.test(key) ? key : quoted(key);
+      return name + ": " + (own.get ? (own.set ? "[Getter/Setter]" : "[Getter]") : own.set ? "[Setter]" : written(value[key], level + 1, indent + 2));
     }
-    if (seen.indexOf(value) !== -1) {
-      return "[Circular]";
+    function written(value, level, indent) {
+      if (typeof value === "string") {
+        return value.length > 16 && value.length > o.breakLength - indent - 4
+          ? value.split(/(?<=\n)/).map(quoted).join(" +\n" + " ".repeat(indent + 2)) : quoted(value);
+      }
+      if (typeof value === "bigint") return value + "n";
+      if (Object.is(value, -0)) return "-0";
+      if (value === null || (typeof value !== "object" && typeof value !== "function")) return String(value);
+      if (typeof value[inspectCustom] === "function" && value[inspectCustom] !== inspect) {
+        var own = value[inspectCustom](o.depth - level, Object.assign({}, o, { depth: o.depth - level }), inspect);
+        if (own !== value) return typeof own === "string" ? own.replace(/\n/g, "\n" + " ".repeat(indent)) : written(own, level, indent);
+      }
+      if (seen.includes(value)) {
+        if (!circles.has(value)) circles.set(value, circles.size + 1);
+        return "[Circular *" + circles.get(value) + "]";
+      }
+      if (Buffer.isBuffer(value)) return value[inspectCustom] ? "" : ofBytes(value, "Buffer ");
+      var kind = kindOf(value), name = nameOf(value), list = Array.isArray(value) || (ArrayBuffer.isView(value) && kind !== "DataView");
+      var keys = Object.keys(value).filter(function (key) { return !list || !/^\d+$/.test(key); });
+      keys = keys.concat(Object.getOwnPropertySymbols(value).filter(function (key) { return Object.prototype.propertyIsEnumerable.call(value, key); }));
+      var sized = kind === "Map" || kind === "Set" ? "(" + value.size + ")" : list && (kind !== "Array" || name !== "Array") ? "(" + value.length + ")" : "";
+      var called = name === null ? "[" + kind + sized + ": null prototype]" : name, tag = value[Symbol.toStringTag];
+      var open = called + (name === null ? "" : sized);
+      if (typeof tag === "string" && tag && tag !== name) (called += " [" + tag + "]"), (open += " [" + tag + "]");
+      var base = "", close = list ? "]" : "}", items = null;
+      open = open === "Object" || open === "Array" ? "" : open + " ";
+      open += list ? "[" : "{";
+      if (list) {
+        items = function () {
+          var out = [], shown = Math.min(value.length, o.maxArrayLength);
+          for (var i = 0, holes = 0; i < shown; i++) {
+            if (i in value) out.push(written(value[i], level + 1, indent + 2));
+            else {
+              holes++;
+              if (i + 1 < shown && !(i + 1 in value)) continue;
+              out.push("<" + holes + " empty item" + (holes > 1 ? "s" : "") + ">");
+              holes = 0;
+            }
+          }
+          return out.concat(more(value.length - shown));
+        };
+        if (!value.length && !keys.length) return open + "]";
+      } else if (kind === "Map" || kind === "Set") {
+        items = function () {
+          var out = [];
+          value.forEach(function (one, key) {
+            if (out.length < o.maxArrayLength) out.push((kind === "Map" ? written(key, level + 1, indent + 2) + " => " : "") + written(one, level + 1, indent + 2));
+          });
+          return out.concat(more(value.size - out.length));
+        };
+        if (!value.size && !keys.length) return open + "}";
+      } else if (kind === "ArrayBuffer" || kind === "SharedArrayBuffer") {
+        items = function () { return ["[Uint8Contents]: " + ofBytes(new Uint8Array(value), ""), "byteLength: " + value.byteLength]; };
+      } else if (typeof value === "function") base = ofFunction(value);
+      else if (kind === "RegExp") base = String(value);
+      else if (kind === "Date") base = isNaN(value) ? "Invalid Date" : value.toISOString();
+      else if (kind === "Error" || value instanceof Error) {
+        base = ofError(value);
+        keys = keys.filter(function (key) { return !["name", "message", "stack"].includes(key) || !base.includes(value[key]); });
+      } else if (/^(String|Number|Boolean|BigInt|Symbol)$/.test(kind) && typeof value.valueOf() !== "object") {
+        base = "[" + kind + ": " + written(value.valueOf(), level + 1, indent) + "]";
+        if (kind === "String") keys = keys.filter(function (key) { return !/^\d+$/.test(key); });
+      } else if (!keys.length) return open + "}";
+      if (base) {
+        if (!keys.length) return base.replace(/\n/g, "\n" + " ".repeat(indent));
+        open = "{";
+      }
+      if (level > o.depth) return list && called === "Array" ? "[Array]" : "[" + called + "]";
+      seen.push(value);
+      current = level;
+      var parts = (items ? items() : []).concat(keys.map(function (key) { return property(value, key, level, indent); }));
+      seen.pop();
+      if (circles.has(value)) {
+        var mark = "<ref *" + circles.get(value) + ">";
+        if (base) base = mark + " " + base; else open = mark + " " + open;
+      }
+      var before = (base && base + " ") + open;
+      // One line for the three innermost levels, where it fits.
+      var start = 2 * parts.length + indent + open.length + base.length + 10;
+      var length = parts.reduce(function (sum, part) { return sum + part.length; }, start);
+      if (current - level < 3 && length <= Math.min(o.breakLength, 80) && !parts.some(function (part) { return part.includes("\n"); }) && !base.includes("\n")) {
+        return before + " " + parts.join(", ") + " " + close;
+      }
+      var line = "\n" + " ".repeat(indent);
+      return before + line + "  " + parts.join("," + line + "  ") + line + close;
     }
-    if (depth < 0) {
-      return Array.isArray(value) ? "[Array]" : "[Object]";
+    function ofBytes(bytes, name) {
+      return "<" + name + Array.prototype.map.call(bytes.subarray(0, 50), function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join(" ") +
+        (bytes.length > 50 ? " ... " + (bytes.length - 50) + " more byte" + (bytes.length > 51 ? "s" : "") : "") + ">";
     }
-    var inner = seen.concat([value]);
-    var item = function (v) {
-      return inspect(v, options, depth - 1, inner.length ? inner : [value]);
-    };
-    if (Buffer.isBuffer(value)) {
-      return "<Buffer " + Array.prototype.map
-        .call(value.subarray(0, 50), function (b) {
-          return (b < 16 ? "0" : "") + b.toString(16);
-        })
-        .join(" ") + (value.length > 50 ? " ..." : "") + ">";
+    function more(count) {
+      return count > 0 ? ["... " + count + " more item" + (count > 1 ? "s" : "")] : [];
     }
-    if (Array.isArray(value)) {
-      return value.length ? "[ " + value.map(item).join(", ") + " ]" : "[]";
-    }
-    var keys = Object.keys(value);
-    if (!keys.length) {
-      return "{}";
-    }
-    return "{ " + keys
-      .map(function (k) {
-        return (/^[A-Za-z_$][\w$]*$/.test(k) ? k : "'" + k + "'") + ": " + item(value[k]);
-      })
-      .join(", ") + " }";
+    return written(value, 0, 0);
   }
   inspect.custom = inspectCustom;
 
   function format(f) {
     var args = Array.prototype.slice.call(arguments, 1);
-    var text;
-    if (typeof f !== "string") {
-      args.unshift(f);
-      text = "";
-    } else {
+    var text = f;
+    if (typeof f !== "string") text = arguments.length ? inspect(f) : "";
+    else if (args.length) {
       text = f.replace(/%([sdifjoOc%])/g, function (match, kind) {
         if (kind === "%") {
           return "%";
@@ -537,12 +611,16 @@
         var arg = args.shift();
         switch (kind) {
           case "s":
-            return typeof arg === "object" && arg !== null ? inspect(arg, { depth: 1 }) : String(arg);
+            if (typeof arg === "bigint" || Object.is(arg, -0)) return inspect(arg);
+            if (typeof arg !== "object" || arg === null) return String(arg);
+            // Its own words, where it has some.
+            return typeof arg.toString === "function" && !/\[native code\]/.test(Function.prototype.toString.call(arg.toString)) ? String(arg) : inspect(arg, { depth: 0 });
           case "d":
           case "i":
-            return typeof arg === "bigint" ? arg + "n" : String(kind === "i" ? parseInt(arg, 10) : Number(arg));
           case "f":
-            return String(parseFloat(arg));
+            if (typeof arg === "bigint" && kind !== "f") return arg + "n";
+            if (typeof arg === "symbol" || (typeof arg === "object" && kind !== "f")) return "NaN";
+            return inspect(kind === "i" ? parseInt(arg, 10) : kind === "f" ? parseFloat(arg) : Number(arg));
           case "j":
             try {
               return JSON.stringify(arg);
@@ -552,12 +630,12 @@
           case "c":
             return "";
           default:
-            return inspect(arg);
+            return inspect(arg, kind === "o" ? { depth: 4 } : {});
         }
       });
     }
     return args.reduce(function (out, arg) {
-      return out + (out ? " " : "") + (typeof arg === "string" ? arg : inspect(arg));
+      return out + " " + (typeof arg === "string" ? arg : inspect(arg));
     }, text);
   }
 
@@ -1105,14 +1183,96 @@
     };
     window.clearImmediate = clearTimeout;
   }
+  // A page's timers are numbers, Node's are objects with `unref` and the like: what a page loads with
+  // `require` has those (`Module._compile`). Such an object is its number where one is asked for, so the
+  // page and its modules can stop each other's.
+  var pageTimers = {};
+  ["setTimeout", "clearTimeout", "setInterval", "setImmediate", "clearImmediate"].forEach(function (name) {
+    pageTimers[name] = window[name].bind(window);
+  });
+  function timerClass(name, set, clear) {
+    function Timer(callback, delay, args, repeats) {
+      if (typeof callback !== "function") {
+        var error = new TypeError("Callback must be a function. Received " + inspect(callback));
+        error.code = "ERR_INVALID_CALLBACK";
+        throw error;
+      }
+      delay = +delay;
+      this._idleTimeout = delay >= 1 && delay <= 0x7fffffff ? Math.trunc(delay) : 1;
+      this._repeat = repeats ? this._idleTimeout : null;
+      this._destroyed = false;
+      hidden(this, "_run", function () {
+        callback.apply(this, args);
+        if (!repeats && !this._again) this._destroyed = true;
+      }.bind(this));
+      hidden(this, "_holds", true);
+      this._start();
+    }
+    var methods = {
+      _start: function () {
+        hidden(this, "_again", true);
+        hidden(this, "_id", pageTimers[this._repeat === null ? set : "setInterval"](function () {
+          this._again = false;
+          this._run();
+        }.bind(this), this._idleTimeout));
+        this._destroyed = false;
+      },
+      _stop: function () {
+        pageTimers[clear](this._id);
+        this._destroyed = this._stopped = true;
+      },
+      // (Nothing here waits for its timers before it ends.)
+      ref: function () { this._holds = true; return this; },
+      unref: function () { this._holds = false; return this; },
+      hasRef: function () { return this._holds; },
+    };
+    if (set === "setTimeout") {
+      methods.refresh = function () {
+        if (this._stopped) return this;
+        pageTimers[clear](this._id);
+        this._start();
+        return this;
+      };
+      methods.close = function () { this._stop(); return this; };
+    }
+    Object.defineProperty(Timer, "name", { value: name });
+    Object.keys(methods).forEach(function (key) { hidden(Timer.prototype, key, methods[key]); });
+    hidden(Timer.prototype, "_stopped", false);
+    hidden(Timer.prototype, Symbol.toPrimitive, function () { return this._id; });
+    return Timer;
+  }
+  function hidden(object, name, value) {
+    Object.defineProperty(object, name, { value: value, writable: true, configurable: true });
+  }
+  var Timeout = timerClass("Timeout", "setTimeout", "clearTimeout");
+  var Immediate = timerClass("Immediate", "setImmediate", "clearImmediate");
+  function stopTimer(timer, clear) {
+    if (timer instanceof Timeout || timer instanceof Immediate) timer._stop();
+    else if (typeof timer === "number" || typeof timer === "string") pageTimers[clear](+timer);
+  }
   var nodeTimers = {
-    setTimeout: window.setTimeout.bind(window),
-    clearTimeout: window.clearTimeout.bind(window),
-    setInterval: window.setInterval.bind(window),
-    clearInterval: window.clearInterval.bind(window),
-    setImmediate: window.setImmediate,
-    clearImmediate: window.clearImmediate,
+    setTimeout: function setTimeout(callback, delay) {
+      return new Timeout(callback, delay, Array.prototype.slice.call(arguments, 2), false);
+    },
+    clearTimeout: function clearTimeout(timer) { stopTimer(timer, "clearTimeout"); },
+    setInterval: function setInterval(callback, delay) {
+      return new Timeout(callback, delay, Array.prototype.slice.call(arguments, 2), true);
+    },
+    clearInterval: function clearInterval(timer) { stopTimer(timer, "clearTimeout"); },
+    setImmediate: function setImmediate(callback) {
+      return new Immediate(callback, 1, Array.prototype.slice.call(arguments, 1), false);
+    },
+    clearImmediate: function clearImmediate(timer) { stopTimer(timer, "clearImmediate"); },
   };
+  // What a module finds under these names: Node's, or what the page has put in their place (a test's
+  // clock, a library that watches all timers).
+  var timerNames = Object.keys(nodeTimers), pageHad = timerNames.map(function (name) { return window[name]; });
+  var moduleTimers = timerNames.map(function (name, at) {
+    var own = nodeTimers[name];
+    return window[name] === undefined ? own : Object.defineProperty(function () {
+      return (window[name] === pageHad[at] ? own : window[name]).apply(window, arguments);
+    }, "name", { value: name });
+  });
 
   // ---- fs ----
 
@@ -2284,16 +2444,25 @@
   // Local TCP sockets. Bytes travel as base64; events use the same page
   // outbox as child_process. Only the owning WebView can use its handles.
   var endpoints = new Map();
-  function socketError(op, code) {
-    return Object.assign(new Error(op + " " + code), { code, syscall: op });
+  function socketError(op, code, at) {
+    var where = at && (at.path || (at.port ? (at.host || "127.0.0.1") + ":" + at.port : ""));
+    // (Of a server it is said in words, too.)
+    var words = op === "listen" && { EADDRINUSE: "address already in use", EADDRNOTAVAIL: "address not available", EACCES: "permission denied" }[code];
+    var error = Object.assign(new Error(op + " " + code + (words ? ": " + words : "") + (where ? " " + where : "")), { code, syscall: op });
+    if (errno[code] !== undefined) error.errno = errno[code];
+    if (where) Object.assign(error, at.path ? { address: at.path } : { address: at.host || "127.0.0.1", port: at.port });
+    return error;
   }
   function tcp(op, args) {
     fresh("net");
     var result = host("net/" + op, args);
-    if (result.err) throw socketError(op, result.err);
+    if (result.err) throw socketError(op, result.err, args);
     return result;
   }
+  // (A name that is no number: a socket file, a named pipe.)
   function endpointOptions(port, host) {
+    if (typeof port === "object" && port.path) return { path: String(port.path) };
+    if (typeof port === "string" && !(Number(port) >= 0)) return { path: port };
     if (typeof port === "object") return { port: Number(port.port), host: port.host };
     return { port: Number(port), host: typeof host === "string" ? host : undefined };
   }
@@ -2303,6 +2472,7 @@
     if (typeof options === "function") listener = options;
     if (listener) this.on("connection", listener);
     this.listening = false;
+    this._open = new Set();
   }
   nodeUtil.inherits(Server, EventEmitter);
   Server.prototype.listen = function (port, host) {
@@ -2326,8 +2496,15 @@
       endpoints.delete(this._info.id);
       tcp("close", { id: this._info.id });
     }
-    queueMicrotask(() => this.emit("close"));
+    // (It is closed once the last who connected has gone, as in Node.)
+    this._closing = true;
+    queueMicrotask(() => this._closed());
     return this;
+  };
+  Server.prototype._closed = function () {
+    if (!this._closing || this._open.size) return;
+    this._closing = false;
+    this.emit("close");
   };
   function Socket() {
     if (!(this instanceof Socket)) return new Socket();
@@ -2403,6 +2580,11 @@
       else endpoint.emit("error", error);
     } else if (event.socket) {
       var socket = new Socket();
+      endpoint._open.add(socket);
+      socket.once("close", function () {
+        endpoint._open.delete(socket);
+        queueMicrotask(function () { endpoint._closed(); });
+      });
       socket._attach(event.socket);
       endpoint.emit("connection", socket);
     } else if (event.end) {
@@ -2632,7 +2814,21 @@
     return channels.get(name);
   }
 
-  function Script(code) { this.code = String(code); }
+  // (What V8 compiled for a page elsewhere, `.jsc`, is not read here: rejected, as V8 rejects
+  // what another version of it made. `mine` is what `createCachedData` gives.)
+  function Script(code, options) {
+    this.code = String(code);
+    options = options || {};
+    if (options.cachedData !== undefined) {
+      this.cachedDataRejected = Buffer.from(options.cachedData).toString("latin1") !== this.mine;
+    }
+    if (options.produceCachedData) {
+      this.cachedData = this.createCachedData();
+      this.cachedDataProduced = true;
+    }
+  }
+  Script.prototype.mine = "BAE keeps nothing of scripts";
+  Script.prototype.createCachedData = function () { return Buffer.from(this.mine); };
   Script.prototype.runInThisContext = function () { return (0, eval)(this.code); };
   var cluster = Object.assign(new EventEmitter(), {
     isMaster: true, isPrimary: true, isWorker: false, worker: undefined, workers: {}, settings: {},
@@ -2687,7 +2883,7 @@
     v8: core("v8", v8),
     vm: core("vm", {
       Script,
-      createScript: code => new Script(code),
+      createScript: (code, options) => new Script(code, options),
       runInThisContext: code => new Script(code).runInThisContext(),
     }),
     worker_threads: core("worker_threads", {
@@ -2702,7 +2898,10 @@
     builtins[name] = core(name);
   });
   Stream.promises = builtins["stream/promises"];
-  builtins.module = { builtinModules: Object.keys(builtins).concat(["module"]).sort() };
+  // As in Node the module is the class itself: loaders make modules of their own with it
+  // (`new Module(id)._compile(code, filename)`), and add kinds of files (`_extensions`).
+  builtins.module = Module;
+  Module.builtinModules = Object.keys(builtins).sort();
 
   function stat(path) {
     var result = fs("stat", { path: path });
@@ -2717,11 +2916,11 @@
     return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   }
 
-  var extensions = [".js", ".json"];
   function asFile(path) {
     if (isFile(path)) {
       return path;
     }
+    var extensions = Object.keys(Module._extensions);
     for (var i = 0; i < extensions.length; i++) {
       if (isFile(path + extensions[i])) {
         return path + extensions[i];
@@ -2730,6 +2929,7 @@
     return null;
   }
   function asIndex(path) {
+    var extensions = Object.keys(Module._extensions);
     for (var i = 0; i < extensions.length; i++) {
       if (isFile(path + sep + "index" + extensions[i])) {
         return path + sep + "index" + extensions[i];
@@ -2780,21 +2980,80 @@
   }
 
   function Module(id, parent) {
-    this.id = id;
+    this.id = id = id === undefined ? "" : String(id);
     this.path = nodePath.dirname(id);
     this.exports = {};
     this.filename = null;
     this.loaded = false;
     this.children = [];
     this.paths = [];
+    if (parent && parent.children) parent.children.push(this);
     // Not among the keys, as in Node 17 (module.parent is deprecated).
     Object.defineProperty(this, "parent", { value: parent, writable: true, configurable: true });
   }
   Module.prototype.require = function (request) {
-    return load(request, this);
+    return Module._load(request, this, false);
+  };
+  Module.prototype.load = function (filename) {
+    this.filename = filename;
+    this.paths = nodeModulePaths(nodePath.dirname(filename));
+    // The longest ending that has a loader (`.min.js` before `.js`).
+    var name = nodePath.basename(filename), dot = name.indexOf(".", 1), kind = ".js";
+    for (; dot > 0; dot = name.indexOf(".", dot + 1)) {
+      if (Module._extensions[name.slice(dot)]) {
+        kind = name.slice(dot);
+        break;
+      }
+    }
+    Module._extensions[kind](this, filename);
+    this.loaded = true;
+  };
+  Module.prototype._compile = function (content, filename) {
+    var url = "file://" + encodeURI(String(filename).replace(/\\/g, "/"));
+    var wrapper = (0, eval)("(function (" + timerNames.join(", ") + ") { return (function (exports, require, module, __filename, __dirname) {" + String(content).replace(/^#!.*/, "") + "\n}); })\n//# sourceURL=" + url);
+    return wrapper.apply(null, moduleTimers).call(this.exports, this.exports, makeRequire(this), this, filename, nodePath.dirname(String(filename)));
   };
 
   var cache = Object.create(null);
+  Module._cache = cache;
+  Module._pathCache = Object.create(null);
+  Module._extensions = Object.create(null);
+  Module._extensions[".js"] = function (module, filename) {
+    module._compile(readText(filename), filename);
+  };
+  Module._extensions[".json"] = function (module, filename) {
+    try {
+      module.exports = JSON.parse(readText(filename));
+    } catch (error) {
+      error.message = filename + ": " + error.message;
+      throw error;
+    }
+  };
+  Module._extensions[".node"] = function (module, filename) {
+    var error = new Error("BAE does not load native add-ons of Node: " + filename);
+    error.code = "ERR_DLOPEN_FAILED";
+    throw error;
+  };
+  Module._nodeModulePaths = nodeModulePaths;
+  Module._initPaths = Module._preloadModules = function () {};
+  Module._resolveFilename = function (request, parent, isMain, options) {
+    if (!options || !Array.isArray(options.paths)) return resolve(request, parent || main);
+    // `require.resolve(name, { paths: […] })`: looked for from each of these folders.
+    for (var i = 0, last; i < options.paths.length; i++) {
+      var from = new Module("", null);
+      from.filename = nodePath.join(nodePath.resolve(options.paths[i]), "noop.js");
+      from.paths = nodeModulePaths(options.paths[i]);
+      try {
+        return resolve(request, from);
+      } catch (error) {
+        last = error;
+      }
+    }
+    throw last || new Error("Cannot find module '" + request + "'");
+  };
+  Module._load = function (request, parent) {
+    return load(request, parent || main);
+  };
 
   function requireStack(module) {
     var stack = [];
@@ -2812,7 +3071,7 @@
     }
     var found = null;
     if (/^\.\.?([\\/]|$)/.test(name)) {
-      var path = nodePath.resolve(nodePath.dirname(parent.filename), name);
+      var path = nodePath.resolve(parent.filename ? nodePath.dirname(parent.filename) : ".", name);
       found = asFile(path) || asDirectory(path);
     } else if (nodePath.isAbsolute(name)) {
       var absolute = nodePath.resolve(name);
@@ -2834,7 +3093,7 @@
   }
 
   function load(request, parent) {
-    var filename = resolve(request, parent);
+    var filename = Module._resolveFilename(request, parent, false);
     if (Object.prototype.hasOwnProperty.call(builtins, filename)) {
       return builtins[filename];
     }
@@ -2843,38 +3102,28 @@
       return module.exports;
     }
     module = new Module(filename, parent);
-    module.filename = filename;
-    module.paths = nodeModulePaths(nodePath.dirname(filename));
     cache[filename] = module;
-    parent.children.push(module);
     try {
-      if (/\.json$/i.test(filename)) {
-        module.exports = JSON.parse(readText(filename));
-      } else {
-        var source = readText(filename).replace(/^#!.*/, "");
-        var url = "file://" + encodeURI(filename.replace(/\\/g, "/"));
-        var wrapper = (0, eval)("(function (exports, require, module, __filename, __dirname) {" + source + "\n})\n//# sourceURL=" + url);
-        wrapper.call(module.exports, module.exports, makeRequire(module), module, filename, nodePath.dirname(filename));
-      }
+      module.load(filename);
     } catch (error) {
       delete cache[filename];
       throw error;
     }
-    module.loaded = true;
     return module.exports;
   }
 
   function makeRequire(module) {
     function require(request) {
-      return load(request, module);
+      return module.require(request);
     }
-    require.resolve = function (request) {
-      return resolve(request, module);
+    require.resolve = function (request, options) {
+      return Module._resolveFilename(request, module, false, options);
     };
     require.resolve.paths = function (request) {
       return Object.prototype.hasOwnProperty.call(builtins, String(request).replace(/^node:/, "")) ? null : module.paths.slice();
     };
     require.cache = cache;
+    require.extensions = Module._extensions;
     require.main = main;
     return require;
   }

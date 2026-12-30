@@ -65,4 +65,14 @@ impl RenameFollower for Follow {
     fn fails(&self, stage: &Stage, path: &PrimPath, attr: &str) -> bool {
         bae_anim::expression_fails(stage, path, attr)
     }
+
+    fn along(
+        &self,
+        stage: &Stage,
+        path: &PrimPath,
+        attr: &str,
+        value: &Value,
+    ) -> Vec<(String, Value)> {
+        crate::keys::set_along(stage, path, attr, bae_model::Time::ZERO, value)
+    }
 }

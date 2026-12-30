@@ -405,7 +405,7 @@ fn masks_are_named_colored_and_in_layer_space() {
 fn masks_only_on_layers_that_take_them() {
     let mut fx = Fx::new();
     let comp = fx.comp();
-    for kind in ["null", "camera", "light"] {
+    for kind in ["camera", "light"] {
         let l = p(
             fx.run("layer.create", json!({"comp": comp, "kind": kind}))["path"]
                 .as_str()
@@ -420,15 +420,18 @@ fn masks_only_on_layers_that_take_them() {
             "{kind}"
         );
     }
-    let shape = p(
-        fx.run("layer.create", json!({"comp": comp, "kind": "shape"}))["path"]
-            .as_str()
-            .unwrap(),
-    );
-    fx.run(
-        "mask.create",
-        json!({"layer": shape, "kind": "rect", "size": [10.0, 10.0]}),
-    );
+    // (A null too, as in AE 26.2.1.)
+    for kind in ["shape", "null"] {
+        let l = p(
+            fx.run("layer.create", json!({"comp": comp, "kind": kind}))["path"]
+                .as_str()
+                .unwrap(),
+        );
+        fx.run(
+            "mask.create",
+            json!({"layer": l, "kind": "rect", "size": [10.0, 10.0]}),
+        );
+    }
 }
 
 /// AE's shape Add menu (`shape.add_item`): at the end of the layer's

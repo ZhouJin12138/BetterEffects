@@ -290,6 +290,7 @@ impl AeWorkspace {
         let mut layout = Layout {
             root: root.unwrap_or_else(|| Node::tabs(&["composition"])),
             floating: Vec::new(),
+            closed: Vec::new(),
         };
         for window in &self.floating {
             let [left, top, width, height] = window.place;

@@ -173,11 +173,14 @@ fn places(s: &Scene) -> Vec<(&'static str, &'static str, f32)> {
             ("the parent's column", parent),
             ("the end of the outline", last),
         ];
+        // (A property has its own pick whip there: AE 26.2.1.)
+        let linked = ["Anchor Point", "Position", "Scale", "Rotation"].contains(&row);
         // (The mask's Mode and Inverted are wider than the switches.)
         out.extend(
             after_name
                 .into_iter()
                 .skip(usize::from(row == "Mask 1"))
+                .filter(|(_, x)| !linked || *x != whip)
                 .map(|(what, x)| (row, what, x)),
         );
         if row != "Expression" {

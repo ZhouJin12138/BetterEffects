@@ -214,6 +214,18 @@ impl Curve {
         self
     }
 
+    /// How long it is from each key to the next one: along the path, or between two colours.
+    pub(crate) fn ways(&self) -> Vec<f64> {
+        if self.kind == CurveKind::Spatial {
+            return self.segments.iter().map(|s| s.length()).collect();
+        }
+        let between = |keys: &[Key]| match (&keys[0].comps, &keys[1].comps) {
+            (Comps::Num(a), Comps::Num(b)) => color_distance(a, b),
+            _ => 0.0,
+        };
+        self.keys.windows(2).map(between).collect()
+    }
+
     pub fn kind(&self) -> CurveKind {
         self.kind
     }

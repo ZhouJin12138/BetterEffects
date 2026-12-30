@@ -28,6 +28,11 @@ pub trait EffectParams: Send + Sync {
     /// The position AE gives parameter `id` ([`Self::id_at`]'s inverse):
     /// `thisProperty.propertyIndex`, and what the pick whip writes.
     fn position(&self, match_name: &str, id: u32) -> Option<usize>;
+    /// The name the project has for a new effect `match_name` (English) when the app shows it as
+    /// `shown` in another language. (An expression may call it as it is shown.)
+    fn default_name(&self, _match_name: &str, _shown: &str) -> Option<String> {
+        None
+    }
     /// The defaults of effect `match_name`'s parameters that are the same on
     /// any layer, by id: what a parameter an instance does not store reads
     /// as (the model leaves defaults out; AE has a value for every

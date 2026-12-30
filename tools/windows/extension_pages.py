@@ -15,12 +15,14 @@ INFO = """<Extension Id="org.bae.cover.{name}"><DispatchInfo>
   <Resources><MainPath>./{name}.html</MainPath></Resources><Lifecycle><AutoVisible>true</AutoVisible></Lifecycle>
   <UI><Type>Panel</Type><Menu>Cover {name}</Menu><Geometry><Size><Height>{side}</Height><Width>{side}</Width></Size></Geometry></UI>
 </DispatchInfo></Extension>"""
+# Every panel opens at the same size the first time, as in AE, whatever its manifest says: these ask for theirs.
+RESIZE = "__adobe_cep__.resizeContent({side}, {side});"
 # A page of one colour with a field. It says how often it was pressed, and what is in the field.
 FIELD = """<!doctype html><meta charset="utf-8"><style>html, body {{ margin: 0; height: 100%; background: rgb{color}; }}
 input {{ position: absolute; left: 20px; top: 20px; width: 120px; height: 24px; border: 0; outline: 0; background: #fff; caret-color: transparent; }}</style>
 <input id="i" spellcheck="false" autocomplete="off"><script>var n = 0, i = document.getElementById("i"), file = {file};
 function say() {{ cep.fs.writeFile(file, n + "|" + i.value); }} say(); i.addEventListener("input", say);
-addEventListener("mousedown", function () {{ n++; say(); }});</script>"""
+addEventListener("mousedown", function () {{ n++; say(); }}); """ + RESIZE + "</script>"
 
 
 def make(home, colors, page, side):
@@ -33,7 +35,7 @@ def make(home, colors, page, side):
                                    info="".join(INFO.format(name=n, side=side) for n in colors)))
     for name, color in colors.items():
         with open(os.path.join(folder, f"{name}.html"), "w", encoding="utf-8") as file:
-            file.write(page.format(color=color, file=repr(os.path.join(folder, name + ".txt"))))
+            file.write(page.format(color=color, side=side, file=repr(os.path.join(folder, name + ".txt"))))
     return folder
 
 

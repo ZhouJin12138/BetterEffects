@@ -26,6 +26,8 @@
 //! calls (gated by the scripting preference) and routes events.
 
 pub mod aes;
+#[cfg(any(windows, test))]
+pub mod answers;
 pub mod bridge;
 pub mod c14n;
 pub mod descriptors;
@@ -37,6 +39,8 @@ pub mod manifest;
 pub mod menu;
 pub mod net;
 pub mod node;
+#[cfg(windows)]
+mod pipes;
 pub mod process;
 pub mod rsa;
 pub mod signature;

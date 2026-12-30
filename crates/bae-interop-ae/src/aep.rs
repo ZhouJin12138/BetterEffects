@@ -68,6 +68,7 @@ mod legacy;
 mod liquify;
 pub(crate) mod lumetri;
 mod open_comps;
+mod packet;
 mod paint;
 mod pard;
 mod path_names;
@@ -92,6 +93,7 @@ pub use font_records::{FontRecord, FontRecords, plainly_named_texts, with_font_r
 pub use found::FoundFootage;
 pub use lumetri::place_luts;
 pub use open_comps::{OpenComps, comp_in_file, open_comps, with_open_comps};
+pub use packet::with_packet;
 pub use pard::is_pseudo;
 pub use update::{mended, patch, save_aep};
 pub use verify::{Missing, ReadBack, missing};
@@ -952,6 +954,7 @@ pub fn effect_definitions(bytes: &[u8]) -> Result<HashMap<String, bae_model::Eff
 pub fn read_aep(bytes: &[u8], file_name: &str) -> Result<Interchange, Error> {
     let mut doc = read_as_named(bytes, file_name)?;
     path_names::restore(&mut doc, bytes);
+    packet::restore(&mut doc, bytes);
     Ok(doc)
 }
 
