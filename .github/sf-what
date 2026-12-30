@@ -1,0 +1,8 @@
+MACTOOL=
+PICTURES=
+SHELL_TOO=bae
+CRATES="bae-ui-motion"
+SHELL_TESTS=""
+LINES_EACH=120
+TESTS="-p bae-ui-motion --lib -- project_ pick:: search_filter drag_feedback every_english panels_render says_why
+-p bae-ui-motion --lib -- a_box_scrolls --nocapture"
