@@ -1,0 +1,43 @@
+name: tmp bpr win
+on: { push: { branches: ['tmp/bpr-win'] } }
+permissions: { contents: write }
+concurrency: { group: 'bpr-win', cancel-in-progress: true }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0, RUST_BACKTRACE: 1 }
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 200
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: 'x86_64-pc-windows-msvc-build', save-if: 'false' }
+      - run: cargo xtask size --json size-report.json && cargo xtask dist --no-build && cat size-report.json && ls -l target/dist
+      - uses: actions/upload-artifact@v4
+        with: { name: package, path: 'target/dist/BAE-*.zip', retention-days: 5 }
+      - name: what is large in it
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          cargo install cargo-bloat --locked --quiet && cargo bloat --release --locked -p bae -n 6000 -w > bloat.txt 2> bloat.err; tail -3 bloat.err; wc -l bloat.txt
+          grep -iE 'interop_edit|premiere|live::|layer_render|splice|local_link|as core::fmt::Debug|File .text' bloat.txt | head -150 > bloat-mine.txt || true
+      - name: tests
+        if: always()
+        env: { BAE_REQUIRE_GPU: '1', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0', CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER: 'python ${{ github.workspace }}/tools/ci/rerun_warp_crash.py' }
+        run: |
+          choco install ffmpeg -y --no-progress > /dev/null || true
+          O=$RUNNER_TEMP/out; mkdir -p $O; bad=0; cp size-report.json bloat-mine.txt $O/ || true; ls -l target/dist > $O/out.txt || true
+          give() { (cd $O && rm -rf .git && git init -q -b out && git add -A . && git -c user.name=ci -c user.email=ci@localhost commit -q -m out && git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 -w0)" push -q -f "https://github.com/$GITHUB_REPOSITORY" out:refs/heads/tmp/bpr-win-out) || true; }
+          give
+          one() { local s=$SECONDS; if timeout 3600 cargo test --locked --no-fail-fast $1 > log 2>&1; then r=ok; else r=FAILED; bad=1; fi
+            echo "RESULT $1 $r $((SECONDS-s)) s $(grep '^test result' log | cut -c14-70 | grep -v ' 0 passed; 0 failed; 0 ignored' | tr '\n' '|')" >> $O/out.txt
+            [ $r = ok ] || grep -E '^error|FAILED|panicked' -A9 log | head -200 >> $O/out.txt; give; }
+          one '-p bae-interop-edit'
+          one '-p bae-media --lib splice'
+          one '-p bae-ui-motion --lib live'
+          one '-p bae-shell --lib'
+          one '-p bae-agent --test command_schemas'
+          one '-p bae-media --lib'
+          s=$SECONDS; if cargo clippy --locked --no-deps -p bae-shell -p bae-interop-edit -p bae-ui-motion -p bae-media --all-targets -- -D warnings > log 2>&1; then echo "RESULT clippy ok $((SECONDS-s)) s" >> $O/out.txt; else bad=1; echo "RESULT clippy FAILED" >> $O/out.txt; grep -E '^error' -A12 log | head -120 >> $O/out.txt; fi; give
+          exit $bad
