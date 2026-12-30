@@ -1,0 +1,21 @@
+name: tmp plugin interface mocha
+on: { push: { branches: ['tmp/pi-open'] } }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { what: [new] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: it }
+      - uses: actions/checkout@v4
+        with: { path: src, ref: "${{ matrix.what == 'old' && 'v0.2.11' || 'tmp/pi-src' }}" }
+      - run: |
+          cd src; rustup toolchain install || rustup show; rustup target add x86_64-pc-windows-gnu; pip install -q --break-system-packages ziglang cargo-zigbuild || pip install -q ziglang cargo-zigbuild
+          python3 ../it/patch.py; O="$RUNNER_TEMP/out"; mkdir -p "$O"
+          mkdir -p "$RUNNER_TEMP/l"; for n in liblegacy_stdio_definitions.a liblegacy_stdio_definitions.dll.a legacy_stdio_definitions.lib; do ar rcs "$RUNNER_TEMP/l/$n"; done; export RUSTFLAGS="-L $RUNNER_TEMP/l"
+          CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols cargo zigbuild --locked --target x86_64-pc-windows-gnu -p bae-aex-runner --bin bae-aex-runner > "$O/said.txt" 2>&1 || true
+          grep -E '^error|undefined|unable' -A3 "$O/said.txt" | cut -c1-400 | head -80; cp target/x86_64-pc-windows-gnu/debug/bae-aex-runner.exe "$O/" ; echo "$GITHUB_SHA" > "$O/of"
+          cd "$O" && git init -q -b out && git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com' && git add -A . && git commit -q -m open && git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" out:refs/heads/tmp/pi-open-out-${{ matrix.what }}
+        env: { TOKEN: '${{ github.token }}' }
