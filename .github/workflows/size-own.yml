@@ -1,0 +1,20 @@
+name: size mac on linux
+on: { push: { branches: ['tmp/linux-sizes'] } }
+concurrency: { group: size-linux-sizes, cancel-in-progress: true }
+permissions: { contents: read }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0, CARGO_PROFILE_RELEASE_DEBUG: '0', CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: 'off' }
+jobs:
+  sizes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: mkdir -p ../t && cp *.sh *.txt ../t/ 2>/dev/null; rustup toolchain install || rustup show; rustup target add aarch64-apple-darwin; pip install -q --break-system-packages ziglang cargo-zigbuild; sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; df -h / | tail -1
+      - run: bash ../t/sizes-lin.sh 2>&1 | tee ../t/said.txt
+      - if: ${{ !cancelled() }}
+        run: cp ../t/said.txt "$RUNNER_TEMP/"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: sizes, path: '${{ runner.temp }}/said.txt', retention-days: 5 }
