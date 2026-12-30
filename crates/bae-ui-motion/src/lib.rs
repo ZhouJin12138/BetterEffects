@@ -88,6 +88,7 @@ pub mod presence;
 mod preview_snapshot;
 pub mod progress_metadata;
 mod project;
+mod project_order;
 mod props;
 mod remote_drag;
 mod render;
