@@ -1,0 +1,15 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.10s
+     Running tests/blur_sharpen.rs (target/debug/build/bae-effects/6c7129cd0868ea65/out/blur_sharpen-6c7129cd0868ea65)
+running 8 tests
+test a_point_of_light_becomes_the_iris_as_in_after_effects ... FAILED
+failures:
+---- a_point_of_light_becomes_the_iris_as_in_after_effects stdout ----
+thread 'a_point_of_light_becomes_the_iris_as_in_after_effects' (40149) panicked at crates/bae-effects/tests/blur_sharpen.rs:463:13:
+[(1, Float(144.0)), (3, Int(4)), (4, Float(50.0)), (7, Float(0.0)), (21, Bool(false)), (22, Bool(false))] at 102, 100: 0.75254524, AE nothing
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failures:
+    a_point_of_light_becomes_the_iris_as_in_after_effects
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.59s
+error: test failed, to rerun pass `-p bae-effects --test blur_sharpen`
+error: 1 target failed:
+    `-p bae-effects --test blur_sharpen`

@@ -1,0 +1,7 @@
+remote: warning: See https://gh.io/lfs for more information.        
+remote: warning: File mac.tgz.aa is 77.08 MB; this is larger than GitHub's recommended maximum file size of 50.00 MB        
+remote: warning: GH001: Large files detected. You may want to try Git Large File Storage - https://git-lfs.github.com.        
+-rw-r--r-- 1 runner runner       41 Dec 30 06:58 of
+-rw-r--r-- 1 runner runner        0 Dec 30 06:58 said.txt
+-rw-r--r-- 1 runner runner       26 Dec 30 06:58 sum.txt
+/dev/root       145G   70G   76G  48% /

@@ -1,0 +1,16 @@
+warning: invoking `"xcrun" "--sdk" "macosx" "--show-sdk-path"` to find MacOSX.sdk failed: No such file or directory (os error 2)
+  |
+  = note: the SDK is needed by the linker to know where to find symbols in system libraries and for embedding the SDK version in the final object file
+  = help: pass the path of an Xcode installation via the DEVELOPER_DIR environment variable, or an SDK with the SDKROOT environment variable
+
+warning: `bae-effects` (test "reduced_resolution") generated 1 warning (1 duplicate)
+warning: `bae-effects` (test "kept_pictures") generated 1 warning
+warning: `bae-effects` (test "frame_parts") generated 1 warning (1 duplicate)
+warning: `bae-effects` (test "whole_layers") generated 1 warning (1 duplicate)
+warning: `bae-effects` (test "blur_sharpen") generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized] target(s) in 12.26s
+  Executable tests/blur_sharpen.rs (/private/tmp/fxk-mac/target/aarch64-apple-darwin/debug/build/bae-effects/c97c198343036016/out/blur_sharpen-c97c198343036016)
+  Executable tests/frame_parts.rs (/private/tmp/fxk-mac/target/aarch64-apple-darwin/debug/build/bae-effects/be5ba21cc4cb1139/out/frame_parts-be5ba21cc4cb1139)
+  Executable tests/kept_pictures.rs (/private/tmp/fxk-mac/target/aarch64-apple-darwin/debug/build/bae-effects/0e86b97fa7fbf38a/out/kept_pictures-0e86b97fa7fbf38a)
+  Executable tests/reduced_resolution.rs (/private/tmp/fxk-mac/target/aarch64-apple-darwin/debug/build/bae-effects/2330a1b1c2b549dd/out/reduced_resolution-2330a1b1c2b549dd)
+  Executable tests/whole_layers.rs (/private/tmp/fxk-mac/target/aarch64-apple-darwin/debug/build/bae-effects/350186f569aa3a41/out/whole_layers-350186f569aa3a41)
