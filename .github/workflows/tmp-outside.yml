@@ -1,0 +1,23 @@
+name: tmp outside size of 2858
+on: { push: { branches: ['tmp/outside-029'] } }
+permissions: { contents: read }
+concurrency: { group: 'outside-029-size', cancel-in-progress: true }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0 }
+jobs:
+  size:
+    runs-on: windows-latest
+    timeout-minutes: 110
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: tmp/outside-size-src, fetch-depth: 2, persist-credentials: false }
+      - run: rustup toolchain install || rustup show
+      - name: with it
+        run: cargo xtask size --no-breakdown --json with.json || true; cp target/release/bae.exe with.exe
+      - name: without it
+        run: |
+          git diff --stat HEAD^ HEAD
+          git checkout HEAD^ -- Cargo.toml Cargo.lock docs/spec/dependencies.md
+          cargo xtask size --no-breakdown --json without.json || true; cp target/release/bae.exe without.exe
+      - if: always()
+        run: ls -l with.exe without.exe; cat with.json without.json
