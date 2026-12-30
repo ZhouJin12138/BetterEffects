@@ -1,0 +1,90 @@
+name: tmp slow linux
+on: { push: { branches: ['tmp/slow-lin-room'] } }
+permissions: { contents: write }
+concurrency: { group: 'tmp/slow-lin-room', cancel-in-progress: true }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0, RUST_BACKTRACE: 1, CARGO_PROFILE_DEV_DEBUG: line-tables-only }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: tmp-slow-lin, save-if: true, cache-on-failure: true }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev libxdo-dev libfontconfig1-dev mesa-vulkan-drivers > /dev/null || true
+      - name: run
+        run: |
+          set +e
+          L=$HOME/r/log.txt; mkdir -p $HOME/r; echo "OF $GITHUB_SHA" > $L; V="--features bae-gpu/vulkan"
+          t() { echo "### $*" >> $L; "$@" > out.txt 2>&1; e=$?; grep -vE "^ *(Compiling|Downloaded|Downloading|Checking|Updating|Locking|Adding) |\.\.\. ok$" out.txt >> $L; echo "### EXIT $e" >> $L; return $e; }
+          take() { git fetch -q --depth 1 origin $1 && git checkout -q -f $1 && echo "== $2 $1" >> $L; }
+          tell() { rm -rf /tmp/p && cp -r $HOME/r /tmp/p && (cd /tmp/p && git init -q && git config user.email r@example.invalid && git config user.name result && git add . && git commit -qm result && git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git HEAD:refs/heads/tmp/result-slow-room) || true; }
+          take c35003ae2ea8f37dde1cfce07dda4bc058a4ee96 room
+          t cargo fmt --all --check
+          t cargo clippy --locked --keep-going -p bae-gpu -p bae-render -p bae-effects -p bae-ui-motion --all-targets $V -- -D warnings
+          tell
+          t cargo test --locked --no-fail-fast -p bae-effects $V --test too_large --test whole_layers --test covered --test adjustment_edges
+          tell
+          t cargo test --locked --no-fail-fast -p bae-render $V --lib --test render --test effect_failures --test masks --test collapse --test effect_inputs --test samples --test late_pictures --test layer_cache
+          t cargo test --locked --no-fail-fast -p bae-ui-motion $V --lib -- render_queue
+          echo DONE >> $L; tell; tail -60 $L; grep -c "EXIT 101" $L | grep -qx 0
+  mac:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: tmp-slow-macbin, save-if: true, cache-on-failure: true, cache-directories: /private/tmp/slow-mac/target }
+      - run: |
+          cat > /tmp/revs <<'Q'
+          edge 6abc35291a930db7204ba73dcee42497edbea77f
+          sound 67bc23fb34ac723a02ae80a7cdde6813bac870d1
+          Q
+      - run: |
+          set -x
+          pip install -q --break-system-packages ziglang cargo-zigbuild || pip install -q ziglang cargo-zigbuild
+          rustup target add aarch64-apple-darwin
+          O=$HOME/r; mkdir -p $O; echo "OF $GITHUB_SHA" > $O/log.txt
+          set +x
+          M=/private/tmp/slow-mac; sudo mkdir -p $M && sudo chown "$(id -u)" $M; F=$M/fw; mkdir -p $F
+          for one in AGL:A ARKit:A AVFAudio:A AVFoundation:A AVKit:A AVRouting:A Accelerate:A Accessibility:A AccessoryAccess:A Accounts:A ActivityKit:A AdServices:A AdSupport:A AddressBook:A AppIntents:A AppIntentsTypeSupport:A AppKit:C AppTrackingTransparency:A AppleScriptKit:A AppleScriptObjC:A ApplicationServices:A AudioAccessoryKit:A AudioToolbox:A AudioUnit:A AudioVideoBridging:A AuthenticationServices:A AutomaticAssessmentConfiguration:A Automator:A BackgroundAssets:A BackgroundTasks:A BrowserEngineCore:A BrowserEngineKit:A BusinessChat:A CFNetwork:A CLLogEntry:A CalendarStore:A CallKit:A CarKey:A Carbon:A Charts:A Cinematic:A ClassKit:A ClassKitUI:A CloudKit:A Cocoa:A Collaboration:A ColorSync:A Combine:A CompositorServices:A ComputeGraph:A ContactProvider:A Contacts:A ContactsUI:A CoreAI:A CoreAudio:A CoreAudioKit:A CoreAudioTypes:A CoreBluetooth:A CoreData:A CoreDisplay:A CoreFoundation:A CoreGraphics:A CoreHID:A CoreHaptics:A CoreImage:A CoreLocation:A CoreMIDI:A CoreMIDIServer:A CoreML:A CoreMedia:A CoreMediaIO:A CoreMotion:A CoreServices:A CoreSpotlight:A CoreTelephony:A CoreText:A CoreTransferable:A CoreVideo:A CoreWLAN:A CrashReportExtension:A CreateML:A CreateMLComponents:A CryptoKit:A CryptoTokenKit:A DVDPlayback:A DataDetection:A DeclaredAgeRange:A DeveloperToolsSupport:A DeviceActivity:A DeviceCheck:A DeviceDiscoveryExtension:A DirectoryService:A DiscRecording:A DiscRecordingUI:A DiskArbitration:A DiskImageKit:A DockKit:A DriverKit:A EventKit:A ExceptionHandling:A ExecutionPolicy:A ExtensionFoundation:A ExtensionKit:A ExternalAccessory:A FSKit:A FamilyControls:A FileProvider:A FileProviderUI:A FinanceKit:A FinanceKitUI:A FinderSync:A ForceFeedback:A Foundation:C FoundationModels:A GLKit:A GLUT:A GSS:A GameController:A GameKit:A GameSave:A GameplayKit:A GeoToolbox:A GroupActivities:A HealthKit:A Hypervisor:A ICADevices:A IOBluetooth:A IOBluetoothUI:A IOKit:A IOSurface:A IOUSBHost:A IdentityDocumentServices:A IdentityDocumentServicesUI:A IdentityLookup:A ImageCaptureCore:A ImageIO:A ImagePlayground:A ImmersiveMediaSupport:A InputMethodKit:A InstallerPlugins:A InstantMessage:A Intents:A IntentsUI:A JavaNativeFoundation:A JavaRuntimeSupport:A JavaScriptCore:A JavaVM:A Kerberos:A Kernel:A KernelManagement:A LDAP:A LatentSemanticMapping:A LightweightCodeRequirements:A LinkPresentation:A LinkSecurity:A LiveCommunicationKit:A LocalAuthentication:A LocalAuthenticationEmbeddedUI:A MLCompute:A MailKit:A ManagedApp:A ManagedAppDistribution:A ManagedSettings:A MapKit:A Matter:A MatterSupport:A MediaAccessibility:A MediaExtension:A MediaIntelligence:A MediaIntents:A MediaLibrary:A MediaPlayer:A MediaToolbox:A Message:B Metal:A MetalFX:A MetalKit:A MetalPerformancePrimitives:A MetalPerformanceShaders:A MetalPerformanceShadersGraph:A MetricKit:A ModelIO:A MultipeerConnectivity:A MusicKit:A MusicUnderstanding:A NaturalLanguage:A NearbyInteraction:A NetFS:A Network:A NetworkExtension:A NotificationCenter:A NowPlaying:A OSAKit:A OSLog:A OpenAL:A OpenCL:A OpenDirectory:A OpenGL:A PCSC:A PDFKit:A PHASE:A PaperKit:A ParavirtualizedGraphics:A PassKit:A PencilKit:A PermissionKit:A Photos:A PhotosUI:A PreferencePanes:A ProximityReaderStub:A PushKit:A PushToTalk:A QTKit:A Quartz:A QuartzCore:A QuickLook:A QuickLookThumbnailing:A QuickLookUI:A RealityFoundation:A RealityKit:A RelevanceKit:A ReplayKit:A Ruby:2.6 SafariServices:A SafetyKit:A SceneKit:A ScreenCaptureKit:A ScreenSaver:A ScreenTime:A ScriptingBridge:A Security:A SecurityFoundation:A SecurityInterface:A SecurityUI:A SensitiveContentAnalysis:A SensorKit:A ServiceManagement:A SharedWithYou:A SharedWithYouCore:A ShazamKit:A Social:A SoundAnalysis:A SpatialPreview:A Speech:A SpriteKit:A StateReporting:A StickerFoundation:A StickerKit:A StoreKit:A SuggestedActions:A SwiftData:A SwiftUI:A SwiftUICore:A Symbols:A SyncServices:A System:B SystemConfiguration:A SystemExtensions:A TWAIN:A TabularData:A Tcl:8.5 TelephonyMessagingKit:A ThreadNetwork:A TipKit:A Tk:8.5 Translation:A USDKit:A UniformTypeIdentifiers:A UserNotifications:A UserNotificationsUI:A VideoDecodeAcceleration:A VideoSubscriberAccount:A VideoToolbox:A Virtualization:A Vision:A VisionKit:A VisualIntelligence:A WeatherKit:A WebKit:A WiFiAware:A WidgetKit:A WorkoutKit:A _ARKit_SwiftUI:A _AVKit_SwiftUI:A _AppIntents_AppKit:A _AppIntents_HealthKit:A _AppIntents_SwiftUI:A _AuthenticationServices_SwiftUI:A _CompositorServices_SwiftUI:A _Contacts_AppIntents:A _CoreData_CloudKit:A _CoreSpotlight_FoundationModels:A _DeviceActivity_SwiftUI:A _FinanceKit_AppIntents:A _FoundationModels_AppKit:A _FoundationModels_SwiftUI:A _GeoToolbox_AppIntents:A _GroupActivities_AppKit:A _Intents_TipKit:A _LinkPresentation_AppIntents:A _LocalAuthentication_SwiftUI:A _LocationEssentials:A _ManagedAppDistribution_SwiftUI:A _MapKit_SwiftUI:A _MediaIntents_AppIntents:A _MediaPlayer_AppIntents:A _MusicKit_SwiftUI:A _NowPlaying_AppIntents:A _PassKit_SwiftUI:A _PermissionKit_AppKit:A _PermissionKit_SwiftUI:A _PhotosUI_SwiftUI:A _PhotosUI_WidgetKit:A _Photos_AppIntents:A _QuickLook_SwiftUI:A _RealityKit_ComputeGraph:A _RealityKit_SwiftUI:A _SceneKit_SwiftUI:A _ScreenCaptureKit_SwiftUI:A _SharedWithYou_AppIntents:A _SpatialPreview_SwiftUI:A _SpatialPreview_USDKit:A _SpriteKit_SwiftUI:A _StoreKit_SwiftUI:A _SwiftData_CoreData:A _SwiftData_SwiftUI:A _Translation_SwiftUI:A _USDKit_RealityKit:A _UserNotifications_AppIntents:A _Vision_FoundationModels:A _WebKit_SwiftUI:A _WorkoutKit_SwiftUI:A iTunesLibrary:A vecLib:A vmnet:A; do
+            n=${one%:*}; mkdir -p $F/$n.framework; printf -- "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos, arm64e-macos ]\ninstall-name: '/System/Library/Frameworks/$n.framework/Versions/${one#*:}/$n'\nexports:\n  - targets: [ arm64-macos, arm64e-macos ]\n    symbols: [ _bae_only_a_name_$n ]\n...\n" > $F/$n.framework/$n.tbd
+          done
+          printf -- "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos, arm64e-macos ]\ninstall-name: '/usr/lib/libobjc.A.dylib'\nexports:\n  - targets: [ arm64-macos, arm64e-macos ]\n    symbols: [ _bae_only_a_name_objc ]\n...\n" > $F/libobjc.tbd
+          export RUSTFLAGS="-Clink-arg=-F$F -Clink-arg=-L$F -Clink-arg=-undefined -Clink-arg=dynamic_lookup"
+          
+          set -x
+          export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_TARGET_DIR=$M/target
+            git fetch -q --depth 1 origin c35003ae2ea8f37dde1cfce07dda4bc058a4ee96 && git checkout -q -f c35003ae2ea8f37dde1cfce07dda4bc058a4ee96 && git clean -qfd crates apps
+            sed -i 's/match &self.backend {/match self.backend {/; s/Backend::Metal(m) =>/Backend::Metal(ref m) =>/; s/Backend::Cuda(c) =>/Backend::Cuda(ref c) =>/' crates/bae-aex-runner/src/gpu.rs
+          for f in apps/bae/src/shell/mac_panels.m apps/bae/src/file_association.m; do python3 - "$f" <<'P'
+          import re,sys
+          s=open(sys.argv[1]).read(); out=['#include <stdint.h>','#include <stddef.h>','#include <stdbool.h>']; seen=set()
+          for m in re.finditer(r'^(?!static|typedef|#|@|//|\s)([A-Za-z_][\w<>* ]*?[\s*]+)(bae_\w+)\s*\(([^)]*)\)\s*\{',s,re.M|re.S):
+              if m[2] not in seen: seen.add(m[2]); out.append((f'void {m[2]}(void) {{}}' if m[1].strip()=='void' else f'long {m[2]}(void) {{ return 0; }}'))
+          open(sys.argv[1],'w').write('\n'.join(out)+'\n'); print(sys.argv[1],sorted(seen))
+          P
+          done
+          
+            cargo-zigbuild test --no-run --release --target aarch64-apple-darwin -p bae-effects --test too_large --test whole_layers -p bae-render --test effect_failures --test render > build.txt 2>&1 && x=0 || x=$?; echo "tests EXIT $x" >> $O/log.txt; grep -E "^error" -A14 build.txt | cut -c1-300 | head -60 >> $O/log.txt
+            for n in too_large whole_layers effect_failures render; do t=$(grep -oE "[^ (]*/$n-[0-9a-f]+" build.txt | sort -u | head -1); [ -n "$t" ] && cp $t $O/$n && { strip -S $O/$n 2>/dev/null; xz -T0 -3 $O/$n; }; done; ls -la $O >> $O/log.txt
+            echo DONE >> $O/log.txt; (cp -r $O /tmp/o1 && cd /tmp/o1 && git init -q && git config user.email r@example.invalid && git config user.name result && git add . && git commit -qm result && git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git HEAD:refs/heads/tmp/result-slow-roommac)
+            rm -f $O/*.xz; git checkout -q -f . ; git fetch -q --depth 1 origin 1eefbb87964126d5d19df9df80dae6f92db4e24a && git checkout -q -f 1eefbb87964126d5d19df9df80dae6f92db4e24a
+            sed -i 's/match &self.backend {/match self.backend {/; s/Backend::Metal(m) =>/Backend::Metal(ref m) =>/; s/Backend::Cuda(c) =>/Backend::Cuda(ref c) =>/' crates/bae-aex-runner/src/gpu.rs
+          for f in apps/bae/src/shell/mac_panels.m apps/bae/src/file_association.m; do python3 - "$f" <<'P'
+          import re,sys
+          s=open(sys.argv[1]).read(); out=['#include <stdint.h>','#include <stddef.h>','#include <stdbool.h>']; seen=set()
+          for m in re.finditer(r'^(?!static|typedef|#|@|//|\s)([A-Za-z_][\w<>* ]*?[\s*]+)(bae_\w+)\s*\(([^)]*)\)\s*\{',s,re.M|re.S):
+              if m[2] not in seen: seen.add(m[2]); out.append((f'void {m[2]}(void) {{}}' if m[1].strip()=='void' else f'long {m[2]}(void) {{ return 0; }}'))
+          open(sys.argv[1],'w').write('\n'.join(out)+'\n'); print(sys.argv[1],sorted(seen))
+          P
+          done
+          
+            cargo-zigbuild build --release --target aarch64-apple-darwin -p bae > build.txt 2>&1 && x=0 || x=$?; echo "bae EXIT $x" >> $O/log.txt; grep -E "^error" -A14 build.txt | cut -c1-400 | head -80 >> $O/log.txt
+            cp $M/target/aarch64-apple-darwin/release/bae $O/bae && xz -T0 -3 $O/bae; ls -la $O >> $O/log.txt
+          echo DONE >> $O/log.txt
+      - if: "!cancelled()"
+        run: |
+          cd $HOME/r && git init -q && git config user.email r@example.invalid && git config user.name result && git add . && git commit -qm result && git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git HEAD:refs/heads/tmp/result-slow-roomapp
