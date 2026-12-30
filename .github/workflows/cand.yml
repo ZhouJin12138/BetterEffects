@@ -1,0 +1,86 @@
+name: candidates
+# Three Windows machines make each candidate of a release the official way (ci.yml's steps) and stay warm for the next: refs/heads/tmp/cand-commit names the one that is wanted,
+# refs/heads/tmp/cand-done ends them. A newer candidate stops the one that is being compiled.
+on: { push: { branches: ['tmp/cand-win'] } }
+permissions: { contents: write, actions: read }
+concurrency: { group: cand-win, cancel-in-progress: true }
+env: { CARGO_TERM_COLOR: always, RUST_BACKTRACE: 1, CARGO_INCREMENTAL: 0 }
+defaults: { run: { shell: bash } }
+jobs:
+  package:
+    name: candidates ${{ matrix.n }}
+    runs-on: windows-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '91bb99f43f725bbd9dee2bf7708fdec77359d644' }
+      - run: |
+          rustup toolchain install || rustup show
+          cat > ../round.sh <<'S'
+          # round.sh: waits for a candidate that was not made yet, makes it, says which. go= stays empty when no more are wanted.
+          want() { git ls-remote origin refs/heads/tmp/cand-commit 2>/dev/null | cut -f1 || true; }
+          over() { [ -n "$(git ls-remote origin refs/heads/tmp/cand-done 2>/dev/null | cut -f1 || true)" ]; }
+          made=$(cat ../made 2>/dev/null || true)
+          while :; do
+            for i in $(seq 1500); do over && { echo "no more"; exit 0; }; c=$(want); [ -n "$c" ] && [ "$c" != "$made" ] && break; sleep 10; done
+            [ -n "$c" ] && [ "$c" != "$made" ] || { echo "none came"; exit 0; }
+            date -u +"%H:%M:%S candidate $c"; git fetch -q --depth 1 origin "$c"; git checkout -q -f "$c"; [ "$(git rev-parse HEAD)" = "$c" ]
+            rm -rf size-report.json target/dist target/symbols ../code; (BAE_BUILD_SHA=$c cargo xtask size --json size-report.json > ../build.log 2>&1; echo $? > ../code) &
+            while [ ! -f ../code ]; do sleep 10; n=$(want); if over || { [ -n "$n" ] && [ "$n" != "$c" ]; }; then
+              taskkill //F //T //IM cargo.exe || true; taskkill //F //IM rustc.exe || true; taskkill //F //IM link.exe || true; taskkill //F //IM rust-lld.exe || true; sleep 3; c=; break; fi; done
+            [ -n "$c" ] || continue
+            tail -40 ../build.log | cut -c1-200; [ "$(cat ../code)" = 0 ]; date -u +%H:%M:%S; echo "$c" > commit.txt; echo "$c" > ../made
+            mkdir -p target/symbols; bin=$(cygpath -u "$(jq -r .binary size-report.json)"); cp "$(dirname "$bin")/bae.pdb" "$bin" target/symbols/
+            cargo xtask dist --no-build; date -u +%H:%M:%S; [ "$(grep -a -c "$c" "$bin")" -gt 0 ]
+            python tools/ci/system_libraries.py "$(dirname "$bin")/bae.exe" "$(dirname "$bin")/bae-aex-runner.exe"; "$bin" --version || true
+            echo "go=${c:0:10}" >> "$GITHUB_OUTPUT"; exit 0
+          done
+          S
+      - uses: Swatinem/rust-cache@v2.9.3
+        with: { shared-key: x86_64-pc-windows-msvc-build, save-if: false }
+      - id: r1
+        if: true
+        run: bash -eo pipefail ../round.sh
+      - if: steps.r1.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-x86_64-pc-windows-msvc-${{ steps.r1.outputs.go }}-${{ matrix.n }}', path: "target/dist/*.zip\nsize-report.json\ncommit.txt", if-no-files-found: error, retention-days: 14, compression-level: 0 }
+      - if: steps.r1.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-symbols-x86_64-pc-windows-msvc-${{ steps.r1.outputs.go }}-${{ matrix.n }}', path: target/symbols, if-no-files-found: error, retention-days: 90 }
+      - id: r2
+        if: steps.r1.outputs.go != ''
+        run: bash -eo pipefail ../round.sh
+      - if: steps.r2.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-x86_64-pc-windows-msvc-${{ steps.r2.outputs.go }}-${{ matrix.n }}', path: "target/dist/*.zip\nsize-report.json\ncommit.txt", if-no-files-found: error, retention-days: 14, compression-level: 0 }
+      - if: steps.r2.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-symbols-x86_64-pc-windows-msvc-${{ steps.r2.outputs.go }}-${{ matrix.n }}', path: target/symbols, if-no-files-found: error, retention-days: 90 }
+      - id: r3
+        if: steps.r2.outputs.go != ''
+        run: bash -eo pipefail ../round.sh
+      - if: steps.r3.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-x86_64-pc-windows-msvc-${{ steps.r3.outputs.go }}-${{ matrix.n }}', path: "target/dist/*.zip\nsize-report.json\ncommit.txt", if-no-files-found: error, retention-days: 14, compression-level: 0 }
+      - if: steps.r3.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-symbols-x86_64-pc-windows-msvc-${{ steps.r3.outputs.go }}-${{ matrix.n }}', path: target/symbols, if-no-files-found: error, retention-days: 90 }
+      - id: r4
+        if: steps.r3.outputs.go != ''
+        run: bash -eo pipefail ../round.sh
+      - if: steps.r4.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-x86_64-pc-windows-msvc-${{ steps.r4.outputs.go }}-${{ matrix.n }}', path: "target/dist/*.zip\nsize-report.json\ncommit.txt", if-no-files-found: error, retention-days: 14, compression-level: 0 }
+      - if: steps.r4.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-symbols-x86_64-pc-windows-msvc-${{ steps.r4.outputs.go }}-${{ matrix.n }}', path: target/symbols, if-no-files-found: error, retention-days: 90 }
+      - id: r5
+        if: steps.r4.outputs.go != ''
+        run: bash -eo pipefail ../round.sh
+      - if: steps.r5.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-x86_64-pc-windows-msvc-${{ steps.r5.outputs.go }}-${{ matrix.n }}', path: "target/dist/*.zip\nsize-report.json\ncommit.txt", if-no-files-found: error, retention-days: 14, compression-level: 0 }
+      - if: steps.r5.outputs.go != ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'bae-symbols-x86_64-pc-windows-msvc-${{ steps.r5.outputs.go }}-${{ matrix.n }}', path: target/symbols, if-no-files-found: error, retention-days: 90 }
