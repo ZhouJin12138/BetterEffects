@@ -4722,13 +4722,15 @@ impl Shell {
                 }
                 #[cfg(any(target_os = "macos", windows))]
                 if let Some(placements) = pages.take() {
-                    let began = Instant::now();
-                    let zoom = view.egui_ctx.zoom_factor();
-                    let moved = self.cep.follow(&page_windows, zoom, &placements, || {
+                    let (began, zoom) = (Instant::now(), view.egui_ctx.zoom_factor());
+                    let mut ready = began;
+                    let pages = self.cep.follow(&page_windows, zoom, &placements, || {
                         let _ = view.gpu.wait_idle_at_most(PAGES_WAIT);
+                        ready = Instant::now();
                     });
-                    if moved > 0 {
-                        tracing::trace!(moved, took = ?began.elapsed(), "pages go with the frame");
+                    if pages > 0 {
+                        let (waited, moved) = (ready - began, ready.elapsed());
+                        tracing::debug!(pages, ?waited, ?moved, "pages go with the frame");
                     }
                 }
                 frame.present();
