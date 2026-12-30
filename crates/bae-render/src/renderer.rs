@@ -1364,6 +1364,32 @@ impl Renderer {
         output: Option<DisplayOutput>,
         shown: Option<u64>,
     ) -> Result<(RenderedFrame, Option<OutputTarget>), RenderError> {
+        // For a measurement only (BAE_MEASURE_PREVIEW): an export's frames are drawn as the
+        // viewer's, each one timed until the card is done.
+        if std::env::var_os("BAE_MEASURE_PREVIEW").is_some()
+            && request.purpose == crate::RenderPurpose::Final
+        {
+            self.pool.set_reuse_larger(true);
+            let request = RenderRequest {
+                purpose: crate::RenderPurpose::Preview,
+                ..*request
+            };
+            let _ = self.gpu.wait_idle();
+            let start = std::time::Instant::now();
+            let done = self.render(comp, &request, plan, output, shown);
+            let _ = self.gpu.wait_idle();
+            let ms = start.elapsed().as_secs_f64() * 1000.0;
+            let texels = done.as_ref().map_or(0, |(f, _)| f.stats.effect_texels);
+            let pool = self.pool.stats();
+            eprintln!(
+                "MEASURED {} {:.4} {ms:.3} {texels} {} {}",
+                comp.path,
+                comp.time.as_seconds(),
+                pool.textures,
+                pool.bytes
+            );
+            return done;
+        }
         /// Each time with half of the memory.
         const TRIES: u32 = 4;
         let mut output = output;
