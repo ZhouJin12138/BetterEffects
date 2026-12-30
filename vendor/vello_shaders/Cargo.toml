@@ -65,6 +65,12 @@ version = "1.25.0"
 features = ["derive"]
 optional = true
 
+# BAE patch: the texts are deflated in the program (src/lib.rs, build.rs).
+[dependencies.flate2]
+version = "1.1.11"
+default-features = false
+features = ["zlib-rs"]
+
 [dependencies.log]
 version = "0.4.29"
 optional = true
@@ -83,6 +89,11 @@ default-features = false
 [dependencies.vello_encoding]
 version = "0.12.0"
 optional = true
+
+[build-dependencies.flate2]
+version = "1.1.11"
+default-features = false
+features = ["zlib-rs"]
 
 [build-dependencies.log]
 version = "0.4.29"

@@ -17,6 +17,7 @@ mod wgsl_text;
 
 use std::env;
 use std::fmt::{self, Write as _};
+use std::io::Write as _;
 use std::path::Path;
 
 use compile::ShaderInfo;
@@ -46,9 +47,17 @@ fn main() {
     let mut shaders = shaders.drain().collect::<Vec<_>>();
     shaders.sort_by(|x, y| x.0.cmp(&y.0));
     let mut buf = String::default();
+    // BAE patch: the texts are in a file of their own, deflated.
+    let mut texts = String::default();
     write_types(&mut buf, &shaders).unwrap();
-    write_shaders(&mut buf, &shaders).unwrap();
+    write_shaders(&mut buf, &mut texts, &shaders).unwrap();
     std::fs::write(dest_path, &buf).unwrap();
+    if cfg!(feature = "wgsl") {
+        let file = std::fs::File::create(Path::new(&out_dir).join("shaders.deflate")).unwrap();
+        let mut deflate = flate2::write::DeflateEncoder::new(file, flate2::Compression::best());
+        deflate.write_all(texts.as_bytes()).unwrap();
+        deflate.finish().unwrap();
+    }
 }
 
 fn write_types(buf: &mut String, shaders: &[(String, ShaderInfo)]) -> Result<(), fmt::Error> {
@@ -60,11 +69,19 @@ fn write_types(buf: &mut String, shaders: &[(String, ShaderInfo)]) -> Result<(),
     Ok(())
 }
 
-fn write_shaders(buf: &mut String, shaders: &[(String, ShaderInfo)]) -> Result<(), fmt::Error> {
+fn write_shaders(
+    buf: &mut String,
+    texts: &mut String,
+    shaders: &[(String, ShaderInfo)],
+) -> Result<(), fmt::Error> {
     writeln!(buf, "mod generated {{")?;
     writeln!(buf, "    use super::*;")?;
     writeln!(buf, "    use BindType::*;")?;
-    writeln!(buf, "    pub const SHADERS: Shaders<'static> = Shaders {{")?;
+    writeln!(buf, "    pub fn shaders() -> Shaders<'static> {{")?;
+    if cfg!(feature = "wgsl") {
+        writeln!(buf, "        let text = wgsl_text();")?;
+    }
+    writeln!(buf, "        Shaders {{")?;
     for (name, info) in shaders {
         let bind_tys = info
             .bindings
@@ -97,7 +114,13 @@ fn write_shaders(buf: &mut String, shaders: &[(String, ShaderInfo)]) -> Result<(
                 "fine_msaa8" | "fine_msaa16" => String::new(),
                 _ => wgsl_text::minify_text(&info.source),
             };
-            writeln!(buf, "                code: Cow::Borrowed({code:?}),")?;
+            let from = texts.len();
+            texts.push_str(&code);
+            let to = texts.len();
+            writeln!(
+                buf,
+                "                code: Cow::Borrowed(&text[{from}..{to}]),"
+            )?;
             writeln!(
                 buf,
                 "                binding_indices : Cow::Borrowed(&{indices:?}),"
@@ -109,7 +132,8 @@ fn write_shaders(buf: &mut String, shaders: &[(String, ShaderInfo)]) -> Result<(
         }
         writeln!(buf, "        }},")?;
     }
-    writeln!(buf, "    }};")?;
+    writeln!(buf, "        }}")?;
+    writeln!(buf, "    }}")?;
     writeln!(buf, "}}")?;
     Ok(())
 }

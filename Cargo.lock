@@ -6845,8 +6845,6 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 [[package]]
 name = "vello"
 version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "156df70b9435784d93a32b29a0c0a825c28a8b1de69e73f868e0414981974b6d"
 dependencies = [
  "bytemuck",
  "futures-intrusive",
@@ -6904,6 +6902,7 @@ name = "vello_shaders"
 version = "0.12.0"
 dependencies = [
  "bytemuck",
+ "flate2",
  "log",
  "naga",
  "thiserror 2.0.21",

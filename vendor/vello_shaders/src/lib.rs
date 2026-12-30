@@ -9,7 +9,7 @@
 //! The shaders can be pre-compiled to any target shading language at build time based on
 //! feature flags. Currently only WGSL and Metal Shading Language are supported.
 //!
-//! Your first choice should be to use the build time generated [`SHADERS`].
+//! Your first choice should be to use the build time generated [`shaders`].
 //!
 //! Alternatively you could use runtime compiled shaders via the [`compile`] module
 //! by enabling the `compile` feature. This option is useful for active development
@@ -138,4 +138,20 @@ pub struct MslSource<'a> {
 
 include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
 
-pub use generated::SHADERS;
+pub use generated::shaders;
+
+/// BAE patch: the WGSL of all shaders, one after the other. The program has it deflated, a fifth
+/// of its size; it is inflated once, when somebody asks for the shaders.
+#[cfg(feature = "wgsl")]
+fn wgsl_text() -> &'static str {
+    use std::io::Read as _;
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| {
+        let deflated: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shaders.deflate"));
+        let mut text = String::new();
+        flate2::read::DeflateDecoder::new(deflated)
+            .read_to_string(&mut text)
+            .expect("the build script deflated it");
+        text
+    })
+}
