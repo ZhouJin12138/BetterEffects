@@ -1,0 +1,51 @@
+2026-12-30T06:51:55.831722Z  INFO bae_shell::startup: BAE 0.2.11 (x86_64-windows, release)
+2026-12-30T06:51:55.919783Z  WARN bae_ui_motion::session: Audio output unavailable error=Audio output device unavailable
+2026-12-30T06:51:55.919809Z  INFO bae_aex: AE plug-ins: 0 effects
+2026-12-30T06:51:55.922651Z  INFO bae_shell::cep: CEP extension folders ["D:\\a\\BetterEffects\\BetterEffects\\out\\window\\ime\\home\\data\\CEP/extensions"], PlayerDebugMode off
+2026-12-30T06:51:55.923908Z  INFO bae_agent::http: MCP endpoint on http://127.0.0.1:55180/mcp
+2026-12-30T06:51:55.923953Z  INFO bae_shell::agent_host: MCP endpoint on http://127.0.0.1:55180/mcp
+2026-12-30T06:51:56.204866Z  INFO bae_gpu::level: performance level machine=Machine { kind: Software, ram: 17174360064 } level="low"
+2026-12-30T06:51:56.205152Z  WARN bae_gpu::software_card: no graphics card, and an old software one: most layer styles are left out
+2026-12-30T06:51:56.615413Z  INFO bae_gpu::context: GPU device created adapter=Microsoft Basic Render Driver backend=Dx12 device_type=Cpu driver=10.0.26100.33648
+2026-12-30T06:51:56.631325Z  INFO bae_shell::shell: window surface: Bgra8Unorm, Mailbox
+2026-12-30T06:51:56.778542Z  INFO bae_ui::theme: UI fonts: Segoe UI, Microsoft YaHei UI, Yu Gothic UI, Malgun Gothic, Segoe UI Symbol, Segoe UI, Microsoft YaHei UI (860.6 ms)
+2026-12-30T06:52:02.164550Z  WARN bae_vector::render: vector shapes and text are rasterized on the CPU (adapter "Microsoft Basic Render Driver" is Cpu)
+2026-12-30T06:52:02.191889Z  INFO bae_shell: the names of 262 fonts read in 3µs
+2026-12-30T06:52:13.078311Z  INFO bae_agent::server: agent paste-keys connected (any-layer permission)
+2026-12-30T06:52:13.208041Z DEBUG bae_ui_motion::viewer: presence: focused false -> true, input false, since input None, since frame None, back true
+2026-12-30T06:52:13.208085Z DEBUG bae_ui_motion::viewer: the user came back (effects let go of what they had ready 0 times)
+2026-12-30T06:52:13.208184Z DEBUG bae_ui_motion::viewer: the effects of /comps/片头 get ready (0 kinds)
+2026-12-30T06:52:13.208332Z DEBUG bae_ui_motion::playback: playback: new scene at 1.000 s (started)
+2026-12-30T06:52:13.208378Z DEBUG bae_ui_motion::playback: playback: no frame to show at 1.000 s (queued [], ready [], failed 0)
+2026-12-30T06:52:13.208550Z DEBUG bae_ui_motion::playback::lanes: playback: scene prepared in 0 ms
+2026-12-30T06:52:13.209879Z DEBUG bae_ui_motion::playback::lanes: playback: 1.000 s prepared in 1 ms
+2026-12-30T06:52:13.221264Z DEBUG bae_ui_motion::playback: playback: new scene at 1.000 s (display transform)
+2026-12-30T06:52:13.221354Z DEBUG bae_ui_motion::playback::lanes: playback: scene updated in 0 ms
+2026-12-30T06:52:13.221549Z DEBUG bae_ui_motion::playback::lanes: playback: 1.000 s prepared in 0 ms
+2026-12-30T06:52:13.275696Z DEBUG bae_ui_motion::viewer: rendered 1.000 s in 65.6 ms (epoch 1, now 2)
+2026-12-30T06:52:13.277749Z DEBUG bae_ui_motion::viewer: rendered 1.000 s in 1.2 ms (epoch 2, now 2)
+2026-12-30T06:52:16.739752Z DEBUG bae_ui_motion::viewer: shows 1.000 s (asked 1.000 s, project 6, epoch 2)
+2026-12-30T06:52:16.740222Z DEBUG bae_ui_motion::live_preview: live preview: project restored in 0 ms
+2026-12-30T06:52:16.742266Z DEBUG bae_ui_motion::live_preview: live preview: warm-up frame [1, 1]: prepared 0.3 ms, converted 0.4 ms, rendered 2.1 ms
+2026-12-30T06:52:36.632706Z  INFO bae_gpu::warm_up: warm-up done in 40s (audio output 105µs, fonts 6s, font names 65µs, vector renderer 1µs, built-in script panels 58ms, compositor (text and shapes) 2s, vertical text 1ms, compositor 21s, expressions 4ms, Photoshop decoder 87µs, Windows movie decoders 276ms, render queue templates 88µs, Lumetri Scopes 1s, media browser thumbnails 76µs, footage focus watcher 41µs, import format registry 24µs, script prelude 6µs, animation preset directory 51µs, AE plug-in frames 3s, conformed audio and media index 79µs, disk preview cache 196µs, compositor (blend modes) 2µs, motion tracker 8s, vision sequence renderer 2µs, content-aware fill target 47µs, agent frames 10ms)
+2026-12-30T06:52:54.072390Z DEBUG bae_ui_motion::quick_apply: quick apply: 321 things to find, ready in 647.1µs
+2026-12-30T06:52:57.357772Z  INFO bae_shell::shell: the window was drawn 374 times in 60 s without input: bae/src/ui/workspace.rs:1725 127×, egui-0.36.2/src/text_selection/visuals.rs:313 122×, once more 121×, bae/src/shell/mod.rs:1521 61×, bae/src/shell/mod.rs:6062 57×
+2026-12-30T06:53:15.370383Z DEBUG bae_ui_motion::viewer: the effects of /comps/片头 get ready (1 kinds)
+2026-12-30T06:53:15.370556Z DEBUG bae_ui_motion::playback: playback: new scene at 1.000 s (project)
+2026-12-30T06:53:15.370603Z DEBUG bae_ui_motion::playback: playback: no frame to show at 1.000 s (queued [], ready [], failed 0)
+2026-12-30T06:53:15.370804Z DEBUG bae_ui_motion::playback::lanes: playback: scene updated in 0 ms
+2026-12-30T06:53:15.370866Z DEBUG bae_ui_motion::live_preview: live preview: project updated in 0 ms
+2026-12-30T06:53:15.371544Z DEBUG bae_ui_motion::playback::lanes: playback: 1.000 s prepared in 1 ms
+2026-12-30T06:53:17.854977Z  WARN bae_render::exec::submitter: part 1 waited 2.0003237s for the GPU to do 4 nodes, 1 parts left
+2026-12-30T06:53:17.857067Z DEBUG bae_ui_motion::viewer: rendered 1.000 s in 2485.3 ms (epoch 3, now 3)
+2026-12-30T06:53:20.417805Z DEBUG bae_ui_motion::viewer: shows 1.000 s (asked 1.000 s, project 29, epoch 3)
+2026-12-30T06:53:21.103896Z  INFO script: app.executeCommand(16): BAE has no such command, nothing was done
+2026-12-30T06:53:22.872185Z DEBUG bae_ui_motion::quick_apply: quick apply: 321 things to find, ready in 709.5µs
+2026-12-30T06:53:50.827589Z DEBUG bae_ui_motion::viewer: the effects of /comps/片头 get ready (2 kinds)
+2026-12-30T06:53:50.827786Z DEBUG bae_ui_motion::playback: playback: new scene at 1.000 s (project)
+2026-12-30T06:53:50.827843Z DEBUG bae_ui_motion::playback: playback: no frame to show at 1.000 s (queued [], ready [], failed 0)
+2026-12-30T06:53:50.827980Z DEBUG bae_ui_motion::playback::lanes: playback: scene updated in 0 ms
+2026-12-30T06:53:50.828355Z DEBUG bae_ui_motion::playback::lanes: playback: 1.000 s prepared in 0 ms
+2026-12-30T06:53:50.829917Z DEBUG bae_ui_motion::live_preview: live preview: project updated in 0 ms
+2026-12-30T06:53:52.837751Z  WARN bae_render::exec::submitter: part 3 waited 2.0074959s for the GPU to do 2 nodes, 5 parts left
+2026-12-30T06:53:56.703254Z  WARN bae_render::exec::submitter: part 5 waited 2.02936s for the GPU to do 1 nodes, 3 parts left

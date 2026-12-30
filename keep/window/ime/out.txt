@@ -1,0 +1,31 @@
+SEEN Pinyin on: True (0, 0)
+SEEN    G: []
+SEEN    S: []
+SEEN    M: []
+SEEN    H: []
+SEEN    Space: []
+SEEN    G: []
+SEEN    S: []
+SEEN    Enter: []
+window -8 -8 1928 1040 in front: True
+{"changed":["/comps","/comps/片头","/comps/片头/layers","/comps/片头/layers/背景","/assets","/assets/solids","/assets/solids/背景","/comps/片头/layers/Shape_Layer_1","/comps/片头/layers/Shape_Layer_1/contents","/co
+prepared after 24 s
+SEEN Pinyin on: True
+fields: [('搜索', 128, 766, 369, 786)]
+SEEN letters opens: True (1, 1)
+SEEN    letters 0: listed ['CC Glass', 'CC Glass Wipe', 'CC Glue Gun'] | layers [[], [], [], []] | open True
+SEEN    letters 1: listed ['光束', '高斯模糊', '高斯模糊（旧版）'] | layers [[], [], [], []] | open True
+SEEN    letters 2: listed ['高斯模糊', '高斯模糊（旧版）'] | layers [[], [], [], []] | open True
+SEEN    letters 3: listed ['高斯模糊', '高斯模糊（旧版）'] | layers [[], [], [], []] | open True
+SEEN    letters 4: listed ['高斯模糊', '高斯模糊（旧版）'] | layers [[], [], [], []] | open True
+SEEN    letters 5: listed [] | layers [[], ['ADBE Gaussian Blur 2'], ['ADBE Gaussian Blur 2'], []] | open False
+SEEN characters opens: True (1, 1)
+SEEN    characters 0: listed ['CC Glass', 'CC Glass Wipe', 'CC Glue Gun'] | layers [[], ['ADBE Gaussian Blur 2'], ['ADBE Gaussian Blur 2'], []] | open True
+SEEN    characters 1: listed ['门', '高斯模糊', '高斯模糊（旧版）'] | layers [[], ['ADBE Gaussian Blur 2'], ['ADBE Gaussian Blur 2'], []] | open True
+SEEN    characters 2: listed ['高斯模糊', '高级闪电', '高通/低通'] | layers [[], ['ADBE Gaussian Blur 2'], ['ADBE Gaussian Blur 2'], []] | open True
+SEEN    characters 3: listed ['高斯模糊', '高斯模糊（旧版）'] | layers [[], ['ADBE Gaussian Blur 2'], ['ADBE Gaussian Blur 2'], []] | open True
+SEEN    characters 4: listed ['高斯模糊', '高斯模糊（旧版）'] | layers [[], ['ADBE Gaussian Blur 2'], ['ADBE Gaussian Blur 2'], []] | open True
+SEEN    characters 5: listed ['高斯模糊（旧版）', '高斯模糊'] | layers [[], ['ADBE Gaussian Blur 2'], ['ADBE Gaussian Blur 2'], []] | open True
+SEEN    characters 6: listed ['高斯模糊（旧版）', '高斯模糊'] | layers [[], ['ADBE Gaussian Blur 2'], ['ADBE Gaussian Blur 2'], []] | open True
+SEEN    characters 7: listed [] | layers [[], ['ADBE Gaussian Blur 2', 'ADBE Gaussian Blur'], ['ADBE Gaussian Blur 2', 'ADBE Gaussian Blur'], []] | open False
+SEEN    characters 8: listed [] | layers [[], ['ADBE Gaussian Blur 2', 'ADBE Gaussian Blur'], ['ADBE Gaussian Blur 2', 'ADBE Gaussian Blur'], []] | open False
