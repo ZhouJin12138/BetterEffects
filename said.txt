@@ -1,0 +1,110 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+clippy for aarch64-apple-darwin 0
+clippy for x86_64-pc-windows-gnu 0
+clippy 0
+      3 warning: unused variable: `memory`
+      3 warning: unused variable: `bytes`
+      2 warning: value assigned to `info` is never read
+      1 warning: variable `info` is assigned to, but never used
+      1 warning: unreachable expression
+      1 warning: this parameter is a mutable reference but is not used mutably
+      1 warning: struct `Program` is never constructed
+      1 warning: static `PROGRAM` is never used
+      1 warning: static `FRONT` is never used
+      1 warning: method `float` is never used
+      1 warning: function `typed` is never used
+      1 warning: function `tick` is never used
+      1 warning: function `says` is never used
+      1 warning: function `put` is never used
+      1 warning: function `program` is never used
+      1 warning: function `now` is never used
+      1 warning: function `leave` is never used
+      1 warning: function `lead` is never used
+      1 warning: function `in_front` is never used
+      1 warning: function `in_chinese` is never used
+      1 warning: function `hand_over` is never used
+      1 warning: function `float` is never used
+      1 warning: function `enter` is never used
+      1 warning: function `changed` is never used
+      1 warning: function `called` is never used
+      1 warning: function `bae_in_front` is never used
+      1 warning: function `argument` is never used
+      1 warning: function `apply` is never used
+      1 warning: fields `label`, `outs`, and `real` are never read
+      1 warning: field `row` is never read
+      1 warning: enum `Next` is never used
+      1 warning: constant `YEAR` is never used
+      1 warning: constant `RESTS_AFTER` is never used
+      1 warning: constant `REGISTERS` is never used
+      1 warning: constant `PIECE` is never used
+      1 warning: constant `PANEL` is never used
+      1 warning: constant `IN_A_ROW` is never used
+      1 warning: constant `EVERY` is never used
+      1 warning: calls to `std::mem::drop` with a value that implements `Copy` does nothing
+      1 warning: `bae-aex` (lib test) generated 1 warning
+      1 warning: `bae-aex-runner` (lib) generated 41 warnings (run `cargo clippy --fix --lib -p bae-aex-runner -- --no-deps` to apply 6 suggestions)
+      1 warning: `bae-aex-runner` (lib test) generated 40 warnings (40 duplicates)
+      1 warning: `bae-aex-runner` (example "stays") generated 2 warnings
+apps/bae/src/shell/mac_panels.m ['bae_dock_progress', 'bae_prepare_notifications', 'bae_render_notification', 'bae_system_shortcuts']
+apps/bae/src/file_association.m ['bae_aep_default', 'bae_aep_set_default']
+clippy of the shell for x86_64-pc-windows-gnu 0
+clippy of the shell for aarch64-apple-darwin 0
+== -p bae-aex-host --lib
+test result: ok. 95 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 7.42s
+
+== -p bae-aex-runner --lib
+test result: ok. 192 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 4.97s
+
+== -p bae-aex --lib
+test effect::tests::a_frame_the_plugin_could_not_render_is_reported ... FAILED
+test effect::tests::a_full_preview_leaves_room_for_runners ... ok
+test effect::tests::a_path_parameter_is_the_chosen_mask ... ok
+test effect::tests::a_plugin_starts_only_the_runners_the_budget_leaves ... ok
+test effect::tests::a_process_without_any_of_the_card_is_told_apart ... ok
+--
+test effect::tests::baes_own_effect_comes_back_when_the_plugin_fails ... FAILED
+test effect::tests::data_between_keyframes_is_drawn_at_every_time ... ok
+test effect::tests::frame_memory_for_many_layers_is_given_back ... ok
+test effect::tests::frames_given_up_are_not_crashes ... ok
+test effect::tests::a_card_nearly_full_gets_room ... ok
+--
+test effect::tests::the_same_image_at_other_times_is_known ... FAILED
+test effect::tests::the_warm_up_ramp_is_opaque_black_to_white ... ok
+test effect::tests::there_is_room_for_as_many_runners_as_the_memory_allows ... ok
+test effect::tests::time_is_counted_as_in_ae ... ok
+test effect::tests::values_asked_for_are_evaluated_for_the_next_frames ... ok
+--
+test gpu_frame::tests::frames_have_ae_s_rows ... FAILED
+test input_reuse::tests::an_input_the_plug_in_wrote_is_written_again ... ok
+test input_reuse::tests::the_same_input_is_written_once ... ok
+test learned::tests::what_is_learned_is_known_next_time ... ok
+test several::tests::a_frame_has_its_place_whenever_it_is_planned ... ok
+--
+thread 'effect::tests::a_frame_the_plugin_could_not_render_is_reported' (62751) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/api/instance.rs:65:13:
+No wgpu backend feature that is implemented for the target platform was enabled. See `wgpu::Instance::enabled_backend_features()` for more information.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- effect::tests::baes_own_effect_comes_back_when_the_plugin_fails stdout ----
+--
+thread 'effect::tests::baes_own_effect_comes_back_when_the_plugin_fails' (62759) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/api/instance.rs:65:13:
+No wgpu backend feature that is implemented for the target platform was enabled. See `wgpu::Instance::enabled_backend_features()` for more information.
+
+---- effect::tests::the_same_image_at_other_times_is_known stdout ----
+
+thread 'effect::tests::the_same_image_at_other_times_is_known' (62911) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/api/instance.rs:65:13:
+No wgpu backend feature that is implemented for the target platform was enabled. See `wgpu::Instance::enabled_backend_features()` for more information.
+
+---- gpu_frame::tests::frames_have_ae_s_rows stdout ----
+
+thread 'gpu_frame::tests::frames_have_ae_s_rows' (62918) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/api/instance.rs:65:13:
+No wgpu backend feature that is implemented for the target platform was enabled. See `wgpu::Instance::enabled_backend_features()` for more information.
+
+
+failures:
+--
+test result: FAILED. 82 passed; 4 failed; 4 ignored; 0 measured; 0 filtered out; finished in 1.61s
+
+error: test failed, to rerun pass `-p bae-aex --lib`
+error: 1 target failed:
+    `-p bae-aex --lib`
