@@ -1,0 +1,60 @@
+   Compiling dasp_sample v0.11.0
+   Compiling tempfile v3.27.0
+   Compiling bae-gpu v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-gpu)
+   Compiling exr v1.74.3
+   Compiling tiff v0.11.3
+   Compiling bae-interop-psd v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-interop-psd)
+   Compiling symphonia v0.6.1
+   Compiling sha2 v0.11.1
+   Compiling harfrust v0.15.0
+   Compiling bae-color v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-color)
+   Compiling rtrb v0.4.1
+   Compiling bae-media v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-media)
+   Compiling bae-render v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-render)
+   Compiling fontique v0.13.0
+   Compiling bae-package v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-package)
+   Compiling vello v0.12.0
+   Compiling parley_engine v0.13.0
+   Compiling bae-interop-ae v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-interop-ae)
+   Compiling parley v0.13.0
+   Compiling bae-vector v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-vector)
+   Compiling bae-interop-ai v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-interop-ai)
+   Compiling bae-text v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-text)
+   Compiling bae-vision v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-vision)
+   Compiling bae-ipc v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-ipc)
+   Compiling bae-extendscript v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-extendscript)
+   Compiling epaint v0.36.2 (D:\a\BetterEffects\BetterEffects\vendor\epaint)
+   Compiling bae-motion v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-motion)
+   Compiling accesskit v0.24.1
+   Compiling bae-track v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-track)
+   Compiling egui v0.36.2
+   Compiling bae-aex-host v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-aex-host)
+   Compiling bae-actions v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-actions)
+   Compiling bae-ui-motion v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-ui-motion)
+   Compiling egui-wgpu v0.36.2
+   Compiling bae-ui v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-ui)
+   Compiling arboard v3.7.0
+   Compiling bae-script v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-script)
+   Compiling bae-plugin v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-plugin)
+   Compiling bae-import v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-import)
+   Compiling bae-effects v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-effects)
+   Compiling bae-aex v0.2.11 (D:\a\BetterEffects\BetterEffects\crates\bae-aex)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 33s
+     Running unittests src\lib.rs (target\debug\build\bae-ui-motion/c35748d44dbc846a\out\bae_ui_motion-c35748d44dbc846a.exe)
+
+running 12 tests
+test effects::plugin_ui::tests::a_pass_that_is_thrown_away_is_known ... ok
+test effects::plugin_ui::tests::a_recorded_control_is_drawn ... ok
+test effects::plugin_ui::tests::drags_go_only_to_who_follows_them ... ok
+test effects::plugin_ui::tests::pictures_of_drawings ... ignored, a tool: BAE_OWN_DRAWINGS=a.json:b.json
+test effects::plugin_ui::tests::a_press_near_a_handle_is_for_the_plugin ... ok
+test effects::plugin_ui::tests::the_interface_is_dark_without_a_skin ... ok
+test plugin_menus::tests::commands_are_where_ae_has_them ... ok
+test effects::directory_tests::plugin_effects_join_the_effect_menu_under_their_category ... ok
+test effects::plugin_ui::tests::text_is_cut_off_and_aligned ... ok
+test plugin_menus::tests::the_menu_bar_shows_them_there ... ok
+test effects::browser::tests::uncategorized_plugin_effects_are_listed_but_not_preset_controls ... ok
+test tests::playback_survey::vector_effects::plugin_sees_composition_bounds_and_transformed_mask ... ok
+
+test result: ok. 11 passed; 0 failed; 1 ignored; 0 measured; 1187 filtered out; finished in 0.44s
+
