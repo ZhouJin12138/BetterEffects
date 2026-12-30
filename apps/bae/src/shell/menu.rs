@@ -197,8 +197,9 @@ pub fn extra_items() -> Vec<(&'static str, MenuItemSpec)> {
         let open = panel.to_owned();
         MenuItemSpec::new(&["Window"], title, ids::OPEN_PANEL)
             .params(serde_json::json!({ "id": panel, "toggle": true }))
-            .group(10)
-            .order(order)
+            // After AE's last block of panels: only the panels of scripts are below (AE).
+            .group(4)
+            .order(100 + order)
             .checked_when(move |cx| cx.panel_open(&open))
     };
     vec![
@@ -1665,10 +1666,11 @@ mod tests {
             window[extensions - 1..extensions + 3],
             ["---", "Extensions ▸", "Plug-in Market...", "---"]
         );
+        let own = window.iter().position(|t| t == "History").unwrap();
         assert_eq!(
-            window[window.len() - 7..],
+            window[own - 1..own + 6],
             [
-                "---",
+                "Timeline",
                 "History",
                 "Agent Activity",
                 "Proposals",
@@ -1677,6 +1679,13 @@ mod tests {
                 "Activity Log"
             ]
         );
+        // The panels that come with AE as scripts are the last.
+        let scripts: &[&str] = if cfg!(target_os = "macos") {
+            &[]
+        } else {
+            &["---", "Create Nulls From Paths.jsx", "VR Comp Editor.jsx"]
+        };
+        assert_eq!(window[own + 6..], *scripts);
         let Some(MenuEntry::Submenu { entries, .. }) = menu("Window").first() else {
             panic!("Window ▸ Workspace");
         };

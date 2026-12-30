@@ -97,6 +97,7 @@ pub(crate) fn register_panel(
     windows.register_panel(key.clone(), program.clone());
     let item = bae_ui::MenuItemSpec::new(&["Window"], &name, bae_ui::action::ids::OPEN_PANEL)
         .params(json!({"id": key}))
+        .at(vec![crate::menus::place_of_script_panels()])
         .workspace(crate::menus::WORKSPACE);
     let _ = menu.replace(owner.clone(), format!("menu.window.{key}"), Arc::new(item));
     let windows = windows.clone();
@@ -1595,5 +1596,53 @@ mod tests {
         let most = if cfg!(debug_assertions) { 40 } else { 2 };
         assert!(first.as_millis() < most && again.as_millis() < most);
         assert_eq!(ctx.memory_mut(|m| m.caches.cache::<Cuts>().len()), 1);
+    }
+
+    /// The panels of scripts are below everything else in the Window menu, by their names among
+    /// the two that come with AE (26.2.1); what a plug-in puts at the top stays there.
+    #[test]
+    fn scripts_panels_are_last_in_the_window_menu() {
+        use bae_ui::menu::{MenuEntry, MenuPos};
+
+        let (panels, menu) = (bae_app::Registry::new(), bae_app::Registry::new());
+        let (owner, windows) = (bae_app::Owner::Core, ScriptWindows::default());
+        // (Theirs are there before the program's own.)
+        for name in ["Zoom.jsx", "Motion Tools 2.jsxbin"] {
+            register_panel(&panels, &menu, &owner, &windows, Path::new(name));
+        }
+        let top = bae_ui::MenuItemSpec::new(&["Window"], "A plug-in's", "plugin.command");
+        let top = top.at(vec![MenuPos::new(0, -10_000)]);
+        for (id, item) in crate::menus::items()
+            .into_iter()
+            .chain([("top".into(), top)])
+        {
+            menu.register(owner.clone(), id, item).unwrap();
+        }
+        let tree = bae_ui::menu::build_menus_localized(
+            &menu.snapshot(),
+            crate::menus::WORKSPACE,
+            &str::to_owned,
+        );
+        let window = &tree
+            .menus
+            .iter()
+            .find(|(top, _)| top == "Window")
+            .unwrap()
+            .1;
+        let titles = window.iter().map(|entry| match entry {
+            MenuEntry::Item { spec, .. } => &spec.title[..],
+            MenuEntry::Separator => "---",
+            MenuEntry::Submenu { title, .. } => title,
+        });
+        let titles: Vec<&str> = titles.collect();
+        assert_eq!(titles[..2], ["A plug-in's", "Workspace"]);
+        let last = titles.iter().rposition(|t| *t == "---").unwrap();
+        assert_eq!(titles[last - 1], "Timeline");
+        let mut scripts = vec!["Motion Tools 2.jsxbin", "Zoom.jsx"];
+        if !cfg!(target_os = "macos") {
+            scripts.extend(["Create Nulls From Paths.jsx", "VR Comp Editor.jsx"]);
+            scripts.sort_unstable();
+        }
+        assert_eq!(titles[last + 1..], scripts);
     }
 }
