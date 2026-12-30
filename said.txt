@@ -1,0 +1,5 @@
+clippy 0
+info: component rust-std for target aarch64-apple-darwin is up to date
+info: downloading component rust-std
+clippy for aarch64-apple-darwin 0
+clippy for x86_64-pc-windows-gnu 0
