@@ -1,0 +1,372 @@
+ Downloading crates ...
+  Downloaded form_urlencoded v1.2.2
+  Downloaded data-encoding v2.11.1
+  Downloaded accesskit_consumer v0.35.0
+  Downloaded cursor-icon v1.2.0
+  Downloaded dpi v0.1.2
+  Downloaded dunce v1.0.5
+  Downloaded accesskit_winit v0.32.2
+  Downloaded deranged v0.5.9
+  Downloaded idna_adapter v1.2.2
+  Downloaded cookie v0.18.3
+  Downloaded clap_derive v4.6.8
+  Downloaded chacha20 v0.10.2
+  Downloaded accesskit_windows v0.32.1
+  Downloaded httparse v1.10.1
+  Downloaded egui-winit v0.36.2
+  Downloaded ed25519-compact v2.8.0
+  Downloaded kittest v0.4.0
+  Downloaded egui_kittest v0.36.2
+  Downloaded jobserver v0.1.35
+  Downloaded crossbeam-channel v0.5.17
+  Downloaded http v1.5.0
+  Downloaded idna v1.1.0
+  Downloaded keyboard-types v0.8.3
+  Downloaded muda v0.21.2
+  Downloaded num-conv v0.2.2
+  Downloaded powerfmt v0.2.1
+  Downloaded rand_core v0.10.1
+  Downloaded rand v0.10.4
+  Downloaded rfd v0.18.0
+  Downloaded sha1 v0.11.0
+  Downloaded smol_str v0.2.2
+  Downloaded time v0.3.55
+  Downloaded time-core v0.1.9
+  Downloaded time-macros v0.2.32
+  Downloaded tungstenite v0.30.0
+  Downloaded webview2-com v0.39.1
+  Downloaded webview2-com-macros v0.8.1
+  Downloaded url v2.5.8
+  Downloaded webbrowser v1.2.7
+  Downloaded windows-targets v0.52.6
+  Downloaded windows-version v0.1.7
+  Downloaded wry v0.57.3
+  Downloaded winit v0.30.13
+  Downloaded windows_x86_64_msvc v0.52.6
+  Downloaded windows-sys v0.52.0
+  Downloaded webview2-com-sys v0.39.1
+   Compiling windows-sys v0.61.2
+   Compiling rand_core v0.10.1
+   Compiling getrandom v0.4.3
+   Compiling windows v0.62.2
+   Compiling loro-rle v1.6.0
+   Compiling loro-common v1.18.0 (D:\a\BetterEffects\BetterEffects\vendor\loro-common)
+   Compiling quick_cache v0.6.24
+   Compiling loro_fractional_index v1.18.0
+   Compiling loro-kv-store v1.18.0
+   Compiling loro-internal v1.18.0 (D:\a\BetterEffects\BetterEffects\vendor\loro-internal)
+   Compiling half v2.7.1
+   Compiling naga-types v30.0.2
+   Compiling const-oid v0.10.3
+   Compiling digest v0.11.3
+   Compiling zip v9.8.0
+   Compiling anstyle-wincon v3.0.11
+   Compiling anstyle-query v1.1.5
+   Compiling anstream v1.0.0
+   Compiling symphonia-core v0.6.1
+   Compiling clap_builder v4.6.7
+   Compiling naga v30.0.2
+   Compiling loro v1.18.0
+   Compiling bae-model v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-model)
+   Compiling nu-ansi-term v0.50.3
+   Compiling wgpu-types v30.0.2
+   Compiling clap_derive v4.6.8
+   Compiling color v0.3.3
+   Compiling dirs-sys v0.5.0
+   Compiling gpu-allocator v0.28.0
+   Compiling peniko v0.6.1
+   Compiling tracing-subscriber v0.3.23
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling wgpu-hal v30.0.2 (D:\a\BetterEffects\BetterEffects\vendor\wgpu-hal)
+   Compiling clap v4.6.8
+   Compiling symphonia-metadata v0.6.1
+   Compiling directories v6.0.0
+   Compiling bae-platform v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-platform)
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling wgpu-core v30.0.2 (D:\a\BetterEffects\BetterEffects\vendor\wgpu-core)
+   Compiling symphonia-common v0.6.1
+   Compiling vello_common v0.1.0 (D:\a\BetterEffects\BetterEffects\vendor\vello_common)
+   Compiling wgpu v30.0.2
+   Compiling sha2 v0.11.1
+   Compiling uuid v1.29.3
+   Compiling bae-anim v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-anim)
+   Compiling vello_cpu v0.1.0
+   Compiling image v0.25.10
+   Compiling harfrust v0.15.0
+   Compiling symphonia-format-riff v0.6.1
+   Compiling symphonia-format-isomp4 v0.6.1
+   Compiling symphonia-codec-aac v0.6.1
+   Compiling symphonia-bundle-flac v0.6.1
+   Compiling symphonia-bundle-mp3 v0.6.1
+   Compiling symphonia-codec-pcm v0.6.1
+   Compiling bae-gpu v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-gpu)
+   Compiling exr v1.74.3
+   Compiling tempfile v3.27.0
+   Compiling cpal v0.18.2
+   Compiling tiff v0.11.3
+   Compiling symphonia v0.6.1
+   Compiling bae-interop-psd v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-interop-psd)
+   Compiling bae-media v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-media)
+   Compiling bae-package v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-package)
+   Compiling vello_encoding v0.12.0
+   Compiling bae-color v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-color)
+   Compiling fontique v0.13.0
+   Compiling futures-intrusive v0.5.0
+   Compiling bae-render v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-render)
+   Compiling parley_engine v0.13.0
+   Compiling bae-interop-ae v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-interop-ae)
+   Compiling parley v0.13.0
+   Compiling bae-vision v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-vision)
+   Compiling accesskit v0.24.1
+   Compiling emath v0.36.2
+   Compiling ecolor v0.36.2
+   Compiling epaint v0.36.2 (D:\a\BetterEffects\BetterEffects\vendor\epaint)
+   Compiling vello_shaders v0.12.0 (D:\a\BetterEffects\BetterEffects\vendor\vello_shaders)
+   Compiling bae-ipc v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-ipc)
+   Compiling bae-extendscript v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-extendscript)
+   Compiling httparse v1.10.1
+   Compiling sha1 v0.11.0
+   Compiling http v1.5.0
+   Compiling chacha20 v0.10.2
+   Compiling vello v0.12.0
+   Compiling bae-vector v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-vector)
+   Compiling semver v1.0.28
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling egui v0.36.2
+   Compiling rand v0.10.4
+   Compiling bae-interop-ai v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-interop-ai)
+   Compiling bae-text v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-text)
+   Compiling bae-prefs v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-prefs)
+   Compiling bae-motion v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-motion)
+   Compiling data-encoding v2.11.1
+   Compiling tungstenite v0.30.0
+   Compiling accesskit_consumer v0.35.0
+   Compiling dpi v0.1.2
+   Compiling windows-targets v0.52.6
+   Compiling bae-sync v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-sync)
+   Compiling bae-script v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-script)
+   Compiling bae-plugin v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-plugin)
+   Compiling idna_adapter v1.2.2
+   Compiling bae-actions v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-actions)
+   Compiling winit v0.30.13
+   Compiling webview2-com-sys v0.39.1
+   Compiling time-core v0.1.9
+   Compiling num-conv v0.2.2
+   Compiling percent-encoding v2.3.2
+   Compiling form_urlencoded v1.2.2
+   Compiling time-macros v0.2.32
+   Compiling bae-ui v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-ui)
+   Compiling idna v1.1.0
+   Compiling bae-effects v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-effects)
+   Compiling windows-sys v0.52.0
+   Compiling bae-aex-host v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-aex-host)
+   Compiling bae-delta v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-delta)
+   Compiling cookie v0.18.3
+   Compiling deranged v0.5.9
+   Compiling cursor-icon v1.2.0
+   Compiling smol_str v0.2.2
+   Compiling powerfmt v0.2.1
+   Compiling ed25519-compact v2.8.0
+   Compiling time v0.3.55
+   Compiling bae-update v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-update)
+   Compiling bae-aex v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-aex)
+   Compiling url v2.5.8
+   Compiling arboard v3.7.0
+   Compiling bae-import v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-import)
+   Compiling accesskit_windows v0.32.1
+   Compiling bae-cep v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-cep)
+   Compiling webview2-com-macros v0.8.1
+   Compiling muda v0.21.2
+   Compiling rfd v0.18.0
+   Compiling wry v0.57.3
+   Compiling accesskit_winit v0.32.2
+   Compiling webbrowser v1.2.7
+   Compiling bae-track v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-track)
+   Compiling bae-market v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-market)
+   Compiling kittest v0.4.0
+   Compiling webview2-com v0.39.1
+   Compiling crossbeam-channel v0.5.17
+   Compiling bae-shell v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-shell)
+   Compiling keyboard-types v0.8.3
+   Compiling windows-version v0.1.7
+   Compiling dunce v1.0.5
+   Compiling egui-wgpu v0.36.2
+   Compiling egui_kittest v0.36.2
+   Compiling bae-ui-market v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-ui-market)
+   Compiling bae-ui-motion v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-ui-motion)
+   Compiling egui-winit v0.36.2
+   Compiling bae-host v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-host)
+   Compiling bae-ui-collab v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-ui-collab)
+   Compiling bae-hub v0.2.10 (D:\a\BetterEffects\BetterEffects\services\bae-hub)
+   Compiling bae-agent v0.2.10 (D:\a\BetterEffects\BetterEffects\crates\bae-agent)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9m 00s
+     Running unittests ..\..\apps\bae\src\main.rs (target\debug\build\bae-shell/413ba52c3a775736\out\bae_shell-413ba52c3a775736.exe)
+
+running 128 tests
+test acceptance::ae_import::import_ae_project_from_the_file_menu ... ok
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+test acceptance::ae_moves::a_project_nothing_was_changed_in_is_the_same_file ... ok
+test acceptance::ae_moves::what_refers_to_a_layer_finds_it_under_another_path ... ok
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+test acceptance::ae_moves::a_deleted_comp_leaves_nothing_behind has been running for over 60 seconds
+test acceptance::ae_moves::items_dragged_into_a_folder_keep_what_ae_wrote has been running for over 60 seconds
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Thai
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+test acceptance::ae_moves::pre_composed_layers_keep_what_ae_wrote has been running for over 60 seconds
+test acceptance::ae_moves::items_dragged_into_a_folder_keep_what_ae_wrote ... ok
+test acceptance::script_services::a_comp_a_script_opens_comes_to_the_front ... ok
+test acceptance::script_services::a_menu_command_a_script_runs_is_part_of_its_undo_step ... ok
+test acceptance::ae_pictures::every_new_layer_is_the_same_picture_from_its_aep ... ok
+test acceptance::script_services::a_script_goes_on_in_the_project_it_opens ... ok
+test acceptance::ae_moves::pre_composed_layers_keep_what_ae_wrote ... ok
+test acceptance::script_services::a_script_of_the_user_says_that_it_runs_and_escape_stops_it ... ok
+5 pictures, over 747.2813ms after Escape
+test acceptance::script_services::a_script_of_the_user_renders_and_escape_stops_both ... ok
+test acceptance::script_services::a_script_measures_visible_edges_through_sample_image ... ok
+test acceptance::script_services::a_script_that_replaces_a_changed_project_asks ... ok
+test acceptance::script_services::a_script_waits_for_the_network_beside_the_ui ... ok
+test acceptance::script_services::a_script_saves_an_ae_project_and_hears_what_is_not_in_it ... ok
+test acceptance::script_services::an_agent_hears_how_its_scripts_save_went ... ok
+test acceptance::script_services::an_agents_script_leaves_the_panels_as_they_are ... ok
+test acceptance::script_services::jsx_import_and_save_use_the_active_document ... ok
+test acceptance::script_services::jsx_include_and_eval_file_run_other_scripts ... ok
+test acceptance::script_services::jsx_writes_need_the_preference ... ok
+test acceptance::script_services::jsx_folder_settings_and_render_queue_use_application_state ... ok
+test acceptance::script_services::jsx_render_waits_for_all_output_modules ... ok
+test acceptance::script_services::script_locale_follows_the_desktop_in_file_and_session_runs ... ok
+test acceptance::script_services::scripts_copy_paste_groups_sample_shapes_and_close_before_quitting ... ok
+test acceptance::script_services::scheduled_tasks_call_the_functions_of_their_script ... ok
+test acceptance::script_services::scripts_save_frames_sample_past_the_layer_and_quit ... ok
+test acceptance::script_services::scriptui_panel_controls_sit_at_their_bounds_with_icons_and_hover ... ok
+test acceptance::script_services::scripts_read_the_timeline_selection_and_measure_layers ... ok
+test acceptance::script_services::sessions_show_the_system_file_dialogs ... ok
+test acceptance::script_services::timeouts_run_functions_once ... ok
+test acceptance::script_services::value_at_time_runs_expressions_with_sampled_pixels ... ok
+test acceptance::script_services::windows_script_native_paths_and_uris ... ok
+test acceptance::ae_moves::a_deleted_comp_leaves_nothing_behind ... ok
+test document::aep::tests::a_saved_aep_opens_with_the_same_paths ... ok
+test document::aep::tests::new_solid_save_copy_and_format_switch ... ok
+test document::aep::tests::fonts_are_in_the_aep_by_their_postscript_names ... ok
+test document::aep::tests::saving_an_old_aep_again_mends_its_keyframe_lists ... ok
+test document::package_tests::a_template_s_embedded_files_still_go_with_the_project ... ok
+test document::aep::tests::a_change_that_does_not_fit_the_ae_file_is_saved ... ok
+test document::package_tests::saving_a_package_writes_what_copying_its_files_wrote ... ok
+test acceptance::script_services::windows_script_text_encodings_and_line_feeds ... ok
+test document::aep::tests::what_was_not_read_of_an_ae_project_is_said_before_it_is_left ... ok
+test document::single_file_tests::a_project_closed_right_after_it_was_opened_leaves_nothing ... ok
+test document::single_file_tests::a_save_of_a_project_closed_meanwhile_is_not_the_new_ones ... ok
+test document::single_file_tests::a_save_right_after_the_file_was_renamed_goes_into_it ... ok
+test document::single_file_tests::a_save_that_copies_footage_can_be_canceled ... ok
+test document::single_file_tests::a_save_waiting_for_another_goes_with_its_project ... ok
+test document::single_file_tests::a_project_edited_together_is_all_in_its_file_when_it_is_closed ... ok
+test document::single_file_tests::an_old_folder_becomes_a_file_when_it_is_saved ... ok
+test document::single_file_tests::a_baez_takes_its_footage_along ... ok
+test document::single_file_tests::an_agent_and_the_app_save_into_the_same_file ... ok
+test document::single_file_tests::a_renamed_file_is_followed ... ok
+test document::single_file_tests::copies_and_saves_in_the_background_take_footage_along ... ok
+test document::single_file_tests::closing_a_project_of_ones_own_asks_and_dont_save_drops_the_changes ... ok
+test document::single_file_tests::editing_goes_on_while_the_project_is_saved ... ok
+test document::single_file_tests::edits_the_link_did_not_take_are_saved_into_the_file ... ok
+test document::single_file_tests::unreadable_versions_stay_in_the_file ... ok
+test document::single_file_tests::an_old_folder_someone_else_has_open_stays_one ... ok
+test document::single_file_tests::unsaved_changes_are_back_after_a_crash ... ok
+test document::single_file_tests::versions_are_written_on_the_save_thread ... ok
+test document::single_file_tests::save_as_and_revert_leave_the_file_as_it_was_saved ... ok
+test document::stored::tests::a_project_without_a_history_file_saves_its_first_version ... ok
+test document::stored::tests::a_damaged_history_is_not_written_over_and_comes_back ... ok
+test document::stored::tests::an_empty_history_file_is_not_written_over_and_comes_back ... ok
+test document::stored::tests::damaged_branches_are_not_written_over_and_come_back ... ok
+test document::tests::a_collaborator_on_another_branch_shows_only_the_branch ... ok
+test document::single_file_tests::with_others_there_nothing_is_asked_and_nothing_taken_back ... ok
+test document::tests::a_collaborators_proposal_layer_arrives_on_top ... ok
+test document::tests::a_collaborators_sublayer_named_like_ours_but_for_case_is_not_shown_and_said_once ... ok
+test document::tests::a_hub_address_without_a_port_uses_the_hubs ... ok
+test document::single_file_tests::changes_to_a_file_that_was_moved_away_are_asked_about ... ok
+test document::tests::a_project_listing_a_layer_under_two_spellings_opens_and_says_so ... ok
+test document::tests::a_project_saves_straight_to_a_share_without_a_full_sync ... ok
+test document::tests::a_read_project_opens_without_its_disk ... ok
+test document::tests::a_step_of_others_edits_leaves_room_to_show_it ... ok
+test document::tests::bae_roundtrip_and_errors_keep_the_open_project ... ok
+test document::tests::baez_open_save_and_save_as_keep_embedded_assets ... ok
+test document::tests::branches_are_saved_with_the_project ... ok
+test document::tests::a_dialogs_preview_stays_with_its_user ... ok
+test document::tests::clear_undo_forgets_the_steps_and_the_history ... ok
+test document::tests::a_pointer_reaches_the_others_through_a_folder_and_a_hub ... ok
+test document::tests::commands_and_undo_go_through_the_model ... ok
+test document::tests::dirty_follows_the_model_versions ... ok
+test document::tests::collaborators_see_where_each_other_works ... ok
+test document::tests::branches_reach_everyone_and_merge_with_one_undo ... ok
+test document::tests::joining_through_a_hub_takes_the_sharers_stack_and_path_mappings ... ok
+test document::tests::going_back_from_the_activity_reaches_everyone ... ok
+test document::tests::one_restored_layer_reaches_everyone_in_one_step ... ok
+test document::tests::restores_replay_nothing_on_the_ui_thread ... ok
+test document::tests::saving_a_template_copy_keeps_its_external_media ... ok
+test document::tests::one_edit_taken_back_alone_reaches_everyone ... ok
+test document::tests::others_see_what_someone_is_changing_until_they_stop ... ok
+test document::tests::simultaneous_edits_are_told_to_both ... ok
+test document::tests::shared_versions_reach_everyone_and_restore_in_one_step ... ok
+test document::tests::sublayers_made_while_sharing_through_a_hub_stack_the_same_for_both ... ok
+test document::tests::a_collaborator_away_long_has_their_logs_cleaned_and_comes_back ... ok
+test document::tests::two_documents_share_a_project_through_a_hub ... ok
+test document::tests::versions_are_saved_with_the_project ... ok
+test document::tests::what_bae_does_by_itself_is_no_change_of_the_users ... ok
+test document::tests::sublayers_made_while_sharing_a_folder_stack_the_same_for_both ... ok
+test document::tests::working_online_does_not_join_an_empty_mount_point ... ok
+test files::tests::a_copy_for_an_older_after_effects_leaves_the_open_project_alone ... ok
+test files::tests::a_missing_template_falls_back_to_a_blank_project ... ok
+test files::tests::a_motion_graphics_template_opens_its_project ... ok
+test files::tests::a_project_of_an_older_after_effects_is_saved_to_another_file ... ok
+test files::tests::after_effects_projects_save_in_place_and_can_switch_to_bae ... ok
+test document::tests::the_names_people_go_by_reach_the_others ... ok
+test files::tests::alerts_ask_and_run_the_command_again ... ok
+test document::tests::two_documents_sharing_a_folder_see_each_others_edits ... ok
+test files::tests::an_ae_project_is_saved_after_its_file_is_gone ... ok
+test files::tests::errors_are_alerts ... ok
+test files::tests::failures_are_reported_and_keep_the_project ... ok
+test files::tests::increment_and_save_and_revert ... ok
+test files::tests::project_extensions ... ok
+test files::tests::save_a_copy_keeps_the_open_project ... ok
+test files::tests::save_as_then_open_roundtrip ... ok
+test files::tests::save_targets_never_nest_projects ... ok
+test files::tests::close_alert_and_quit_save_changes_in_place ... ok
+test files::tests::stale_ae_save_refuses_to_close_or_replace_the_external_edit ... ok
+test i18n::tests::a_hidden_edit_offers_its_layer_only_when_the_user_may_write ... ok
+test i18n::tests::a_locked_layer_failure_names_the_layer ... ok
+test i18n::tests::edit_notices_name_the_agent_the_property_and_the_layer ... ok
+test i18n::tests::every_gpu_kind_has_chinese ... ok
+test i18n::tests::file_menu_and_dialog_strings_have_chinese ... ok
+test i18n::tests::table_has_unique_keys ... ok
+test files::tests::unsaved_changes_ask_before_the_project_goes_away ... ok
+test document::tests::working_offline_then_online_summarizes_the_merge ... ok
+test files::tests::an_ae_project_can_be_saved_without_what_it_cannot_have ... ok
+
+test result: ok. 128 passed; 0 failed; 0 ignored; 0 measured; 488 filtered out; finished in 106.66s
+
